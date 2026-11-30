@@ -108,7 +108,7 @@ func TestHTTPPrefixArgument(t *testing.T) {
 // with a comment.
 func TestHTTPBucketSetIsR9_13sShape(t *testing.T) {
 	// R9.13 accounts a histogram as "8 buckets + _sum + _count" per label set —
-	// 450 = 50 × 9 — which means eight _bucket lines including the +Inf that
+	// 500 = 50 × 10 — which means eight _bucket lines including the +Inf that
 	// collector.Histogram.Render always appends, so seven finite boundaries.
 	// That is the spec's only stated bucket count and this family reuses it
 	// rather than inventing a second shape.

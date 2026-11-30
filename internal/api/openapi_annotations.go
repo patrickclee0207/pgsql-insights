@@ -4815,7 +4815,7 @@ var openAPISchemas = []openAPISchema{
 			"          description: |",
 			"            R9.13's `_sum` — the summed duration behind the buckets, counted",
 			"            alongside them (\"50 fingerprints × (8 buckets + `_sum` + `_count`) =",
-			"            450 series per cluster\").",
+			"            500 series per cluster\").",
 			"        count:",
 			"          type: integer",
 			"          description: |",
