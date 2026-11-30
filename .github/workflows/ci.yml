@@ -202,7 +202,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Helm ${{ env.HELM_VERSION }}
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
         with:
           version: ${{ env.HELM_VERSION }}
       # R11.12: lint every named profile, not just the implicit one.

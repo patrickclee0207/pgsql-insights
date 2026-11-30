@@ -133,7 +133,7 @@ jobs:
           PY
 
       - name: Set up Helm ${{ env.HELM_VERSION }}
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
         with:
           version: ${{ env.HELM_VERSION }}
 
