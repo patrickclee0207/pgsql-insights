@@ -197,14 +197,14 @@ buys a 40 GB TSDB.
 | `pgsi_build_info{version,commit}` | R11.3, R9.8 | 1 | **1a — served today** | ✅ |
 | `pgsi_up{namespace,cluster,pod,instance_role}` | **R9.12** | 1 per instance | 2 | `1` when our last collection round for that instance succeeded; 0.1.0 had `pgsi_scrape_target_up` (CNPG up) and no metric for *us* |
 | Aggregate — execution time, rows, shared hits/reads per (cluster, db, user) | R9.4 | ~1 200 | 2 | always on |
-| Per-query, **top-N only** (`metrics.topN`, default 50/cluster, 0–1000, 0 disables) | R9.5, **R9.5b** | 300 | 3 | labelled by `fingerprint`, with `queryid` as a secondary label — R3.4 exists because `queryid` is unstable across a PG 17→18 upgrade, and labelling the family with `queryid` alone forks every saved PromQL query on upgrade |
-| Sampled latency histogram | R9.13 | 450 | 6b | 50 × (8 buckets + `_sum` + `_count`); a histogram over *sampled* durations, not a true distribution, and §5 counts it as such |
+| Per-query, **top-N only** (`metrics.topN`, default 50/cluster, 0–1000, 0 disables) | R9.5, **R9.5b** | 200 | 3 | labelled by `fingerprint`, with `queryid` as a secondary label — R3.4 exists because `queryid` is unstable across a PG 17→18 upgrade, and labelling the family with `queryid` alone forks every saved PromQL query on upgrade |
+| Sampled latency histogram | R9.13 | 500 | 6b | 50 × (8 buckets + `_sum` + `_count`); a histogram over *sampled* durations, not a true distribution, and §5 counts it as such |
 | Per-tag | R9.6 | tags × databases | 6b | only when R3.12 tags are enabled |
 | System (the full R5.2 set + parsed `cnpg_*` re-exported) | R9.7 | ~4 000 | 2 (partial) → 7 (complete) | |
 | Pooler | R6.1 | ~200 | 8 | only where a Pooler exists |
 | Self-observability: `pgsi_collector_duration_seconds`, `pgsi_collector_errors_total`, `pgsi_scrape_target_up`, `pgsi_store_size_bytes`, `pgsi_http_request_duration_seconds`, `pgsi_scheduler_queue_depth`, `pgsi_scheduler_shed_total` | R9.8 | ~120 | 2 | |
 
-**What this costs**: 24 480 series and ≈1.59 GB over 30 days for the four reference
+**What this costs**: 24 280 series and ≈1.57 GB over 30 days for the four reference
 clusters. The number is derived three ways — computed from §5's table, measured against
 the reference Prometheus, and (once `scripts/cardinality-check.py` lands) asserted in
 CI — in

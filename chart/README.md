@@ -107,8 +107,8 @@ that serves it:
 | Capability | Plane | Req | Why that plane |
 |---|---|---|---|
 | Aggregate load — execution time, rows, shared hits/reads, lock time per (cluster, db, user) | `/metrics` | R9.4 | ~1 200 series/cluster; these four numbers are the export's whole purpose |
-| Per-query numbers, **top-N only** | `/metrics` | R9.5, R9.5b | 300 series; `metrics.topN` is what makes `fingerprint` an affordable label — uncapped it is the 40 GB case |
-| Sampled latency histogram | `/metrics` | R9.13 | 450 series; 50 × (8 buckets + `_sum` + `_count`) |
+| Per-query numbers, **top-N only** | `/metrics` | R9.5, R9.5b | 200 series; `metrics.topN` is what makes `fingerprint` an affordable label — uncapped it is the 40 GB case |
+| Sampled latency histogram | `/metrics` | R9.13 | 500 series; 50 × (8 buckets + `_sum` + `_count`) |
 | Per-tag numbers | `/metrics` | R9.6 | tags × databases; gated on R3.12 for the same reason — every tag is a label |
 | System metrics (the full R5.2 set, plus parsed `cnpg_*`) | `/metrics` | R9.7 | ~4 000 series |
 | Pooler utilisation | `/metrics` | R6.1 | ~200 series |
@@ -266,22 +266,22 @@ Per-cluster series, from the §5 family table:
 | Family | Requirement | Series / cluster | Interval | Control |
 |---|---|---|---|---|
 | Aggregate | R9.4 | ~1 200 | 60 s | always on |
-| Per-query (top-N) | R9.5 | 50 × 6 = **300** | 60 s | `metrics.topN` 0–1000, per cluster; N=0 disables |
-| Sampled latency histogram | R9.13 | 50 × (8 + `_sum` + `_count`) = **450** | 60 s | ships with R3.9 |
+| Per-query (top-N) | R9.5 | 50 × 4 = **200** | 60 s | `metrics.topN` 0–1000, per cluster; N=0 disables |
+| Sampled latency histogram | R9.13 | 50 × (8 + `_sum` + `_count`) = **500** | 60 s | ships with R3.9 |
 | Per-tag | R9.6 | tags × databases | 60 s | off unless R3.12 enabled |
 | System | R9.7 | ~4 000 | 60 s | always on |
 | Pooler | R6.1 | ~200 | 60 s | only where a Pooler exists |
 | Self | R9.8 | ~120 | 60 s | always on |
 
-Per cluster (excluding the pooler row): `1 200 + 300 + 450 + 4 000 + 120 =` **6 070**.
+Per cluster (excluding the pooler row): `1 200 + 200 + 500 + 4 000 + 120 =` **6 020**.
 The fixture cluster set (`testdata/api/clusters.json`) is the four reference
 clusters, exactly one of which has a Pooler (`ai-api-gateway/rev-proxy-pg`; the
 pgbouncer scrape is checked in at
 `testdata/cnpg-metrics/ai-api-gateway__rev-proxy-pg-pooler-86b4bdd84d-n9vlv__9127.txt`):
 
-> **4 × 6 070 + 200 = 24 480 series.**
+> **4 × 6 020 + 200 = 24 280 series.**
 > At ~1.5 bytes/sample after compression and a 60 s scrape (43 200 samples per
-> series over 30 d): **24 480 × 43 200 × 1.5 B ≈ 1.59 GB over 30 days.**
+> series over 30 d): **24 280 × 43 200 × 1.5 B ≈ 1.57 GB over 30 days.**
 
 **The spec states two different numbers for this.** §5's table sums to 24 280 and
 its prose says "24.3 k series … 1.58 GB"; R13.4's headline says "~23.7 k series /
@@ -289,11 +289,11 @@ its prose says "24.3 k series … 1.58 GB"; R13.4's headline says "~23.7 k serie
 24 300 × 43 200 × 1.5 B = 1.58 GB), so this is not a rounding artifact — it is two
 generations of the same estimate, and §5's parenthetical claims to have corrected
 R13.4 while R13.4 still carries the older figure. The chart README uses the number
-the table actually computes (**24 480**, including the pooler row the prose mentions
+the table actually computes (**24 280**, including the pooler row the prose mentions
 but the sum omits) and files the discrepancy rather than silently picking a side.
 R13.4's CI script (`scripts/cardinality-check.py`, landed at `271b7bb`) is the
 artifact that settles it, and its `make cardinality-check` line reads `ok: R13.4
-cardinality — 24,480 series, 1.59 GB over 30 d for 4 fixture clusters` — the figure
+cardinality — 24,280 series, 1.57 GB over 30 d for 4 fixture clusters` — the figure
 this section computes by hand. The sentence this replaces promised the number would
 be *replaced* when the script landed; it was not, and it could not have been, because
 the script's inputs are §5's table and the fixture — the same two used above — so the
@@ -319,10 +319,10 @@ Two things an adopter should be able to read off this table:
   namespace="ai-api-gateway"})` is empty on all four namespaces — CNPG's instance
   manager serves `:9187` (R1.10, `docs/ENVIRONMENT.md`), but no ServiceMonitor for it
   matches `release: prom-operator`, so the reference Prometheus never scrapes it.
-  Our 24 480 is not additive on top of an existing Postgres metric set there; it is
+  Our 24 280 is not additive on top of an existing Postgres metric set there; it is
   the first one.
 * **Our export is ~3× the cost of everything kube-state-metrics and cadvisor
-  already pay for those namespaces combined** (24 480 vs 5 166). That is the honest
+  already pay for those namespaces combined** (24 280 vs 5 166). That is the honest
   framing of "predict your Prometheus bill": the §5 budget is real money relative to
   what a namespace normally costs, and `metrics.topN` (R9.5) plus the R9.6 per-tag
   family are the levers, not the scrape interval.
@@ -337,7 +337,7 @@ yet available" and dated the endpoint to Phase 5; the endpoint is Phase 1a's and
 number is one. R9.12's `pgsi_up` — the series this section named as the first to
 exist, and which §7's WBS row files under Phase 2 — does not exist in the tree yet.
 
-R13.4's script (`271b7bb`) computes the 24 480 from §5's table and the fixture rather
+R13.4's script (`271b7bb`) computes the 24 280 from §5's table and the fixture rather
 than scraping, so it confirms the computed budget and converts nothing; the figure
 stops being a projection when the R9.2 catalogue is wired into that handler. Two of
 the R9.8 self-metrics have since been written — `pgsi_collector_duration_seconds`

@@ -156,8 +156,8 @@ export const FIXTURE_DATABASES: Envelope<DatabaseView> = apiDatabasesJson;
 export const FIXTURE_USERS: Envelope<UserView> = apiUsersJson;
 
 /** GET /api/v1/insights/client-addresses — R3.7's by-client-address rollup, the
- *  surface R6.4's (b) names for the pooler-attribution fix. Three rows, one of them
- *  the literal `local` that `--pooler-attribution=cloudsql` renders. */
+ *  surface R6.4's (b) names for the pooler-attribution fix. Three rows, all real
+ *  client IPs (10.44.0.51, 10.44.1.19, 10.44.2.7) and no `local` row. */
 export const FIXTURE_CLIENT_ADDRESSES: Envelope<ClientAddressView> = apiClientAddressesJson;
 
 /** GET /api/v1/poolers — R8.2's pgbouncer poolers, flattened out of the cluster
