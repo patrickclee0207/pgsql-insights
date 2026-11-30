@@ -77,6 +77,40 @@ import (
 // than two spellings of one label set.
 var LatencyBucketLe = []string{"1", "5", "25", "100", "500", "1000", "5000", "10000"}
 
+// LatencyBucketsSeconds returns the same eight boundaries as LatencyBucketLe, in
+// the seconds a Prometheus histogram needs.
+//
+// It is a function over the same slice and not a second []float64 literal, which
+// is the rule this file's own header states as the reason the table-of-buckets
+// storage shape was rejected: the eight labels have exactly one home, and a second
+// literal in the file that renders R9.13's export would be a second copy of the
+// contract (R16.8) that could be edited without this one moving. The parse is the
+// same strconv.ParseFloat call BucketFor:88 makes on every comparison, so a
+// malformed label is handled identically in both paths — skipped here rather than
+// returned from, because one bad label must not truncate the set the way it would
+// end BucketFor's loop.
+//
+// The division is msPerSecond (store/series.go:116), the store's own conversion,
+// and it is the same one perquery.go:229 applies to the execution-time counter: a
+// histogram whose `le` labels were milliseconds and whose `_sum` was seconds would
+// put every observation in +Inf.
+//
+// metrics/http.go:80's HTTPBuckets() is the same accessor shape for the same
+// reason — the set stays a package value a caller cannot append to, and callers get
+// a derived copy. collector.NewHistogram copies the slice it is given, so the fresh
+// slice per call costs nothing at the call site.
+func LatencyBucketsSeconds() []float64 {
+	out := make([]float64, 0, len(LatencyBucketLe))
+	for _, le := range LatencyBucketLe {
+		ms, err := strconv.ParseFloat(le, 64)
+		if err != nil {
+			continue
+		}
+		out = append(out, ms/msPerSecond)
+	}
+	return out
+}
+
 // BucketFor returns the name of the bucket a duration belongs in: the smallest
 // label in LatencyBucketLe that is greater than or equal to it, or "+Inf" when
 // none is.

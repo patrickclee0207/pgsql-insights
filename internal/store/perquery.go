@@ -74,6 +74,50 @@
 // (naming.go's "The prefix stays out" rule), with "" selecting
 // collector.DefaultPrefix the way UpTracker.Render's prefix parameter does.
 //
+// # R9.13's histogram, exported from the same file
+//
+// §5 lists the sampled latency histogram as its own family row, one row below
+// R9.5's, with the label set `…,fingerprint,le` — the R9.3 four plus fingerprint
+// and `le`, and **no `queryid`**, which is what :16's per-query row has and this
+// one does not. R9.13's cell is the accounting for it ("50 fingerprints × (8
+// buckets + `_sum` + `_count`) = **500 series per cluster**"), and it is the
+// *accounting* requirement for the histogram R3.9 builds: the cell exists to make
+// the family cost 500 series in the budget, and a family that is budgeted and not
+// exported is the defect R9.13 exists to prevent.
+//
+// So the histogram renders here, from the same top-N set, in the order §5 lists
+// the two rows: R9.5's four counters first, then this. It is a second family with
+// its own HELP/TYPE pair, not a fifth member of `perQueryMembers` — a histogram
+// and a counter are different `# TYPE`s and one family cannot be both
+// (metrictype.go:36's rule that `# TYPE` is per family), and R9.5's member list is
+// closed at four by the S25 ruling above.
+//
+// The label set differs from the counters' by one column, and that difference is
+// why the histogram has its own SQL rather than reusing `perQuerySQL`'s rows: two
+// `query_source` rows that share a fingerprint but differ only in `queryid` are
+// two counter series, and they are **one** histogram. Rendering one histogram per
+// `perQuerySeries` row would emit two identical `{namespace,cluster,pod,
+// instance_role,fingerprint}` label sets on the same family — D20's S8 class, the
+// one this file's own label-set section names — so the ranking has to be redone at
+// the five-tuple. That ranking is not a second copy of `perQuerySQL`'s: it has no
+// `queryid` to tie-break on, so its ORDER BY is a different key, and its
+// PARTITION BY groups a different set of rows.
+//
+// The metric name is provisional (dated 2026-11-30, R14.7's "name it, say so,
+// don't invent it silently"). `collector/naming.go` has no `latencies` row and
+// cannot have one in the shape its table takes: the table is keyed by
+// `Canonical(view, column)` for columns of a pg_stat_statements-family view, and
+// R3.9's whole divergence is that pg_stat_statements has no latency distribution
+// to be a column of ("pg_stat_statements gives min/mean/max/stddev, not a
+// distribution"). The derivation is Cloud SQL's member name
+// (`docs/research/cloud-sql-insights.md:330` `insights/perquery/latencies`,
+// CUMULATIVE DISTRIBUTION in `us`) with R9.5's naming rule applied — the same rule
+// that turns `total_exec_time` into `query_execution_time_seconds_total` — which
+// is `query_` + the member + the unit suffix the histogram convention requires, as
+// `collector_duration_seconds` and `http_request_duration_seconds` both spell
+// theirs. Blast radius: a different name changes `latencyMetricBase` and nothing
+// else in this file.
+//
 // # The window
 //
 // R9.5:397: "for the **top-N only**: default **N=50 per cluster** (see §5 —
@@ -245,8 +289,150 @@ var perQueryMembers = []perQueryMember{
 	},
 }
 
+// latencyMetricBase is R9.13's family base name — provisional, and the header's
+// "R9.13's histogram" section gives the derivation and the blast radius.
+//
+// It is a const string rather than a collector.MetricName call for the reason in
+// that section: naming.go's table is keyed by (view, column) and this family has
+// no column to be keyed on. metrics/http.go:54's HTTPMetricBase is the same shape
+// for the same reason — a family whose name has no naming-table home declares its
+// own, and the R9.2 prefix is applied at render time so the const stays prefix-less
+// (naming.go's "The prefix stays out" rule).
+const latencyMetricBase = "query_latencies_seconds"
+
+// latencyHelp is the family's HELP text.
+const latencyHelp = "Sampled execution-latency distribution per statement, from the " +
+	"activity collector's per-session durations (R3.9, accounted by R9.13)."
+
+// perQueryLatencySQL is R9.13's row set: one row per sampled duration, for every
+// fingerprint the five-tuple top-N selects.
+//
+// It returns samples, not buckets, because the bucketing is Go's job: R3.9's eight
+// labels live in LatencyBucketLe and BucketFor is the only place their ordering is
+// encoded (latency.go:64's whole argument for storing durations instead of bucket
+// rows). Doing the bucketing in SQL would put a second copy of the label set in a
+// CASE expression — the R16.8 class latency.go names — and a query_rollup-style
+// GROUP BY on a bucket column would then disagree with the DTO's histogram for the
+// same query.
+//
+// The ranking is the header's five-tuple one, not perQuerySQL's six-tuple one, and
+// the ORDER BY lists all five labels before the sample columns so every duration
+// belonging to one series is contiguous. That is what lets the render build the
+// series in first-seen order with no sort of its own: the rows arrive grouped, and
+// the group order is the label order the exposition needs.
+const perQueryLatencySQL = `
+SELECT q.namespace, q.cluster, q.pod, q.instance_role, q.fingerprint, s.duration_ms
+FROM (
+	SELECT namespace, cluster, pod, instance_role, fingerprint
+	FROM (
+		SELECT namespace, cluster, pod, instance_role, fingerprint,
+		       ROW_NUMBER() OVER (
+			PARTITION BY namespace, cluster
+			ORDER BY SUM(total_exec_ms) DESC, fingerprint ASC
+		       ) AS rn
+		FROM query_source
+		GROUP BY namespace, cluster, pod, instance_role, fingerprint
+	)
+	WHERE rn <= ?
+) q
+JOIN latency_sample s
+	ON s.fingerprint = q.fingerprint
+	AND s.namespace  = q.namespace
+	AND s.cluster    = q.cluster
+	AND s.pod        = q.pod
+ORDER BY q.namespace, q.cluster, q.pod, q.instance_role, q.fingerprint,
+         s.pid, s.sampled_at
+`
+
+// latencySeriesKey is one histogram's label set, minus `le`.
+//
+// Five fields, matching cardinality.md:17 exactly. It is a struct rather than a
+// joined string so two label values containing a separator cannot collide the way
+// a concatenated key's can — metrics/http.go:82's httpRequestKey gives the same
+// argument for its triple, and collector/metrics.go:90's errorKey for its own.
+type latencySeriesKey struct {
+	namespace, cluster, pod, instanceRole, fingerprint string
+}
+
+// labels is the key as the map collector.Histogram.Render wants.
+//
+// Unlike perQuerySeries.labelString — which builds the braces itself, for the
+// reason its own doc gives (a fixed six-label set in an array beats a map where a
+// missing label is a runtime possibility) — this one hands the collector a map
+// because that is the signature the shared renderer takes. The renderer is the
+// graded part (http.go:8-10: "the one part of the exposition that `promtool check
+// metrics` actually grades"), so the call site adapts to it rather than the other
+// way round.
+func (k latencySeriesKey) labels() map[string]string {
+	return map[string]string{
+		"cluster":       k.cluster,
+		"fingerprint":   k.fingerprint,
+		"instance_role": k.instanceRole,
+		"namespace":     k.namespace,
+		"pod":           k.pod,
+	}
+}
+
+// renderPerQueryLatencies renders R9.13's histogram family for the same top-N set
+// the four counters use, and "" when there is nothing to render.
+//
+// The empty-string case is the family's own, separate from the counters': a store
+// with query_source rows but no latency samples exports four counter families and
+// no histogram, and one with neither exports nothing at all. Both answers are the
+// absence rule the header states, and the second one is reached from RenderPerQuery
+// before this function is ever called.
+func (s *Store) renderPerQueryLatencies(ctx context.Context, topN int, prefix string) (string, error) {
+	rows, err := s.db.QueryContext(ctx, perQueryLatencySQL, topN)
+	if err != nil {
+		return "", fmt.Errorf("store: per-query latency family: %w", err)
+	}
+	defer rows.Close()
+
+	var (
+		hists = map[latencySeriesKey]*collector.Histogram{}
+		order []latencySeriesKey
+	)
+	for rows.Next() {
+		var (
+			k  latencySeriesKey
+			ms float64
+		)
+		if err := rows.Scan(&k.namespace, &k.cluster, &k.pod, &k.instanceRole,
+			&k.fingerprint, &ms); err != nil {
+			return "", fmt.Errorf("store: per-query latency family scan: %w", err)
+		}
+		h, ok := hists[k]
+		if !ok {
+			h = collector.NewHistogram(LatencyBucketsSeconds())
+			hists[k] = h
+			order = append(order, k)
+		}
+		h.Observe(ms / msPerSecond)
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("store: per-query latency family rows: %w", err)
+	}
+	if len(order) == 0 {
+		return "", nil
+	}
+
+	name := prefix + latencyMetricBase
+	var b strings.Builder
+	fmt.Fprintf(&b, "# HELP %s %s\n", name, latencyHelp)
+	// The type is a literal, not collector.TypeCounter: metrictype.go:32's enum has
+	// no histogram member (its three are counter, gauge and the empty
+	// not-exported), and both existing histogram renderers write the same literal —
+	// collector/metrics.go:233 and metrics/http.go:186.
+	fmt.Fprintf(&b, "# TYPE %s histogram\n", name)
+	for _, k := range order {
+		b.WriteString(hists[k].Render(name, k.labels()))
+	}
+	return b.String(), nil
+}
+
 // RenderPerQuery returns the R9.5 per-query family's exposition body for the
-// store's current rows: the top N series per cluster, four members each.
+// store's current rows: the top N series per cluster, four members each, followed
+// by R9.13's sampled-latency histogram for the same fingerprint set.
 //
 // topN is R9.5's `metrics.topN` (default 50, range 0–1000, 0 disables). It is a
 // parameter rather than a Config field because the value belongs to the
@@ -309,6 +495,23 @@ func (s *Store) RenderPerQuery(ctx context.Context, topN int, prefix string) (st
 			fmt.Fprintf(&b, "%s%s %s\n", name, ser.labelString(), collector.FormatFloat(m.value(ser)))
 		}
 	}
+
+	// R9.13's histogram follows the four counters, in the order §5 lists the two
+	// rows. It is appended rather than merged because it is a second family with
+	// its own HELP/TYPE pair, and it is here rather than in a Render of its own
+	// because the hub's PerQueryFamily interface has one method per family group
+	// (metrics.go:147) — a second RenderPerQuery-shaped method on *Store would be
+	// a second interface for the hub to option, and R9.13's cell describes the
+	// histogram as the accounting half of a family the same top-N set defines.
+	//
+	// It takes the same topN, which is what R9.13's "50 fingerprints" is: the same
+	// 50 R9.5's default N selects, not a second budget. The query is separate
+	// because the ranking is (the five-tuple, not the six) — see the header.
+	latency, err := s.renderPerQueryLatencies(ctx, topN, prefix)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(latency)
 	return b.String(), nil
 }
 
