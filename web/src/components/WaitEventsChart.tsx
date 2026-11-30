@@ -420,7 +420,7 @@ export function WaitEventsChart({
 
       {/* R10.23's table twin, in the styled `table.data` (`web/src/styles/base.css:213`)
           inside `.table-wrap` (`web/src/styles/base.css:209`) — the same pairing
-          `web/src/components/LatencyHistogram.tsx:315` uses. The swatch column
+          `web/src/components/LatencyHistogram.tsx:333` uses. The swatch column
           repeats the bar's own colour so the ramp is readable from the table too;
           it is the twin's key, not a legend — a one-series chart gets no legend
           box, because the title already names the series. */}

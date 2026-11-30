@@ -44,6 +44,26 @@
  * `QueryView` side of the page already answers "what about lock wait" for v1
  * with R10.4's `n/a (no per-query source, §5)` cell.
  *
+ * ── colour (colour-formula, and the validator) ─────────────────────────────
+ *
+ * Four frames, four single-series multiples, so all four draw `--series-1`
+ * (`#2a78d6` light / `#3987e5` dark) through the one `.spark-line` rule at
+ * `web/src/styles/base.css:948-953`. That is the small-multiple answer and not
+ * an oversight: colour follows the *entity*, and in a small multiple the entity
+ * is the frame — which the figcaption already names in words. Giving `rows` a
+ * hue of its own would spend categorical colour on a distinction the title
+ * states, and would then oblige a legend, which marks-and-anatomy forbids on a
+ * one-series plot.
+ *
+ * R10.23's greyscale clause is measured here rather than argued. The validator
+ * run on this file's actual palette — one slot, `#2a78d6` on `#fcfcfb`, and
+ * `#3987e5` on `#1a1a19` — reports `CVD separation n/a` in both modes, because a
+ * single-colour palette has no adjacent pair to collapse; `--pairs all`, the mode
+ * the script's own comment prescribes for small multiples, is likewise empty. So
+ * nothing collapses when a print drops the chroma, and the non-colour encoding
+ * that carries identity is the figcaption title plus the R10.21 axis labels,
+ * both ink.
+ *
  * ── the units trap this file exists to close ──────────────────────────────
  *
  * A5's rule, stated in `dto/series.go` and repeated in `api/types.ts:694`:

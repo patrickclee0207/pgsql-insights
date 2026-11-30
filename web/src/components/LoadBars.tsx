@@ -63,6 +63,13 @@
  * `color-mix(… var(--series-1) 12% …)` — the meter rule that the unfilled track
  * is a lighter step of the same ramp — and the value text is `--text-secondary`,
  * never the series colour, per marks-and-anatomy.
+ *
+ * Greyscale (R10.23): one measure per cell is one hue, so the validator reports
+ * `CVD separation n/a` for `#2a78d6` — no pair exists to collapse — and the
+ * meter's own fill/track pair separates by lightness alone (`--series-1` at full
+ * against the same hue at 12%, `web/src/styles/base.css:632-639`), which is the
+ * one encoding a chroma-free print still reads. The value text beside it is the
+ * non-colour half.
  */
 
 import { NULL_VALUE } from "../lib/format";

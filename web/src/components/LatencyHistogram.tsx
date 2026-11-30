@@ -30,6 +30,24 @@
  * is what this file does. The ramp exists in the tokens (`--blue-100…--blue-700`)
  * for ordinal data; a histogram's bins are not an ordinal series.
  *
+ * ── colour (colour-formula, and the validator) ─────────────────────────────
+ *
+ * The section above settles which colouring is correct; this one names the token
+ * and the measurement. Every bar takes `--series-1` (`#2a78d6` light /
+ * `#3987e5` dark) through `.hist-bar` at `web/src/styles/base.css:1009-1011` —
+ * the same slot LoadBars, Sparkline and HealthBar use, so the app has one blue
+ * and not one per chart.
+ *
+ * The gate is the app's own, not a run invented for this file:
+ * `make palette-check` (`Makefile:98`) extracts the eight light slots and the
+ * eight dark ones out of `web/src/styles/tokens.css` and passes both to
+ * `scripts/validate_palette.js`. Both modes exit 0; the light run carries the
+ * contrast WARN on slots 3/4/5 (`#1baf7a`, `#eda100`, `#e87ba4`), which does not
+ * include slot 1, so this chart's own mark owes no relief — and it ships the
+ * table twin anyway. Greyscale follows from the single-slot case: the validator
+ * reports `CVD separation n/a` for `#2a78d6`, because there is no pair to
+ * collapse, and bar length plus the bucket labels carry the reading in ink.
+ *
  * ── the cumulative trap ───────────────────────────────────────────────────
  *
  * `HistogramBucket.count` is **cumulative** (`api/types.ts:563`: "every bucket

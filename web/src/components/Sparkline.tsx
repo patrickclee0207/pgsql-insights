@@ -40,6 +40,11 @@
  * both validated in `scripts/validate_palette.js`; the same token LoadBars and
  * HealthBar use, so one blue exists in the app, not one per chart.
  *
+ * Greyscale (R10.23): with one slot there is no adjacent pair, and the validator
+ * says so — `CVD separation n/a` for `#2a78d6` on `#fcfcfb` and for `#3987e5` on
+ * `#1a1a19` — so nothing collapses in a chroma-free print. Identity rides the
+ * title and the axis labels, both ink.
+ *
  * ── marks (marks-and-anatomy) ─────────────────────────────────────────────
  *
  *   - 2px stroke, round linejoin and linecap (the line spec)

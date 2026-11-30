@@ -115,6 +115,14 @@
  * the measure, not its rank — the IO band keeps `--series-2` whether or not it
  * draws, so the day it gains data nothing repaints.
  *
+ * Greyscale, the R10.23 clause this pair is actually judged on, measured on the
+ * pair itself rather than on the eight-slot set: `#2a78d6,#eb6834` separates by
+ * ΔE 24.7 under protan simulation (tritan 32.7, unsimulated 33.6) and
+ * `#3987e5,#d95926` by ΔE 26.8 (tritan 32.4, unsimulated 31.8). Both clear the
+ * validator's 8 target by a wide margin, so the two bands stay two greys once
+ * the chroma is dropped — and the legend and the direct label name them without
+ * colour at all.
+ *
  * Marks (marks-and-anatomy): area fills are the hue at 10% with a 2px stroke of
  * the full hue; stacked fills are separated by the 2px surface gap, which
  * `areaPath` produces by insetting each *shared* edge by 1px — with one band

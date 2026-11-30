@@ -64,7 +64,7 @@
  *     never a second string, the rule
  *     `web/src/components/ResourceLoadPanel.tsx:157-161` states for its own
  *     tooltip. The plots' crosshair-plus-all-series tooltip arrives with the
- *     charts and inherits `web/src/components/QueryLoadArea.tsx:125`'s shape.
+ *     charts and inherits `web/src/components/QueryLoadArea.tsx:133`'s shape.
  *   - **legend**: the tab strip is the legend for the group set and names every
  *     group whether or not its chart exists (R10.23's non-colour rule: the
  *     inventory is in text, not in a swatch). Each chart's own series legend
@@ -266,8 +266,8 @@ export const SUMMARY_CARDS: readonly SummaryCard[] = [
  *  (`19eb117:requirements.md:417`) is the row that owns that glyph: a column whose
  *  source phase has not run renders `—` *with a source-pending marker*. The
  *  marker is half the rule, so the tile renders it through `LoadSourcePending`
- *  (`web/src/components/LoadBars.tsx:127`) — the app's one marker, whose own
- *  docblock at `web/src/components/LoadBars.tsx:120` says it is "the same
+ *  (`web/src/components/LoadBars.tsx:134`) — the app's one marker, whose own
+ *  docblock at `web/src/components/LoadBars.tsx:127` says it is "the same
  *  marker, not a second one"; A3's S150 (`docs/reviews/finding-index.md:184`,
  *  filed in `06320f8`) is the finding that this file printed the glyph without
  *  it. R10.13 (`requirements.md:426`) is the chart rule — "no chart renders as
@@ -605,7 +605,7 @@ function SummaryCards({
               <div className="stat-label">{card.label}</div>
               {/* R10.4's rule is the glyph *with* a marker naming the pending
                   source (`19eb117:requirements.md:417`), and `LoadSourcePending` is the
-                  app's one marker (`web/src/components/LoadBars.tsx:127`), so a
+                  app's one marker (`web/src/components/LoadBars.tsx:134`), so a
                   card with no value renders it rather than a bare `—` — the
                   concrete half of A3's S150. */}
               <div className="stat-value">
