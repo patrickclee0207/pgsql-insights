@@ -50,5 +50,12 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // The viewport lives in `use` above and nowhere else. This line used to
+  // spread devices["Desktop Chrome"], and a device descriptor carries its own
+  // viewport (1280x720) -- and a project-level `use` wins over the
+  // config-level one, so the suite screenshotted 1280 wide while `use` above
+  // documented 1440. Naming browserName keeps the single viewport the file
+  // already declares and drops the device fields (a Windows UA, a 1920x1080
+  // screen) that a desktop screenshot never consults; `src/` reads neither.
+  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
 });

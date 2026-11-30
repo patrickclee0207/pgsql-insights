@@ -168,11 +168,20 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
+/* `min-width: 0` is this file's own flex/grid idiom (the `.chart-frame` rule
+   uses it so a 720px svg inside a flex card shrinks instead of stretching the
+   card): a grid item's automatic minimum size is its min-content width, so a
+   page whose widest card holds a nowrap table -- the Queries table is 2266px
+   of it -- stretched `.main` past the viewport and every `.table-wrap` scroll
+   container below it went slack instead of scrolling. Zeroing it lets `.main`
+   take the grid column's width, which is what gives the wraps a width to
+   clip to. */
 .main {
   padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
 .page-head {
