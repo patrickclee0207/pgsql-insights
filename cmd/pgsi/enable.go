@@ -268,7 +268,7 @@ func buildEnablePatch(cr *unstructured.Unstructured, desired string) ([]byte, er
 // take one CR and return one plan. A plan that covered a fleet would need a per-
 // cluster restart cost and a per-cluster gate, and the requirement deliberately
 // does not have either yet.
-func planEnable(cr *unstructured.Unstructured, extension string, dryRun bool) (EnablePlan, error) {
+func planEnable(cr *unstructured.Unstructured, extension string, dryRun bool) EnablePlan {
 	current := sharedPreloadLibraries(cr)
 	desired := withLibrary(current, extension)
 
@@ -290,7 +290,7 @@ func planEnable(cr *unstructured.Unstructured, extension string, dryRun bool) (E
 	} else {
 		p.RestartCost = "none: shared_preload_libraries already lists " + extension
 	}
-	return p, nil
+	return p
 }
 
 // render prints the offer. It is a method rather than a Printf at the call site
@@ -406,12 +406,6 @@ const (
 	defaultVerifyInterval = 5 * time.Second
 )
 
-// extensionProbe asks one instance whether an extension is installed.
-//
-// It is a function type so runEnable's verify step is testable without a cluster:
-// the tests hand it a closure, and the production wiring is probeExtension below.
-type extensionProbe func(ctx context.Context, tgt collector.Target) (bool, error)
-
 // probeExtension is R3.1's detection query, run once against one instance.
 //
 // The SQL comes from pgversion.Query rather than a string literal here, because
@@ -505,7 +499,7 @@ func runEnable(args []string) int {
 		return 2
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(*sf.reqTimeout)+30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), *sf.reqTimeout+30*time.Second)
 	defer cancel()
 
 	// --- detect + offer -------------------------------------------------
@@ -514,11 +508,7 @@ func runEnable(args []string) int {
 		log.Error("read cluster CR", "error", err.Error(), "cluster", ns+"/"+name)
 		return 1
 	}
-	plan, err := planEnable(cr, extension, *sf.dryRun)
-	if err != nil {
-		log.Error("plan", "error", err.Error(), "cluster", ns+"/"+name)
-		return 1
-	}
+	plan := planEnable(cr, extension, *sf.dryRun)
 	fmt.Print(plan.render())
 
 	// --- gate -----------------------------------------------------------
@@ -567,7 +557,7 @@ func runEnable(args []string) int {
 		if !ok || opener == nil || major == 0 {
 			return progress.Summary, false, nil
 		}
-		tgt, err := targetForPod(kc, ns, name, pod, major)
+		tgt, err := targetForPod(ctx, kc, ns, name, pod, major)
 		if err != nil {
 			return progress.Summary, false, err
 		}
@@ -606,14 +596,16 @@ func primaryPod(cr *unstructured.Unstructured) (string, bool) {
 }
 
 // targetForPod builds the collector.Target the SQL probe connects to, from the pod
-// the CR names as primary.
+// the CR names as primary. The ctx is the caller's, threaded through so the pod
+// read dies with the operation it is part of instead of running on a
+// context.Background() that can never be cancelled.
 //
 // The address comes from discovery.EndpointsFor, which is the table every other
 // consumer of a pod's 5432 address reads; building "ip:5432" here instead would be
 // a second copy of R1.10's port table in the one package that is not allowed to
 // have one.
-func targetForPod(kc *kube.Client, ns, cluster, pod string, major int) (collector.Target, error) {
-	p, err := kc.Clientset.CoreV1().Pods(ns).Get(context.Background(), pod, metav1.GetOptions{})
+func targetForPod(ctx context.Context, kc *kube.Client, ns, cluster, pod string, major int) (collector.Target, error) {
+	p, err := kc.Clientset.CoreV1().Pods(ns).Get(ctx, pod, metav1.GetOptions{})
 	if err != nil {
 		return collector.Target{}, fmt.Errorf("enable: get pod %s/%s: %w", ns, pod, err)
 	}

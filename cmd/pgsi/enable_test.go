@@ -415,10 +415,7 @@ func TestPlanEnableStatesTheRestartCost(t *testing.T) {
 	t.Run("needs the patch", func(t *testing.T) {
 		t.Parallel()
 		cr := testClusterCR(t, true)
-		plan, err := planEnable(cr, "pg_stat_statements", false)
-		if err != nil {
-			t.Fatalf("planEnable: %v", err)
-		}
+		plan := planEnable(cr, "pg_stat_statements", false)
 		if plan.Namespace != "postgres-data" || plan.Cluster != "demo" {
 			t.Errorf("plan identifies %q/%q, want postgres-data/demo", plan.Namespace, plan.Cluster)
 		}
@@ -442,10 +439,7 @@ func TestPlanEnableStatesTheRestartCost(t *testing.T) {
 		if err := unstructured.SetNestedField(cr.Object, "pg_stat_statements", "spec", "parameters", "shared_preload_libraries"); err != nil {
 			t.Fatalf("SetNestedField: %v", err)
 		}
-		plan, err := planEnable(cr, "pg_stat_statements", true)
-		if err != nil {
-			t.Fatalf("planEnable: %v", err)
-		}
+		plan := planEnable(cr, "pg_stat_statements", true)
 		if plan.RequiresRestart {
 			t.Error("RequiresRestart = true, want false: the patch would change nothing, so nothing rolls")
 		}
@@ -465,10 +459,7 @@ func TestEnablePlanRender(t *testing.T) {
 	t.Parallel()
 
 	cr := testClusterCR(t, true)
-	plan, err := planEnable(cr, "pg_stat_statements", true)
-	if err != nil {
-		t.Fatalf("planEnable: %v", err)
-	}
+	plan := planEnable(cr, "pg_stat_statements", true)
 	out := plan.render()
 
 	for _, want := range []string{

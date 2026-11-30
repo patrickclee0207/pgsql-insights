@@ -408,7 +408,7 @@ func TestPlanCapturePropagatesOtherErrors(t *testing.T) {
 	}}
 	s := NewPlanSampler(PlanConfig{})
 	got, issued, err := s.capture(context.Background(), tx, raw, n)
-	if err != bad {
+	if !errors.Is(err, bad) {
 		t.Fatalf("err = %v, want the underlying error %v", err, bad)
 	}
 	if got != nil {
@@ -433,7 +433,7 @@ func TestPlanCaptureRejectsAnUnusablePlanJSON(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tx := &planTx{answers: map[string]planAnswer{"EXPLAIN (FORMAT JSON) " + raw: {rows: rows}}}
 			got, issued, err := NewPlanSampler(PlanConfig{}).capture(context.Background(), tx, raw, n)
-			if err != errNoPlanJSON {
+			if !errors.Is(err, errNoPlanJSON) {
 				t.Fatalf("err = %v, want errNoPlanJSON", err)
 			}
 			if got != nil {
