@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """R13.4's CI-checkable assertion: the exported series count for a fixture cluster set.
 
-R13.4 (requirements.md:482) asks for the cardinality budget "per §5 … **with a
+R13.4 (requirements.md:269) asks for the cardinality budget "per §5 … **with a
 CI-checkable assertion that the exported series count for a fixture cluster set
 stays under the documented bound**". The budget half shipped in
 `chart/README.md` §Cardinality budget (that is R9.10's file). The assertion half
-was named twice and never written: `chart/README.md:229` calls it "the artifact
+was named twice and never written: `chart/README.md:295` calls it "the artifact
 that settles it" and says "when it lands, its printed number replaces the
-hand-computed one here"; `README.md:197` says "(once `scripts/cardinality-check.py`
+hand-computed one here"; `README.md:209` says "(once `scripts/cardinality-check.py`
 lands) asserted in CI". This is that file.
 
 Two design decisions, both load-bearing:
@@ -38,13 +38,13 @@ The number dispute this settles, and its verdict:
 | Figure | Source | |
 |---|---|---|
 | 23 700 | requirements.md R13.4's headline ("~23.7 k series / ~1.5 GB") | oldest |
-| 24 300 | requirements.md §5's prose ("four clusters ≈ **24.3 k series**"; amended 2026-11-24 to **24.08 k**, this script's own figure — the 24 300 stands here as the published figure that amendment replaced) | |
+| 24 300 | requirements.md §5's prose ("four clusters ≈ **24.3 k series**"; amended 2026-11-24 to **24.08 k**, superseded 2026-11-30 by **24.28 k**, this script's own figure — the 24 300 stands here as the published figure that amendment replaced) | |
 | 24 480 | chart/README.md ("4 × 6 070 + 200 = 24 480 series") | |
-| 24 080 | this script — the table x the fixture, printed above | **current** |
+| 24 280 | this script — the table x the fixture, printed above | **current** |
 
-The script's answer is **24 080**: 4 fixture clusters x 5 970 unconditional series
+The script's answer is **24 280**: 4 fixture clusters x 6 020 unconditional series
 per cluster + 200 for the one cluster that has a Pooler. It was **24 480** until
-the per-query row moved 300 → 200 — requirements.md:544, A3's S25 ruling closing
+the per-query row moved 300 → 200 — docs/requirements/cardinality.md:16, A3's S25 ruling closing
 R9.5's member list at four metrics instead of inheriting R9.4's six — and the
 whole 400-series gap to chart/README.md's figure is that one row, 100 per cluster
 x 4.
@@ -54,19 +54,20 @@ an earlier version of this header said "this script does not fail on it" about t
 wrong one, so the two were named separately. As of 2026-11-24 only R13.4's headline
 does: the prose was amended to this script's figure, and check 1 passes.
 
-* §5's **prose** formula (requirements.md:551) is check 1. It had been failing
+* §5's **prose** formula (docs/requirements/cardinality.md:23) is check 1. It had been failing
   since the S25 ruling moved the table's per-query row 300 → 200 without moving
-  the summary sentence, which made `make cardinality-check` — ci.yml:87 — red for
+  the summary sentence, which made `make cardinality-check` — .github/workflows/ci.yml:103 — red for
   every slot, not only the one editing docs; A3 amended the sentence on
-  2026-11-24 to `1 200 + 200 + 450 + 4 000 + 120 = **5 970**`, the table's own
-  sum, and the check passes. The table is the row-level source and the prose is a
-  summary of it; requirements.md:556-560 records the same defect class ("§5's
+  2026-11-24 to `1 200 + 200 + 450 + 4 000 + 120 = **5 970**` and again on
+  2026-11-30 to `1 200 + 200 + 500 + 4 000 + 120 = **6 020**` (R9.13's 450 → 500,
+  A3's S179), the table's own sum, and the check passes. The table is the row-level source and the prose is a
+  summary of it; chart/README.md:290 records the same defect class ("§5's
   prose 'claims to have corrected R13.4 while R13.4 still carries the older
   figure'").
 * R13.4's **headline** (23 700) is check 2, and a merely-older published figure
   never fails it: the gate is `max(published)`, the loosest defensible bound and
   the only rule that does not require editing the spec from a tool script. The
-  computed 24 080 is under 24 480, so check 2 passes.
+  computed 24 280 is under 24 480, so check 2 passes.
 """
 
 from __future__ import annotations
@@ -77,7 +78,13 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-SPEC = REPO / "requirements.md"
+# 189093a decomposed requirements.md into docs/requirements/**: the §5 family table,
+# its prose formula and the bytes-per-sample line moved to cardinality.md, while
+# R13.4's own row stayed in requirements.md. One SPEC constant used to feed every
+# parser; it now feeds three of the four, so the fourth gets its own path rather than
+# a silent empty parse that quietly weakens check 2.
+SPEC = REPO / "docs" / "requirements" / "cardinality.md"
+SPEC_R13_4 = REPO / "requirements.md"
 FIXTURE = REPO / "testdata" / "api" / "clusters.json"
 CHART_README = REPO / "chart" / "README.md"
 
@@ -122,7 +129,7 @@ def cell_series(cell: str) -> int | None:
 
     The cells are prose with markdown, not numbers, and they disagree about where
     the number sits: `~**120**`, `~**4 k**`, `50 × (8 buckets + `_sum` + `_count`)
-    = **450**`, `**N per cluster × 6 metric series** = 50 × 6 = **300**`, and one
+    = **500**`, `**N per cluster × 6 metric series** = 50 × 6 = **300**`, and one
     cell that is `tags × databases` with no number at all.
 
     The rule is the spec's own formatting convention: the figure the row asserts is
@@ -291,7 +298,7 @@ def main(argv: list[str]) -> int:
     budget = compute(rows, n_clusters, n_with_pooler, parse_bytes_per_sample(spec))
     prose = parse_prose_estimate(spec)
     chart = parse_chart_readme_claims()
-    r13_4 = parse_r13_4_headline(spec)
+    r13_4 = parse_r13_4_headline(SPEC_R13_4.read_text())
 
     failures: list[str] = []
 

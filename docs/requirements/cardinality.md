@@ -14,17 +14,17 @@ and store, not `/metrics` (R9.1), so it does not change this number.
 |---|---|---|---|---|
 | Aggregate (R9.4) | `namespace,cluster,pod,instance_role,datname,usename` | ~`databases × users`, capped by the R5.4 500-database guard; measured **~1.2 k** for the reference env | 60 s | Always on |
 | Per-query (R9.5) | `…,fingerprint,queryid` | **N per cluster × 4 metric series** = 50 × 4 = **200** (was 6 × 50 = **300**, a pre-ruling figure: the multiplier came from R9.4's aggregate member list, and A3's S25 closed R9.5's list at four — execution_time, rows, shared_blocks_hit, shared_blocks_read — so the Phase 3 acceptance criterion "series count within the §5 budget" evaluates against 200) | 60 s | `metrics.topN` 0–1000, **per cluster**; N=0 disables |
-| Sampled latency histogram (R9.13) | `…,fingerprint,le` | 50 × (8 buckets + `_sum` + `_count`) = **450** | 60 s | Ships with R3.9 |
+| Sampled latency histogram (R9.13) | `…,fingerprint,le` | 50 × (8 buckets + `_sum` + `_count`) = **500** | 60 s | Ships with R3.9 |
 | Per-tag (R9.6) | `…,tag_hash` | tags × databases | 60 s | Off unless R3.12 enabled |
 | System (R9.7) | `namespace,cluster,pod,instance_role` + family-specific | ~**4 k** | 60 s | Always on |
 | Pooler (R6.1) | `…,pooler,database,user` | ~**200** where a Pooler exists | 60 s | Only where a Pooler exists |
 | Self (R9.8) | — | ~**120** | 60 s | Always on |
 
-**Reference-environment estimate.** Per cluster ≈ 1 200 + 200 + 450 + 4 000 + 120 = **5 970**; four
-clusters ≈ **24.08 k series**, of which one cluster contributes ~200 pooler series. At ~1.5
+**Reference-environment estimate.** Per cluster ≈ 1 200 + 200 + 500 + 4 000 + 120 = **6 020**; four
+clusters ≈ **24.28 k series**, of which one cluster contributes ~200 pooler series. At ~1.5
 bytes/sample after compression and a **60 s** scrape (43 200 samples per series over 30 d):
 
-> **24 080 × 43 200 × 1.5 B ≈ 1.56 GB of Prometheus storage over 30 days.**
+> **24 280 × 43 200 × 1.5 B ≈ 1.57 GB of Prometheus storage over 30 days.**
 
 This is the number R9.10 makes the chart README promise. *(0.1.0 stated "~2.6 GB" for "~22 k
 series at a 15 s scrape". Both halves were wrong: 22 k × 172 800 × 1.5 B = **5.7 GB**, and 2.6 GB is
