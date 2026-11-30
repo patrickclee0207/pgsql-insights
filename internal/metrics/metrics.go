@@ -39,10 +39,10 @@
 // receivers, and `promtool check metrics` reports the empty-family shape the
 // stub would produce. Each family therefore lands in the commit that gives it a
 // value, and adding one costs one Hub field plus one line in Render — the
-// growth shape collector/metrics.go:44 documents as this package's contract:
-// "one exported function per family, returning a string, carrying its own
-// `# HELP` and `# TYPE` lines, so the hub is a strings.Builder over N calls
-// with no per-family special-casing".
+// growth shape collector/metrics.go:49-51 documents as this package's contract:
+// "A2's shape is the contract here: family, returning a string, carrying its own
+// `# HELP` and `# TYPE` lines, so the hub is a strings.Builder over N calls with
+// no per-family special-casing."
 //
 // The scheduler pair was the last of the eight to land, and it was blocked on the
 // subsystem rather than on a metric, in the same way the two rows above were:
@@ -251,7 +251,7 @@ func WithTags(f TagFamily) Option {
 //
 // It is a value over its sources, not a registry: every family arrives as a
 // string from the package that owns it, and Render concatenates them in the
-// order R9.8 lists them. That is the shape collector/metrics.go:44 names as
+// order R9.8 lists them. That is the shape collector/metrics.go:50-51 names as
 // this package's contract — "the hub is a strings.Builder over N calls with no
 // per-family special-casing" — and the reason the hub takes *collector.Stats
 // and *collector.UpTracker rather than strings: a string argument would let a
@@ -331,7 +331,7 @@ func (h *Hub) Render() string { return h.RenderContext(context.Background()) }
 // A source with nothing to say contributes no bytes rather than an empty family.
 // That rule is not this package's invention — collector.Stats.Render and
 // collector.UpTracker.Render both return "" for a nil receiver and for an empty
-// set, and collector/metrics.go:186 and collector/up.go:178 each document that
+// set, and collector/metrics.go:200 and collector/up.go:178 each document that
 // a family with no series is absent because promtool reports the alternative.
 // The consequence for a bare server is that its whole exposition is
 // BuildInfo(), which is what internal/api's TestBuildInfoMetricMatchesHandler
