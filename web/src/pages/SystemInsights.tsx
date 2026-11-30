@@ -167,7 +167,7 @@ export interface MetricGroup {
   key: MetricGroupKey;
   /** The tab label: the requirement's own word for the family, so the tab strip
    *  can be checked against R5.2/R5.3 by reading it (the same rule
-   *  `web/src/routes.ts:135-136` applies to nav labels). */
+   *  `web/src/routes.ts:138-139` applies to nav labels). */
   label: string;
   /** The measures the group's chart will plot, copied from the requirement's
    *  parenthetical where it has one. Stated now so the commit that draws a chart
