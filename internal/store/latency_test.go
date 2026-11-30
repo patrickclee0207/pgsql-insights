@@ -29,7 +29,7 @@ import (
 //
 // The spec's own two numbers disagree and the test says so rather than picking one
 // silently (filed to A3, 2026-11-30): requirements.md:192 writes "50 fingerprints ×
-// (8 buckets + `_sum` + `_count`) = **450 series per cluster**", and the formula it
+// (8 buckets + `_sum` + `_count`) = **500 series per cluster**", and the formula it
 // gives is 10 series per fingerprint — eight named buckets plus `_sum` plus `_count`,
 // with `+Inf` not a separate Prometheus series because `_count` is it — so 50 × 10
 // is 500, not 450. 450 is the product for 9 series per fingerprint (no `_sum`) or

@@ -67,7 +67,7 @@ import (
 // It is a package-level slice rather than eight consts or an inline literal in the
 // histogram function, because two products consume the same list and must not
 // disagree about it: R9.13's Prometheus export ("50 fingerprints × (8 buckets +
-// `_sum` + `_count`) = 450 series per cluster") enumerates the bucket labels, and
+// `_sum` + `_count`) = 500 series per cluster") enumerates the bucket labels, and
 // dto.LatencyView.Buckets renders them. R9.13's series count is arithmetic on this
 // slice's length, so the number and the labels have one source.
 //
