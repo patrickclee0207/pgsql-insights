@@ -319,15 +319,22 @@ def main(argv: list[str]) -> int:
 
     # 2. R13.4's own clause: the count "stays under the documented bound". The
     #    governing bound is the highest published figure — see the header for why.
-    published = [v for v in (budget["total"], chart.get("series"), r13_4.get("series")) if v]
+    #    The computed values are the measurement, not a published figure, so they
+    #    are not in the list they are compared against: with budget["total"] in
+    #    `published`, `bound >= budget["total"]` for every input and this half
+    #    could not fail (A3's S180). Storage is published to two decimals, so the
+    #    computed gb is rounded to that precision before the comparison — the old
+    #    code rounded it inside `published_gb` and not at the comparison, so the
+    #    script's own rounded figure was the bound its unrounded one exceeded.
+    published = [v for v in (chart.get("series"), r13_4.get("series")) if v]
     bound = max(published)
-    if budget["total"] > bound:
+    if published and budget["total"] > bound:
         failures.append(
             f"{budget['total']:,} series exceeds the highest documented bound {bound:,} — "
             f"republish the figure in chart/README.md and requirements.md R13.4"
         )
-    published_gb = [v for v in (round(budget["gb"], 2), chart.get("gb"), r13_4.get("gb")) if v]
-    if budget["gb"] > max(published_gb) + 1e-9:
+    published_gb = [v for v in (chart.get("gb"), r13_4.get("gb")) if v]
+    if published_gb and round(budget["gb"], 2) > max(published_gb) + 1e-9:
         failures.append(
             f"{budget['gb']:.2f} GB exceeds the highest documented storage figure "
             f"{max(published_gb):.2f} GB"
