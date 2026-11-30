@@ -413,7 +413,7 @@ type LatencyView struct {
 
 	// SumMs and Count are R9.13's `_sum` and `_count` — the two series R9.13
 	// counts alongside the eight buckets ("50 fingerprints × (8 buckets + `_sum`
-	// + `_count`) = **450 series per cluster**").
+	// + `_count`) = **500 series per cluster**").
 	//
 	// Count duplicates the +Inf bucket's count rather than replacing it: R9.13
 	// accounts `_count` as its own series, and the invariant between the two is
