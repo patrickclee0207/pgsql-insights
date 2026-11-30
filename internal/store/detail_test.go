@@ -345,13 +345,19 @@ func TestQueryDetailWindowFallback(t *testing.T) {
 // TestDetailPairLatency is R10.7's latency panel, and the three things it must not
 // invent.
 //
+// This is the no-samples half of the panel: the histogram argument is
+// histogramFrom(nil), so it also pins what the panel renders before the activity
+// collector has ever run. TestHistogramFrom in latency_test.go covers the other
+// half — the bucketing itself — and TestLatencyWithSamples covers the pair with a
+// populated histogram.
+//
 // The percentiles stay nil: pg_stat_statements has min/mean/max/stddev and no
 // distribution, and dto's doc makes nil the R3.9 fallback's answer — a store that
 // derived p95 from a mean and a stddev would render a number the source never
 // measured. Buckets is empty and not nil, for the same reason topn.go's
 // Recommendations is: the field has no omitempty and `null` is what a nil slice
 // marshals to, which the UI reads as missing rather than as none. Sampled is
-// false because it labels the histogram, and there is none.
+// false because it labels the histogram, and this one has no samples.
 //
 // The zero-calls row is the marshal guard: 0/0 in Go is NaN, and encoding/json
 // refuses NaN, so a panel computed from a row with no calls would 500 the request.
@@ -363,7 +369,7 @@ func TestDetailPairLatency(t *testing.T) {
 		minMs: 1.5, maxMs: 41.25, stddevMs: 6.5,
 		pgMajor: 16, queryid: "1111111111", display: topnSQL,
 	}
-	v := p.latency()
+	v := p.latency(histogramFrom(nil))
 
 	if v.MinMs != 1.5 || v.MaxMs != 41.25 || v.StddevMs != 6.5 {
 		t.Errorf("min/max/stddev = %v/%v/%v, want 1.5/41.25/6.5", v.MinMs, v.MaxMs, v.StddevMs)
@@ -375,13 +381,13 @@ func TestDetailPairLatency(t *testing.T) {
 		t.Errorf("SumMs/Count = %g/%d, want 220/22", v.SumMs, v.Count)
 	}
 	if v.Sampled {
-		t.Error("Sampled = true, want false (the flag labels the histogram, and Phase 3 has none)")
+		t.Error("Sampled = true, want false (the flag labels the histogram, and this one has no samples)")
 	}
 	if v.Buckets == nil {
 		t.Error("Buckets is nil, want an empty non-nil slice (`null` is not `none`)")
 	}
 	if len(v.Buckets) != 0 {
-		t.Errorf("Buckets = %v, want empty (R3.9's buckets are Phase 4's)", v.Buckets)
+		t.Errorf("Buckets = %v, want empty (no samples, so no buckets)", v.Buckets)
 	}
 	if v.P50Ms != nil || v.P95Ms != nil || v.P99Ms != nil {
 		t.Errorf("percentiles = %v/%v/%v, want all nil (no distribution to take them from)",
@@ -401,7 +407,7 @@ func TestDetailPairLatency(t *testing.T) {
 	}
 
 	// The zero-calls pair: mean must be 0, not NaN.
-	zero := detailPair{datname: "db1", usename: "appuser", totalExecMs: 5}.latency()
+	zero := detailPair{datname: "db1", usename: "appuser", totalExecMs: 5}.latency(histogramFrom(nil))
 	if zero.MeanMs != 0 {
 		t.Errorf("MeanMs with 0 calls = %v, want 0", zero.MeanMs)
 	}

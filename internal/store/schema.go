@@ -23,24 +23,29 @@ package store
 //	query_source     R3.3:307  the per-instance cumulative counters R3.3 deltas
 //	query_rollup     R3.2:306  the load columns; R8.11:386's per-minute series;
 //	                           R3.14:318's week-over-week window
+//	latency_sample   R3.9:313  the sampled durations behind R9.13:405's histogram
 //	plan_sample      R3.10:314 plan samples (retention.plans)
 //	plan_change      R3.11:315 plan-change events
 //	dimension_rollup R3.7:311  the per-dimension rollups (+ R3.12:316's tags)
 //	sink_current     sink.go   the SQLite half of collector.Sink
 //
-// Two tables §3.4:220 names are deliberately absent, and the reason is the same
-// each time — a table with no writer is a schema that lies about what the
-// product stores:
+// One table §3.4:220 names is deliberately absent — a table with no writer is a
+// schema that lies about what the product stores:
 //
-//   - The latency histogram (R3.9:313, R9.13:405's eight named buckets): its
-//     writer is Phase 4's activity collector, not this phase's statement store,
-//     and R3.9's histogram is explicitly *sampled* from pg_stat_activity rather
-//     than derived from pg_stat_statements. Declaring it now would let a reader
-//     conclude the store has distributions while every dto.LatencyView.Buckets
-//     is still empty.
 //   - Collector errors and discovery history: A1's data, from the scheduler and
 //     the discoverer. Neither owner has asked for a table, and creating one they
 //     have not agreed to write to is how a schema accretes dead tables.
+//
+// The latency histogram was on that list until its writer arrived. The entry read
+// "its writer is Phase 4's activity collector, not this phase's statement store",
+// which was a true statement about the schema at Phase 3's rev — the collector
+// existed only as a later phase's plan, so declaring the table would have let a
+// reader conclude the store had distributions while every dto.LatencyView.Buckets
+// was still empty. `internal/collector/activity.go` is now registered in
+// `cmd/pgsi/main.go`, so the writer's absence stopped being a reason and
+// latency_sample moved to the list above. latency.go is the file that reads and
+// writes it, and its header carries the shape argument (samples, not buckets) and
+// the PK argument (why this table has a pid).
 //
 // Four columns the proposed schema did not have, each one forced by a DTO this
 // package has to fill and each documented at its own table:
@@ -49,8 +54,8 @@ package store
 //	query_source.min/max/stddev_exec_ms  dto.LatencyView (mean is derived, these three are not)
 //	query_source.usename, in the PK too  dto.QuerySeries.Usename, R9.4's "(cluster, db, user)"
 //	plan_sample.sql                      dto.PlanSampleView.SQL
-const schema = queryTable + querySourceTable + rollupTable + planSampleTable +
-	planChangeTable + dimensionTable + sinkTable
+const schema = queryTable + querySourceTable + rollupTable + latencySampleTable +
+	planSampleTable + planChangeTable + dimensionTable + sinkTable
 
 // queryTable is R3.4:308 — one row per fingerprint, the store's canonical key.
 //
@@ -247,6 +252,55 @@ CREATE TABLE IF NOT EXISTS query_rollup (
 -- the ~2 M minute rows the §4 byte math predicts.
 CREATE INDEX IF NOT EXISTS idx_rollup_cluster
 	ON query_rollup (cluster, bucket_kind, bucket, total_exec_ms DESC);
+`
+
+// latencySampleTable is R3.9:313's sampled durations — the rows the histogram in
+// dto.LatencyView.Buckets is computed from, and the table whose absence this
+// file's header used to record as deliberate. latency.go is its read/write file
+// and carries the shape argument (why a table of samples and not a table of
+// buckets); the DDL lives here with every other table's const.
+//
+// # The PK, and why it is six columns plus a pid plus a timestamp
+//
+// plan_sample's docblock below documents A3's R10.7 extension — the ruling that
+// made the plan tables' keys the query_source identity tuple plus a time column,
+// because two users' rows in one round collapsed into one under the narrower key.
+// This table takes the same six columns and adds a seventh, a pid, and the reason
+// is the same failure one step further along: two *sessions* of one fingerprint
+// running concurrently share all six columns and are sampled at the same instant,
+// so the six-column key gives them one row and INSERT OR REPLACE keeps whichever
+// the driver read last.
+//
+// For a plan that collision is the edge case A3's proof constructs by hand. For a
+// sampled histogram it is the ordinary case, and R3.9 says so about the very
+// population this table stores: "a 60 s sample of pg_stat_activity observes
+// long-running statements far more often than short ones". A long-running
+// statement is the one with time to run twice in a round, so collapsing concurrent
+// executions would bias the histogram in the same direction as the sampling and
+// hide the bias — the double-counting R3.9's label exists to disclose. The pid is
+// the session's own identity and the activity collector returns it on every row,
+// so naming it in the key costs nothing and makes two concurrent executions
+// produce two durations instead of one surviving at random.
+//
+// The index is the retention read's predicate (retention.go deletes on sampled_at)
+// and not the detail read's: detail.go's query is a five-column prefix of the PK,
+// which SQLite serves from the clustered index without a second one.
+const latencySampleTable = `
+CREATE TABLE IF NOT EXISTS latency_sample (
+	fingerprint  TEXT    NOT NULL REFERENCES query(fingerprint) ON DELETE CASCADE,
+	namespace    TEXT    NOT NULL,
+	cluster      TEXT    NOT NULL,
+	pod          TEXT    NOT NULL,
+	datname      TEXT    NOT NULL,
+	usename      TEXT    NOT NULL DEFAULT '',
+	pid          INTEGER NOT NULL,
+	sampled_at   INTEGER NOT NULL,
+	duration_ms  REAL    NOT NULL,
+	PRIMARY KEY (fingerprint, namespace, cluster, pod, datname, usename, pid, sampled_at)
+);
+
+CREATE INDEX IF NOT EXISTS idx_latency_sample_time
+	ON latency_sample (namespace, cluster, sampled_at);
 `
 
 // planSampleTable is R3.10:314's captured plans, kept for retention.plans (7 d,

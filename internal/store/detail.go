@@ -304,13 +304,21 @@ func (s *Store) queryDetail(
 		return dto.QueryDetailView{}, err
 	}
 
+	// The histogram read takes the same pair the plans take, for the same reason:
+	// latencyDurationsSQL's WHERE is the pair's own identity, so the panel cannot
+	// show a header for (db1, appuser) and a histogram sampled on (db2, postgres).
+	durations, err := s.latencyDurations(ctx, namespace, cluster, fingerprint, pair.datname, pair.usename)
+	if err != nil {
+		return dto.QueryDetailView{}, err
+	}
+
 	return dto.QueryDetailView{
 		QueryView: view,
 		// R10.7's header `user`: the pair's role, not the QueryView's — R3.2's
 		// table has no user column, which is why the field exists only here.
 		User:      pair.usename,
 		FirstSeen: timeFromUnix(pair.firstSeen),
-		Latency:   pair.latency(),
+		Latency:   pair.latency(histogramFrom(durations)),
 		// Both lists are built as empty-and-non-nil in their own helpers, because
 		// neither has omitempty and `"plans": null` is what a nil slice marshals
 		// to — the UI's `.length` reads undefined instead of 0.
@@ -319,8 +327,8 @@ func (s *Store) queryDetail(
 	}, nil
 }
 
-// latency is R10.7's latency panel for this pair: the four stats pg_stat_statements
-// has, and nothing it does not.
+// latency is R10.7's latency panel for this pair: the four stats
+// pg_stat_statements has, plus R3.9's sampled histogram, and nothing else.
 //
 // The three percentiles stay nil. dto's doc is explicit that nil is the R3.9
 // fallback's answer ("Present only when a real distribution exists to produce them;
@@ -329,23 +337,44 @@ func (s *Store) queryDetail(
 // percentiles at all — a store that invented p95 from a mean and a stddev would
 // render a number the source never measured.
 //
-// Buckets is empty, not nil, for the same reason it is empty in topn.go's
-// Recommendations: R3.9's eight named buckets are Phase 4's activity collector's
-// (schema.go names the table's absence as deliberate), so Phase 3 has no histogram
-// to serve, and `[]` is the difference between "none" and "the field is missing".
+// The histogram arrives as a parameter rather than being read here because the
+// pair is a value with no store handle: the caller does the read
+// (latencyDurations) and the pure bucketing (histogramFrom) happens here, so the
+// panel's shape is testable without a database. The empty case keeps the shipped
+// rendering — Buckets empty-and-non-nil, Sampled false — because "no samples" and
+// "nine buckets, zero in each" are different answers (R3.14's
+// answer-not-available-vs-zero rule, at field level).
 //
-// Sampled is false because it describes the histogram, and there is none: R3.9's
-// "sampled, biased toward long queries" label belongs to the 60 s
-// pg_stat_activity sample, not to these four stats.
-func (p detailPair) latency() dto.LatencyView {
+// Sampled is true exactly when the histogram has samples, because that is what the
+// field describes: R3.9's "sampled, biased toward long queries" label belongs to
+// the 60 s pg_stat_activity sample and not to the four stats, and dto's doc says
+// the flag exists so the UI knows when to render it.
+//
+// SumMs and Count are R9.13's histogram `_sum`/`_count` pair, and dto's doc pins
+// their meaning to the histogram ("the +Inf bucket and `_count` agree"). With
+// samples they come from it, which is what makes that invariant true. Without any
+// they fall back to the statement counters they carried before the histogram
+// existed — the pair's cumulative total and call count — so a store that has never
+// run the activity collector still answers the panel with real numbers instead of
+// with zeros it did not measure.
+//
+// MeanMs is the statement mean in both cases, so with samples it is not
+// SumMs/Count: the four stats are pg_stat_statements' own set and the histogram's
+// own mean is the biased one R3.9 labels ("an unlabelled histogram overstates
+// p95"), so averaging the samples would replace a measured stat with a derived one
+// and silently move the number the panel has always shown.
+func (p detailPair) latency(h latencyHistogram) dto.LatencyView {
 	v := dto.LatencyView{
 		MinMs:    p.minMs,
 		MaxMs:    p.maxMs,
 		StddevMs: p.stddevMs,
-		Sampled:  false,
-		Buckets:  []dto.HistogramBucket{},
+		Sampled:  h.count > 0,
+		Buckets:  h.buckets,
 		SumMs:    p.totalExecMs,
 		Count:    p.calls,
+	}
+	if h.count > 0 {
+		v.SumMs, v.Count = h.sumMs, h.count
 	}
 	if p.calls > 0 {
 		v.MeanMs = p.totalExecMs / float64(p.calls)

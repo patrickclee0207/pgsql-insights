@@ -20,6 +20,11 @@
 //	sink_current        expires at RetentionWindow() — the collector.Sink rows
 //	                  age with the store's own window, the way MemSink's buckets
 //	                  age with its ring
+//	latency_sample      expires at RetentionWindow() — R3.9's sampled durations
+//	                  age with the statement window: §3.4 names two knobs
+//	                  (statementSnapshots, plans) and R3.9's histogram has no
+//	                  third one, so it takes the knob its own requirement is
+//	                  rowed under
 //	query               expires only when orphaned (see below)
 //	query_source        never expires — no DELETE of its own, and the orphan pass
 //	                  reads it as a reference (windowed, A3's S46), not a candidate
@@ -39,7 +44,8 @@
 // template and display text R3.6 caps). A fingerprint whose rollups aged out keeps
 // its row — the registry is not time-partitioned and R3.4's fingerprint is not
 // "this week's fingerprint". A row is deleted only when nothing references it
-// any more: no query_source, no query_rollup, no plan_sample, no plan_change.
+// any more: no query_source, no query_rollup, no plan_sample, no plan_change,
+// no latency_sample.
 // That is the case the plan tables' ON DELETE CASCADE cannot reach (a cascade
 // deletes children when the parent goes, never the reverse), and it is real: a
 // statement that stops running leaves its rollups to age out and its source row
@@ -93,6 +99,12 @@ type PurgeReport struct {
 	PlansDeleted   int
 	ChangesDeleted int
 	SinkDeleted    int
+
+	// LatencySamplesDeleted is R3.9's sampled durations past the window — the
+	// histogram's rows, not the histogram itself, which is derived at read time
+	// (latency.go explains why the table stores durations and not bucket counts).
+	LatencySamplesDeleted int
+
 	QueriesDeleted int
 
 	// BytesBefore and BytesAfter are the SQLite file's size (os.Stat) around the
@@ -181,7 +193,19 @@ func (s *Store) Purge(ctx context.Context) (PurgeReport, error) {
 	}
 	report.SinkDeleted = rowsAffected(n)
 
-	// 4. Orphaned fingerprints. See the file doc for why this is the reverse of
+	// 4. R3.9's sampled durations, at the statement window. The table has its own
+	//    DELETE (unlike query_source, whose rows leave only by cascade) because it
+	//    is a sample log: every round appends rows and nothing replaces them, so
+	//    without a delete here the histogram's window would be "everything ever
+	//    sampled" while every other statement table's window is the configured one.
+	n, err = s.db.ExecContext(ctx,
+		`DELETE FROM latency_sample WHERE sampled_at < ?`, cutoff)
+	if err != nil {
+		return report, fmt.Errorf("store: purge latency samples: %w", err)
+	}
+	report.LatencySamplesDeleted = rowsAffected(n)
+
+	// 5. Orphaned fingerprints. See the file doc for why this is the reverse of
 	//    what ON DELETE CASCADE does, and why query_source is not purged.
 	//
 	// The query_source reference is windowed (A3's S46). Unwindowed it was a
@@ -195,7 +219,7 @@ func (s *Store) Purge(ctx context.Context) (PurgeReport, error) {
 	// and asks the question worth asking: not "does this fingerprint have a
 	// baseline" but "does it have one the store still considers current".
 	//
-	// The last_seen guard is not redundant with the four NOT EXISTS clauses: a
+	// The last_seen guard is not redundant with the five NOT IN clauses: a
 	// fingerprint inserted this round has a query_source row in the same
 	// transaction, so it is already excluded, but a store whose write path changes
 	// (a fingerprint registered before its first snapshot lands) would otherwise
@@ -210,13 +234,14 @@ func (s *Store) Purge(ctx context.Context) (PurgeReport, error) {
 		  )
 		  AND fingerprint NOT IN (SELECT fingerprint FROM query_rollup)
 		  AND fingerprint NOT IN (SELECT fingerprint FROM plan_sample)
-		  AND fingerprint NOT IN (SELECT fingerprint FROM plan_change)`, cutoff, cutoff)
+		  AND fingerprint NOT IN (SELECT fingerprint FROM plan_change)
+		  AND fingerprint NOT IN (SELECT fingerprint FROM latency_sample)`, cutoff, cutoff)
 	if err != nil {
 		return report, fmt.Errorf("store: purge orphan queries: %w", err)
 	}
 	report.QueriesDeleted = rowsAffected(n)
 
-	// 5. The byte cap. Only a file store has one to enforce (the memory profile's
+	// 6. The byte cap. Only a file store has one to enforce (the memory profile's
 	//    ceiling is A1's, in collector.MemSink), and only an over-capacity store
 	//    pays for the VACUUM that makes the cap enforceable at all.
 	if !s.IsMemory() && before > s.cfg.MaxBytes {
