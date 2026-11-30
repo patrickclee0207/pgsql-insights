@@ -81,9 +81,18 @@
   --delta-down-bad: #d03b3b;
 
   /* --- type ------------------------------------------------------------- *
-   * System sans everywhere, including the hero figure. No display/serif.   */
-  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+   * System sans everywhere, including the hero figure. No display/serif.   *
+   * The Liberation names lead both stacks because on Linux the generic      *
+   * families resolve through fontconfig to whatever the image ships: in the *
+   * playwright image system-ui/sans-serif resolve to WenQuanYi Zen Hei (a   *
+   * CJK face), on the CI runner to a Latin sans, so a golden cut on one     *
+   * machine can never match the other's. fonts-liberation is installed on   *
+   * both (2.1.5), so naming it makes the Linux render one face; macOS and   *
+   * Windows have no Liberation and fall through to system-ui / Segoe UI,    *
+   * which is what they already rendered.                                    */
+  --font-sans: "Liberation Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Liberation Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    monospace;
 
   /* --- radii / spacing -------------------------------------------------- */
   --radius-mark: 4px; /* the rounded data-end; the baseline end stays square */
