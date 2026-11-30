@@ -143,6 +143,48 @@ export const DEFAULTS: Record<string, readonly string[]> = {
     "avgExecTimeMs",
     "timesCalled",
   ],
+  // The three R3.7 rollup pages (R10.3's Databases / Users / Client Addresses).
+  // Each table has ten columns — its one identity column plus the nine
+  // `LOAD_COLUMNS` (`components/RollupTable.tsx:87`) — and each default shows
+  // five: the identity column plus the same three headline numbers Tags' default
+  // shows (`loadByTotalTime`, `avgExecTimeMs`, `timesCalled`) plus
+  // `lockWaitMs`.
+  //
+  // The exclusions are Tags' own, restated once for the family rather than three
+  // times: `pctLoadByQueries` is the same numerator as `loadByTotalTime`
+  // restated against one category, `totalExecTimeMs` is `avgExecTimeMs ×
+  // timesCalled`, and `loadByCPUMs` / `loadByIOWaitMs` are breakdowns of a total
+  // already on screen.
+  //
+  // `lockWaitMs` is the one place the family's reasoning diverges from Tags', and
+  // the divergence is R3.2's, not a taste call. Tags' comment above excludes
+  // `lockWaitMs` as "one of the three breakdowns of a total already on screen";
+  // on a rollup page it is the column the page exists to answer with, because
+  // R3.2 withholds lock wait per query (`QueryTable` renders the
+  // `n/a (no per-query source, §5)` literal) and grants it on every aggregate.
+  // A by-database default that hid it would hide the only field the per-query
+  // table cannot show.
+  databases: [
+    "database",
+    "loadByTotalTime",
+    "avgExecTimeMs",
+    "timesCalled",
+    "lockWaitMs",
+  ],
+  users: [
+    "userName",
+    "loadByTotalTime",
+    "avgExecTimeMs",
+    "timesCalled",
+    "lockWaitMs",
+  ],
+  "client-addresses": [
+    "clientAddress",
+    "loadByTotalTime",
+    "avgExecTimeMs",
+    "timesCalled",
+    "lockWaitMs",
+  ],
 };
 
 /** Storage key for one view's selection. Exported so a test can write a

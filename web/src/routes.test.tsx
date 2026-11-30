@@ -13,10 +13,13 @@ import { describe, expect, it } from "vitest";
 import { App } from "./App";
 import {
   FIXTURE_ACTIVE_QUERIES,
+  FIXTURE_CLIENT_ADDRESSES,
+  FIXTURE_DATABASES,
   FIXTURE_FLEET,
   FIXTURE_QUERY_DETAIL,
   FIXTURE_QUERIES,
   FIXTURE_TAGS,
+  FIXTURE_USERS,
 } from "./api/fixtures";
 import { FULL_SYSTEM_ENVELOPE } from "./pages/SystemInsights";
 import {
@@ -121,6 +124,27 @@ const IMPLEMENTED: ReadonlyArray<{ page: Page; location: string; fixture: unknow
     fixture: FIXTURE_ACTIVE_QUERIES,
     heading: "Wait Events",
   },
+  // R3.7's by-database rollup, mounted by the `routes.ts:246` `component:` flip
+  // that followed `9b1c6fa` (A4's three `dimensions.go` fetchers). Its props are
+  // `DatabasesPageProps` (`Databases.tsx:104`) --
+  // `PageProps<Envelope<DatabaseView>>` plus an optional `extensionInstalled`,
+  // documented as defaulting to *unknown* -- so the entry carries the envelope and
+  // leaves the prop unset, the shape every other cluster-scoped entry here uses.
+  {
+    page: "databases",
+    location: `/c/${CLUSTER}/databases`,
+    fixture: FIXTURE_DATABASES,
+    heading: "Databases",
+  },
+  // R3.7's by-user rollup, from the same flip. `UsersPageProps`
+  // (`Users.tsx:83`) is `PageProps<Envelope<UserView>>` plus the same optional
+  // presence prop.
+  {
+    page: "users",
+    location: `/c/${CLUSTER}/users`,
+    fixture: FIXTURE_USERS,
+    heading: "Users",
+  },
   // R10.3's tags page, mounted by the `component:` flip that followed
   // `0c8f53e`. Its props are `PageProps<Envelope<TagView>>` plus an optional
   // `extensionInstalled` (`Tags.tsx:162`), whose own docblock documents the
@@ -131,6 +155,15 @@ const IMPLEMENTED: ReadonlyArray<{ page: Page; location: string; fixture: unknow
     location: `/c/${CLUSTER}/tags`,
     fixture: FIXTURE_TAGS,
     heading: "Tags",
+  },
+  // R3.7's by-client-address rollup, from the same flip as the databases and users
+  // entries. `ClientAddressesPageProps` (`ClientAddresses.tsx:102`) is
+  // `PageProps<Envelope<ClientAddressView>>` plus the same optional presence prop.
+  {
+    page: "client-addresses",
+    location: `/c/${CLUSTER}/client-addresses`,
+    fixture: FIXTURE_CLIENT_ADDRESSES,
+    heading: "Client Addresses",
   },
   // R10.10's system page, mounted by the `routes.ts:287` `component:` flip that
   // followed `ca0915b`. Its props are `SystemInsightsPageProps`

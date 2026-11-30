@@ -1200,7 +1200,9 @@ function rowsServed<T>(source: BannerSource<T>): number {
  *  "3 clusters served" above a table of sessions (A6's finding on `99f37f0`) and
  *  above a table of queries. That count is dated to the fix rather than kept
  *  current: the list below is the half that grows as pages land, and `TAG_NOUN`
- *  is its fourth entry.
+ *  is its fourth entry while the three `dimensions.go` nouns below it are its
+ *  fifth, sixth and seventh — added with the pages that consume them, which is
+ *  what "grows as pages land" means in practice.
  *
  *  `CLUSTER_NOUN` is the parameter's default so every pre-existing call site —
  *  `Fleet.tsx`, `StatePanel.test.tsx`, and the whole `partialBanner` suite in
@@ -1211,6 +1213,17 @@ export const CLUSTER_NOUN: BannerNoun = { one: "cluster", many: "clusters" };
 export const QUERY_NOUN: BannerNoun = { one: "query", many: "queries" };
 export const SESSION_NOUN: BannerNoun = { one: "session", many: "sessions" };
 export const TAG_NOUN: BannerNoun = { one: "tag", many: "tags" };
+// The three R3.7 rollup pages' nouns. `USER_NOUN` is "user"/"users" rather than
+// "role"/"roles" because the page's title is `routes.ts:253`'s "Users" and the
+// row field is `UserView.userName` (`types.ts:935`); R3.2's `rolname` is the
+// Postgres spelling and `client.ts:771-773` is the record of which one the
+// product uses where.
+export const DATABASE_NOUN: BannerNoun = { one: "database", many: "databases" };
+export const USER_NOUN: BannerNoun = { one: "user", many: "users" };
+export const CLIENT_ADDRESS_NOUN: BannerNoun = {
+  one: "client address",
+  many: "client addresses",
+};
 
 /** R10.22's banner sentence, composed from the response rather than read from a
  *  `partial` key the API does not emit.

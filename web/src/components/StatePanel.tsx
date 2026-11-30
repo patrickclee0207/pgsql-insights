@@ -14,12 +14,15 @@
 
 import type {
   ActiveQueriesResponse,
+  ClientAddressView,
   ClusterMetrics,
+  DatabaseView,
   Envelope,
   FleetResponse,
   FleetRow,
   QueryResponse,
   TagView,
+  UserView,
 } from "../api/types";
 import { CLUSTER_NOUN, partialBanner, type BannerNoun, type BannerSource } from "../api/envelope";
 import { FIXTURE_EMPTY, FIXTURE_PARTIAL, FIXTURE_UNAVAILABLE } from "../api/fixtures";
@@ -321,6 +324,151 @@ export function deriveSystemPanelState(input: SystemPanelInput): PanelState {
   return "ready";
 }
 
+/* ── the three dimensions.go pages ─────────────────────────────────────────── */
+
+/** R8.2's `/api/v1/insights/databases` payload, as this file types it.
+ *
+ *  `Envelope<DatabaseView>` — the same two-field R8.4 envelope
+ *  `TagsPanelInput.tags:212` uses, and `client.ts:744`'s `fetchDatabases` return
+ *  type, so the page's prop, the fetcher's return and this input are one type
+ *  rather than three hand-written copies (the R16.8 bug class). */
+export interface DatabasesPanelInput {
+  phase: FetchPhase;
+  /** The last good payload, if any. Present during a background refetch. */
+  databases: Envelope<DatabaseView> | null;
+  /** Set when the fetch failed. */
+  error?: string;
+  /** R3.1's per-database presence, with the same default of *unknown* as
+   *  `QueryPanelInput.extensionInstalled:77` and `TagsPanelInput:219`. */
+  extensionInstalled?: boolean;
+}
+
+/** The Databases page's rule (R10.3's page, R3.7's by-database rollup).
+ *
+ *  The seventh derivation over the one `PanelState` union, and the fourth that
+ *  can reach `unavailable` — after `:45`, `:96` and `:239`. The rule is
+ *  `deriveTagsPanelState:239`'s shape, not `deriveSystemPanelState:316`'s, and
+ *  the difference is which half of the pair exists: this route has a fetcher
+ *  (`client.ts:744`), so a payload is reachable and `unavailable` belongs inside
+ *  the zero-row branch, where a populated payload is proof the extension is
+ *  there. `deriveSystemPanelState` has no fetcher, so its default answer is
+ *  `unavailable` and its `partial` is unreachable — the asymmetry its own
+ *  docblock records.
+ *
+ *  `partial` is reachable here the way it is on Tags: `Envelope.meta` carries
+ *  `failed`/`loading`/`truncated` for every route, and a rollup that served 5 of
+ *  the 6 databases `testdata/api/databases.json` knows about says so with the
+ *  database noun rather than looking complete. */
+export function deriveDatabasesPanelState(input: DatabasesPanelInput): PanelState {
+  const { phase, databases } = input;
+
+  if (phase === "idle" || phase === "loading") {
+    return databases === null ? "loading" : "partial";
+  }
+  if (phase === "error") {
+    return databases === null ? "error" : "partial";
+  }
+  if (databases === null) return "loading";
+  if (databases.data.length === 0) {
+    return input.extensionInstalled === false ? "unavailable" : "empty";
+  }
+  if (partialBanner({ meta: databases.meta, data: databases.data }) !== null) return "partial";
+  return "ready";
+}
+
+/** R8.2's `/api/v1/insights/users` payload, as this file types it.
+ *
+ *  `Envelope<UserView>`, `client.ts:790`'s `fetchUsers` return type. The row's
+ *  identity field is `userName` and this is the third place in the product that
+ *  spells it that way — `types.ts:935`, `client.ts:779`'s route docblock, here —
+ *  which is the point of `client.ts:771-773`'s note that `user` is the *other*
+ *  vocabulary's spelling of the same idea. */
+export interface UsersPanelInput {
+  phase: FetchPhase;
+  /** The last good payload, if any. Present during a background refetch. */
+  users: Envelope<UserView> | null;
+  /** Set when the fetch failed. */
+  error?: string;
+  /** R3.1's per-database presence, with the same default of *unknown*. */
+  extensionInstalled?: boolean;
+}
+
+/** The Users page's rule (R10.3's page, R3.7's by-user rollup).
+ *
+ *  The eighth derivation over the one `PanelState` union and the fifth that can
+ *  reach `unavailable`. Identical rule to `deriveDatabasesPanelState` above, on
+ *  a different payload type, for the reason those two are identical to
+ *  `deriveQueryPanelState`: the rule is over a payload *shape*, and three
+ *  payloads with three field names cannot share a function without a union that
+ *  every later phase would have to widen (`:130-131` states that argument). */
+export function deriveUsersPanelState(input: UsersPanelInput): PanelState {
+  const { phase, users } = input;
+
+  if (phase === "idle" || phase === "loading") {
+    return users === null ? "loading" : "partial";
+  }
+  if (phase === "error") {
+    return users === null ? "error" : "partial";
+  }
+  if (users === null) return "loading";
+  if (users.data.length === 0) {
+    return input.extensionInstalled === false ? "unavailable" : "empty";
+  }
+  if (partialBanner({ meta: users.meta, data: users.data }) !== null) return "partial";
+  return "ready";
+}
+
+/** R8.2's `/api/v1/insights/client-addresses` payload, as this file types it.
+ *
+ *  `Envelope<ClientAddressView>`, `client.ts:833`'s `fetchClientAddresses` return
+ *  type. R6.4's attribution rules decide what a row's address *is* (a real IP,
+ *  the literal `local`, or absent) and this type carries the answer as a string,
+ *  which is the whole reason the page does no address parsing of its own. */
+export interface ClientAddressesPanelInput {
+  phase: FetchPhase;
+  /** The last good payload, if any. Present during a background refetch. */
+  clientAddresses: Envelope<ClientAddressView> | null;
+  /** Set when the fetch failed. */
+  error?: string;
+  /** R3.1's per-database presence, with the same default of *unknown*. */
+  extensionInstalled?: boolean;
+}
+
+/** The Client Addresses page's rule (R10.3's page, R3.7's by-client-address
+ *  rollup, R6.4's dimension).
+ *
+ *  The ninth derivation over the one `PanelState` union and the sixth that can
+ *  reach `unavailable`. Same rule as the two above it.
+ *
+ *  One state deserves a sentence here rather than only in the copy table:
+ *  `empty` on this page is a weaker claim than `empty` on the other two. R6.4
+ *  says a pooled cluster's rows collapse onto the pooler's address, so a
+ *  cluster behind a pooler legitimately reports one or two rows — and a cluster
+ *  with no connections at all in the window reports none for a reason that is
+ *  neither "not installed" nor "the collector failed". The rule still has only
+ *  two readings to choose between, and `extensionInstalled` is what chooses; the
+ *  third reading belongs to the row count, not to the state machine. */
+export function deriveClientAddressesPanelState(
+  input: ClientAddressesPanelInput,
+): PanelState {
+  const { phase, clientAddresses } = input;
+
+  if (phase === "idle" || phase === "loading") {
+    return clientAddresses === null ? "loading" : "partial";
+  }
+  if (phase === "error") {
+    return clientAddresses === null ? "error" : "partial";
+  }
+  if (clientAddresses === null) return "loading";
+  if (clientAddresses.data.length === 0) {
+    return input.extensionInstalled === false ? "unavailable" : "empty";
+  }
+  if (partialBanner({ meta: clientAddresses.meta, data: clientAddresses.data }) !== null) {
+    return "partial";
+  }
+  return "ready";
+}
+
 /** True when a cluster's metrics came from a source that produces values.
  *
  * `unconfigured` and `failed` both mean "there are no numbers here" — one
@@ -575,6 +723,116 @@ export const SYSTEM_COPY: Record<Exclude<PanelState, "ready">, PanelCopy> = {
   error: {
     title: "Could not load the system metrics",
     body: "GET /api/v1/insights/system did not answer for this cluster.",
+    action: "Retry",
+  },
+};
+
+/* ── the three dimensions.go copy tables ───────────────────────────────────── */
+
+/** The Databases page's copy table (R10.3's page, R3.7's by-database rollup).
+ *
+ *  Seventh table over the six-state `PanelCopy` shape, after `FLEET_COPY:501`,
+ *  `QUERY_COPY:543`, `ACTIVE_COPY:577`, `WAIT_EVENTS_COPY:617`, `TAGS_COPY:653`
+ *  and `SYSTEM_COPY:704`. Six tables, six payloads, and the reason a seventh
+ *  exists rather than a `table` argument pointing at an existing one is the
+ *  reason `copyFor:848` takes a table at all: the strings are about *databases*,
+ *  and `TAGS_COPY.empty`'s "No tags in this window" rendered on this page is a
+ *  wrong sentence that happens to be on screen.
+ *
+ *  `error.body` names the route the page calls (`GET /api/v1/insights/databases`,
+ *  `routes.ts:244`) rather than one it would call, which is the
+ *  `SYSTEM_COPY.error:723` pattern applied to a page that does have a fetcher —
+ *  and `client.ts:744` is the fetcher, so the string is now about a real request
+ *  that can really fail. */
+export const DATABASES_COPY: Record<Exclude<PanelState, "ready">, PanelCopy> = {
+  loading: {
+    title: "Loading databases",
+    body: "Reading the by-database rollup for this cluster.",
+  },
+  empty: {
+    title: "No databases in this window",
+    body: "The by-database rollup returned no rows for this cluster and range. R3.7 groups the query store by database, so an empty set means no query was attributed in the window; the R10.27 not-installed screen names the other reading once the cluster reports the extension absent.",
+    action: "Widen the range",
+  },
+  partial: {
+    title: "Partial results",
+    body: "Some namespaces have not reported yet. The rows shown are complete for the namespaces that have.",
+  },
+  unavailable: {
+    title: "pg_stat_statements is not installed",
+    body: "This cluster has no pg_stat_statements extension, so the query store has nothing to roll up and there are no databases to show. Enabling it is a product flow (R3.15): detect, offer, patch the ClusterCRD, verify.",
+    action: "Enable pg_stat_statements",
+  },
+  error: {
+    title: "Could not load the databases",
+    body: "GET /api/v1/insights/databases did not answer for this cluster.",
+    action: "Retry",
+  },
+};
+
+/** The Users page's copy table (R10.3's page, R3.7's by-user rollup).
+ *
+ *  Eighth table. The one wording choice worth stating is in `empty.body`: R3.2
+ *  calls the role `rolname` in Postgres and the DTO calls it `userName`
+ *  (`client.ts:771-773`'s note is entirely about that pair of spellings), so the
+ *  body says "by-user" — the route's own word — and names neither spelling again
+ *  rather than picking one in prose and contradicting the other. */
+export const USERS_COPY: Record<Exclude<PanelState, "ready">, PanelCopy> = {
+  loading: {
+    title: "Loading users",
+    body: "Reading the by-user rollup for this cluster.",
+  },
+  empty: {
+    title: "No users in this window",
+    body: "The by-user rollup returned no rows for this cluster and range. R3.7 groups the query store by the role that ran each query, so an empty set means no query was attributed in the window; the R10.27 not-installed screen names the other reading once the cluster reports the extension absent.",
+    action: "Widen the range",
+  },
+  partial: {
+    title: "Partial results",
+    body: "Some namespaces have not reported yet. The rows shown are complete for the namespaces that have.",
+  },
+  unavailable: {
+    title: "pg_stat_statements is not installed",
+    body: "This cluster has no pg_stat_statements extension, so the query store has nothing to roll up and there are no users to show. Enabling it is a product flow (R3.15): detect, offer, patch the ClusterCRD, verify.",
+    action: "Enable pg_stat_statements",
+  },
+  error: {
+    title: "Could not load the users",
+    body: "GET /api/v1/insights/users did not answer for this cluster.",
+    action: "Retry",
+  },
+};
+
+/** The Client Addresses page's copy table (R10.3's page, R3.7's
+ *  by-client-address rollup, R6.4's dimension).
+ *
+ *  Ninth table. `empty.body` carries R6.4's caveat because it changes what the
+ *  state means: on a cluster behind a pooler the address Postgres reports is the
+ *  pooler's, so the row count is governed by the pooler topology before it is
+ *  governed by how many clients connected. A reader who does not know that reads
+ *  one row and concludes the cluster has one client. */
+export const CLIENT_ADDRESSES_COPY: Record<Exclude<PanelState, "ready">, PanelCopy> = {
+  loading: {
+    title: "Loading client addresses",
+    body: "Reading the by-client-address rollup for this cluster.",
+  },
+  empty: {
+    title: "No client addresses in this window",
+    body: "The by-client-address rollup returned no rows for this cluster and range. R6.4 decides what an address is on a pooled cluster — a pooler's address stands in for the clients behind it — so the row count follows the pooler topology as much as the connections; the R10.27 not-installed screen names the other reading once the cluster reports the extension absent.",
+    action: "Widen the range",
+  },
+  partial: {
+    title: "Partial results",
+    body: "Some namespaces have not reported yet. The rows shown are complete for the namespaces that have.",
+  },
+  unavailable: {
+    title: "pg_stat_statements is not installed",
+    body: "This cluster has no pg_stat_statements extension, so the query store has nothing to roll up and there are no client addresses to show. Enabling it is a product flow (R3.15): detect, offer, patch the ClusterCRD, verify.",
+    action: "Enable pg_stat_statements",
+  },
+  error: {
+    title: "Could not load the client addresses",
+    body: "GET /api/v1/insights/client-addresses did not answer for this cluster.",
     action: "Retry",
   },
 };

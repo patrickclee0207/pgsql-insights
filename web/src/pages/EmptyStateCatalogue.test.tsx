@@ -44,22 +44,36 @@
  * *reporting* that R1.2 calls into question is the instance counts (2 in spec,
  * 0 serving), not the phase string. Both are stated in the rows below.
  *
- * The eighth row is `from: "page"` — the Tags page's empty state. :439's list is
- * cluster-level and R10.3's ninth page has an empty state of its own, so the row
- * is here with the field that keeps it distinguishable from the seven, and its
- * test renders `<TagsPage>` directly for the same reason the extension-absent row
- * renders `<ExtensionNotInstalled>` directly: its owner is not `ClusterDetail`,
- * so `renderEntry`'s cluster-tab route cannot reach it.
+ * The four `from: "page"` rows are the empty states of the four rollup pages —
+ * Tags (`routes.ts:263`), Databases (`:241`), Users (`:252`) and Client Addresses
+ * (`:274`). :439's list is cluster-level and these pages have empty states of
+ * their own, so the rows are here with the field that keeps them countable apart
+ * from the seven, and each test renders its own page directly for the same reason
+ * the extension-absent row renders `<ExtensionNotInstalled>` directly: the owner
+ * is not `ClusterDetail`, so `renderEntry`'s cluster-tab route cannot reach it.
+ * The four are listed together rather than one per page because the alternative is
+ * a catalogue per page, and the reason this file exists at all is that the prose
+ * version could not be iterated over.
  */
 
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ClusterDetailPage } from "./ClusterDetail";
+import { ClientAddressesPage } from "./ClientAddresses";
+import { DatabasesPage } from "./Databases";
 import { TagsPage } from "./Tags";
+import { UsersPage } from "./Users";
 import { QueryTable, loadCellFor } from "../components/QueryTable";
 import { ExtensionNotInstalled } from "../components/ExtensionNotInstalled";
-import { FIXTURE_CLUSTERS, FIXTURE_QUERIES, FIXTURE_TAGS } from "../api/fixtures";
+import {
+  FIXTURE_CLUSTERS,
+  FIXTURE_CLIENT_ADDRESSES,
+  FIXTURE_DATABASES,
+  FIXTURE_QUERIES,
+  FIXTURE_TAGS,
+  FIXTURE_USERS,
+} from "../api/fixtures";
 import type { FleetRow, QueryView } from "../api/types";
 import { resolveConfig } from "../api/client";
 import { DEFAULT_STATE, withState, type ClusterTab, type UrlState } from "../state/urlState";
@@ -74,7 +88,10 @@ type CatalogueKey =
   | "no-pooler"
   | "pg16-vs-pg17"
   | "extension-absent"
-  | "tags-empty";
+  | "tags-empty"
+  | "databases-empty"
+  | "users-empty"
+  | "client-addresses-empty";
 
 interface CatalogueEntry {
   key: CatalogueKey;
@@ -198,6 +215,42 @@ const CATALOGUE: readonly CatalogueEntry[] = [
     fixture: "testdata/api/tags.json → FIXTURE_TAGS with data: []",
     clusterId: "open-webui/open-webui-pg",
   },
+  {
+    key: "databases-empty",
+    from: "page",
+    // `routes.ts:243`'s own requirement string, quoted rather than paraphrased:
+    // the page is one of R10.3's fourteen, the rollup is R3.7's by-database
+    // grouping, the endpoint is R8.2's. Same reason the `spec` rows quote :439 —
+    // the route table is the artifact that decides what a page's requirements are.
+    spec: "Databases page with no databases in the window (R10.3 · R3.7 · R8.2)",
+    owner: "pages/Databases.tsx — DATABASES_COPY via components/StatePanel.tsx",
+    // Six rows shipped, so the empty frame is the fixture emptied: `meta` carries
+    // over so the header stamp stays the fixture's and the test is about the empty
+    // set and nothing else.
+    fixture: "testdata/api/databases.json → FIXTURE_DATABASES with data: []",
+    clusterId: "open-webui/open-webui-pg",
+  },
+  {
+    key: "users-empty",
+    from: "page",
+    spec: "Users page with no users in the window (R10.3 · R3.7 · R8.2)",
+    owner: "pages/Users.tsx — USERS_COPY via components/StatePanel.tsx",
+    fixture: "testdata/api/users.json → FIXTURE_USERS with data: []",
+    clusterId: "open-webui/open-webui-pg",
+  },
+  {
+    key: "client-addresses-empty",
+    from: "page",
+    // The fourth id in this row's requirement string is the reason it is a
+    // separate catalogue entry from the two above rather than a variant of them:
+    // R6.4's pooler attribution decides *what an address is*, so an empty address
+    // set on a pooled cluster has a documented second meaning — every connection
+    // collapsed onto the pooler's own address — and the copy says so.
+    spec: "Client Addresses page with no client addresses in the window (R10.3 · R3.7 · R6.4)",
+    owner: "pages/ClientAddresses.tsx — CLIENT_ADDRESSES_COPY via components/StatePanel.tsx",
+    fixture: "testdata/api/client-addresses.json → FIXTURE_CLIENT_ADDRESSES with data: []",
+    clusterId: "open-webui/open-webui-pg",
+  },
 ];
 
 function entryFor(key: CatalogueKey): CatalogueEntry {
@@ -282,9 +335,9 @@ describe("R10.28 empty-state catalogue", () => {
     // only way to add one is to weaken the count, and a count that has been
     // weakened once stops being an assertion.
     expect(CATALOGUE.filter((e) => e.from === "spec")).toHaveLength(7);
-    expect(CATALOGUE.filter((e) => e.from === "page")).toHaveLength(1);
-    expect(CATALOGUE).toHaveLength(8);
-    expect(new Set(CATALOGUE.map((e) => e.key)).size).toBe(8);
+    expect(CATALOGUE.filter((e) => e.from === "page")).toHaveLength(4);
+    expect(CATALOGUE).toHaveLength(11);
+    expect(new Set(CATALOGUE.map((e) => e.key)).size).toBe(11);
     // Every entry names an owner file that exists in this tree, so the list
     // cannot drift from the tree it describes.
     for (const entry of CATALOGUE) expect(entry.owner).toContain(".tsx");
@@ -484,5 +537,82 @@ describe("R10.28 empty-state catalogue", () => {
     // The table is replaced by the panel, not rendered empty beside it — the
     // distinction R10.27 makes for the not-installed case and R10.12 makes here.
     expect(container.querySelector('[data-testid="tags-table"]')).toBeNull();
+  });
+
+  it("databases empty: the page's own copy, not a bespoke string", () => {
+    const entry = entryFor("databases-empty");
+    // Rendered directly for the reason the tags row above gives: the owner is
+    // `pages/Databases.tsx`, not `ClusterDetail`, so there is no tab to route
+    // through.
+    const { container } = render(
+      <DatabasesPage
+        state={withState(DEFAULT_STATE, { page: "databases", cluster: entry.clusterId ?? "" })}
+        cfg={resolveConfig("", {})}
+        onPatch={vi.fn()}
+        fixtureOverride={{ ...FIXTURE_DATABASES, data: [] }}
+      />,
+    );
+
+    // The discriminator (rule 1) is the requirement id *inside* the body. Every
+    // rollup page's empty copy names the requirement that produced the rollup, so
+    // "R3.7 groups the query store by database" is what makes this the databases
+    // empty rather than the users or tags empty wearing a different heading — the
+    // heading alone is a shared template, and a page that passed the wrong copy
+    // table to `StatePanel` would still have a correct-looking title.
+    const panel = container.querySelector('.state-panel[data-state="empty"]') as HTMLElement;
+    expect(panel).not.toBeNull();
+    expect(panel.textContent).toContain("No databases in this window");
+    expect(panel.textContent).toContain("R3.7 groups the query store by database");
+    expect(container.querySelector('[data-testid="databases-table"]')).toBeNull();
+  });
+
+  it("users empty: the page's own copy, not a bespoke string", () => {
+    const entry = entryFor("users-empty");
+    const { container } = render(
+      <UsersPage
+        state={withState(DEFAULT_STATE, { page: "users", cluster: entry.clusterId ?? "" })}
+        cfg={resolveConfig("", {})}
+        onPatch={vi.fn()}
+        fixtureOverride={{ ...FIXTURE_USERS, data: [] }}
+      />,
+    );
+
+    // Same discriminator shape as the databases row: the body names R3.7's
+    // by-user grouping in R3.7's own words ("by the role that ran each query"),
+    // which is the sentence only `USERS_COPY` has.
+    const panel = container.querySelector('.state-panel[data-state="empty"]') as HTMLElement;
+    expect(panel).not.toBeNull();
+    expect(panel.textContent).toContain("No users in this window");
+    expect(panel.textContent).toContain("R3.7 groups the query store by the role");
+    expect(container.querySelector('[data-testid="users-table"]')).toBeNull();
+  });
+
+  it("client-addresses empty: the page's own copy, not a bespoke string", () => {
+    const entry = entryFor("client-addresses-empty");
+    const { container } = render(
+      <ClientAddressesPage
+        state={withState(DEFAULT_STATE, {
+          page: "client-addresses",
+          cluster: entry.clusterId ?? "",
+        })}
+        cfg={resolveConfig("", {})}
+        onPatch={vi.fn()}
+        fixtureOverride={{ ...FIXTURE_CLIENT_ADDRESSES, data: [] }}
+      />,
+    );
+
+    // The discriminator here is a different *kind* from the two rows above. The
+    // other three empty copies all say "the rollup returned no rows, and the
+    // not-installed screen names the other reading"; this one also has to say
+    // something else, because R6.4 changes what an empty address set means — on a
+    // pooled cluster the address Postgres reports is the pooler's, so three rows
+    // can stand for three hundred clients and an empty set can mean the pooler is
+    // unattributed rather than that nothing connected. That caveat is the string
+    // this asserts, and it is the reason the row is not a variant of the users row.
+    const panel = container.querySelector('.state-panel[data-state="empty"]') as HTMLElement;
+    expect(panel).not.toBeNull();
+    expect(panel.textContent).toContain("No client addresses in this window");
+    expect(panel.textContent).toContain("R6.4 decides what an address is");
+    expect(container.querySelector('[data-testid="client-addresses-table"]')).toBeNull();
   });
 });

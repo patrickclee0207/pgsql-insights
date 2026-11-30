@@ -52,7 +52,10 @@ import type { ComponentType } from "react";
 import type { ClientConfig } from "./api/client";
 import type { FleetResponse } from "./api/types";
 import { ActiveQueriesPage } from "./pages/ActiveQueries";
+import { ClientAddressesPage } from "./pages/ClientAddresses";
 import { ClusterDetailPage } from "./pages/ClusterDetail";
+import { DatabasesPage } from "./pages/Databases";
+import { UsersPage } from "./pages/Users";
 import { FleetPage } from "./pages/Fleet";
 import { QueryDetailPage } from "./pages/QueryDetail";
 import { QueriesPage } from "./pages/Queries";
@@ -240,7 +243,7 @@ export const ROUTES: readonly Route[] = [
     requirement: "R10.3 · R3.7 · R8.2",
     endpoint: "GET /api/v1/insights/databases",
     phase: "5",
-    component: null,
+    component: DatabasesPage,
     scope: "cluster",
     path: "/c/:ns/:name/databases",
     inNav: true,
@@ -251,7 +254,7 @@ export const ROUTES: readonly Route[] = [
     requirement: "R10.3 · R3.7 · R8.2",
     endpoint: "GET /api/v1/insights/users",
     phase: "5",
-    component: null,
+    component: UsersPage,
     scope: "cluster",
     path: "/c/:ns/:name/users",
     inNav: true,
@@ -273,7 +276,7 @@ export const ROUTES: readonly Route[] = [
     requirement: "R10.3 · R3.7 · R6.4",
     endpoint: "GET /api/v1/insights/client-addresses",
     phase: "5",
-    component: null,
+    component: ClientAddressesPage,
     scope: "cluster",
     path: "/c/:ns/:name/client-addresses",
     inNav: true,
