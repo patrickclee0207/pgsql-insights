@@ -22,7 +22,9 @@ import {
   clusterId,
   type ActiveQueriesResponse,
   type BlockingChainView,
+  type ClientAddressView,
   type ClusterView,
+  type DatabaseView,
   type Envelope,
   type ErrorDetail,
   type ErrorCode,
@@ -39,6 +41,7 @@ import {
   type SessionView,
   type TagView,
   type TerminateResponse,
+  type UserView,
 } from "./types";
 
 /** Thrown when a payload is not shaped like the contract. Distinct from
@@ -197,7 +200,7 @@ export function parseClusterView(raw: unknown): ClusterView {
 /** Check one pooler row and name it in the error.
  *
  *  The row type of `GET /api/v1/poolers` (R8.2, `api/openapi.yaml:969`
- *  `listPoolers`, `da2d4dc`). `parseClusterView:143` requires `poolers` as an
+ *  `listPoolers`, `da2d4dc`). `parseClusterView:146` requires `poolers` as an
  *  array and never opens it — the rule `parseQuerySeries:574` states and
  *  `parseClusterView`'s own `instanceList` follows — so this is the first place
  *  a `dto.PoolerView` (clusters.go:363) gets its fields checked at all, and it
@@ -207,7 +210,7 @@ export function parseClusterView(raw: unknown): ClusterView {
  *
  *  Four fields are non-`omitempty` and so are checks; the seven omitempty
  *  strings are type-checked when present, the `requireIfPresent` form
- *  `parseTagView:497` uses for its dimensions. `pods` is omitempty too, so a
+ *  `parseTagView:500` uses for its dimensions. `pods` is omitempty too, so a
  *  pooler with no pods yet omits the key rather than sending `[]`, and its
  *  entries are not validated: `parseQuerySeries`'s one-level-deep rule is for
  *  the array that *is* the row's payload (`points`), and a pooler's pod list is
@@ -552,6 +555,182 @@ export function parseTagView(raw: unknown): TagView {
   }
 
   return raw as unknown as TagView;
+}
+
+/** Check one `/insights/databases` row and name it in the error.
+ *
+ *  The first of the three `dto/dimensions.go` parsers, and the last published row
+ *  type to get one. `types.ts:924` has had the type and `fixtures.ts:152` the
+ *  fixture since the fixture set landed, and `api/openapi.yaml:2012` has carried
+ *  `x-status: implemented` since the Go handler did — but `parseEnvelope` had no
+ *  parser for the payload, so the route's only client-side type check was the
+ *  cast this module exists to remove.
+ *
+ *  The three dimensions.go structs are the same three things — the dimension key,
+ *  the embedded `LoadColumns`, and `LockWaitMs` — because R3.7 gives the four
+ *  per-dimension rollups one rule instead of four: each answers "which X accounts
+ *  for the most load" with R3.2's load columns, plus the lock column R3.2 denies
+ *  a per-query row and grants at this level from `pg_locks` +
+ *  `pg_stat_activity`. So is the check: the key as a string, the eight load
+ *  columns as numbers, `lockWaitMs` as a number, nothing else.
+ *
+ *  No `requireIfPresent` block, unlike `parseTagView:500`. Not one of the ten
+ *  json tags on `dto.DatabaseView` (`internal/api/dto/dimensions.go:61-73`)
+ *  carries `omitempty` — every field is required, so an absent one is a contract
+ *  break and not a blank cell. That is the one structural difference from the tags
+ *  parser, and the reason the two cannot share a body despite embedding the same
+ *  `LoadColumns`: tags' eight dimension fields are omitempty because a statement
+ *  with no `pgsi:` SQL comment has five of them absent, per the comment above it.
+ *
+ *  `where` is the whole value, not a 12-char slice: the truncation at
+ *  `parseTagView:512` exists because a tagHash is 64 hex chars, and a datname is
+ *  not. */
+export function parseDatabaseView(raw: unknown): DatabaseView {
+  if (!isRecord(raw)) {
+    throw new ContractError(`database row is ${typeName(raw)}, expected object`);
+  }
+  // The identity field before the require helper — the rule `parseClusterView:146`
+  // applies to name/namespace, `parseQueryView:305` to fingerprint and
+  // `parseTagView:500` to tagHash. Here it is also R3.7's group-by key and
+  // R10.3's first column, so it is the field whose absence most changes what the
+  // row means.
+  if (typeof raw.database !== "string") {
+    throw new ContractError(
+      `database row: field "database" is ${typeName(raw.database)}, expected string`,
+    );
+  }
+  const where = raw.database;
+  const require = (field: string, type: "string" | "number") => {
+    const v = raw[field];
+    if (v === undefined) {
+      throw new ContractError(`database ${where}: missing required field "${field}"`);
+    }
+    if (typeof v !== type) {
+      throw new ContractError(
+        `database ${where}: field "${field}" is ${typeName(v)}, expected ${type}`,
+      );
+    }
+  };
+
+  // LoadColumns, embedded in Go (dimensions.go:66) and flat on the wire.
+  for (const col of [
+    "loadByTotalTime",
+    "pctLoadByQueries",
+    "avgExecTimeMs",
+    "totalExecTimeMs",
+    "avgRowsReturned",
+    "timesCalled",
+    "loadByCPUMs",
+    "loadByIOWaitMs",
+  ] as const) {
+    require(col, "number");
+  }
+  // The column R3.2 withholds per query and grants here (dimensions.go:71).
+  require("lockWaitMs", "number");
+
+  return raw as unknown as DatabaseView;
+}
+
+/** Check one `/insights/users` row.
+ *
+ *  Same rule as `parseDatabaseView:588`, which carries the reasoning for all
+ *  three dimensions.go parsers: the fields Go declares non-`omitempty` and stop
+ *  (dimensions.go:93-104 — `userName` :95, the embedded `LoadColumns` :98,
+ *  `lockWaitMs` :102). `dto.UserView.UserName` is `usename`, and the header at
+ *  dimensions.go:91-92 keeps the two spellings apart on purpose — types.ts:935
+ *  mirrors the Go, not the page's word for it, so a parser that checked `user`
+ *  here would be a second contract and the first rename would break it. */
+export function parseUserView(raw: unknown): UserView {
+  if (!isRecord(raw)) {
+    throw new ContractError(`user row is ${typeName(raw)}, expected object`);
+  }
+  if (typeof raw.userName !== "string") {
+    throw new ContractError(
+      `user row: field "userName" is ${typeName(raw.userName)}, expected string`,
+    );
+  }
+  const where = raw.userName;
+  const require = (field: string, type: "string" | "number") => {
+    const v = raw[field];
+    if (v === undefined) {
+      throw new ContractError(`user ${where}: missing required field "${field}"`);
+    }
+    if (typeof v !== type) {
+      throw new ContractError(
+        `user ${where}: field "${field}" is ${typeName(v)}, expected ${type}`,
+      );
+    }
+  };
+
+  for (const col of [
+    "loadByTotalTime",
+    "pctLoadByQueries",
+    "avgExecTimeMs",
+    "totalExecTimeMs",
+    "avgRowsReturned",
+    "timesCalled",
+    "loadByCPUMs",
+    "loadByIOWaitMs",
+  ] as const) {
+    require(col, "number");
+  }
+  require("lockWaitMs", "number");
+
+  return raw as unknown as UserView;
+}
+
+/** Check one `/insights/client-addresses` row.
+ *
+ *  The third dimensions.go parser, same rule as `parseDatabaseView:588`
+ *  (dimensions.go:130-142 — `clientAddress` :133, `LoadColumns` :136,
+ *  `lockWaitMs` :140).
+ *
+ *  The one field here with a documented empty case is the key itself, and it is
+ *  not omitempty: dimensions.go:128-129 explains that under R3.13's
+ *  `--record-client-address=false` there are no rows to carry it, so the route
+ *  returns an empty list rather than rows with a blank address. That is why
+ *  `""` is a legal value to accept here and why the check is a type check, not a
+ *  non-empty one — a row whose address is `""` under the `pg_stat_activity`
+ *  background-worker case renders as an empty cell, and a parser that rejected it
+ *  would fail the payload the same way the tags parser's `requireIfPresent`
+ *  exists not to. */
+export function parseClientAddressView(raw: unknown): ClientAddressView {
+  if (!isRecord(raw)) {
+    throw new ContractError(`client-address row is ${typeName(raw)}, expected object`);
+  }
+  if (typeof raw.clientAddress !== "string") {
+    throw new ContractError(
+      `client-address row: field "clientAddress" is ${typeName(raw.clientAddress)}, expected string`,
+    );
+  }
+  const where = raw.clientAddress;
+  const require = (field: string, type: "string" | "number") => {
+    const v = raw[field];
+    if (v === undefined) {
+      throw new ContractError(`client-address ${where}: missing required field "${field}"`);
+    }
+    if (typeof v !== type) {
+      throw new ContractError(
+        `client-address ${where}: field "${field}" is ${typeName(v)}, expected ${type}`,
+      );
+    }
+  };
+
+  for (const col of [
+    "loadByTotalTime",
+    "pctLoadByQueries",
+    "avgExecTimeMs",
+    "totalExecTimeMs",
+    "avgRowsReturned",
+    "timesCalled",
+    "loadByCPUMs",
+    "loadByIOWaitMs",
+  ] as const) {
+    require(col, "number");
+  }
+  require("lockWaitMs", "number");
+
+  return raw as unknown as ClientAddressView;
 }
 
 /** Check one `/insights/queries/series` row and name it in the error.

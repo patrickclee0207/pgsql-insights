@@ -1,12 +1,12 @@
 /* Where the pages get their data from.
  *
- * Eight routes, two sources, one interface (R1.5's contract):
+ * Eleven routes, two sources, one interface (R1.5's contract):
  *
  *   http     — GET /api/v1/… on the same origin as the page, plus the one POST
  *              (R4.5's terminate, the only route in the contract that changes
  *              anything). Because the Go binary serves the SPA itself (R10.1),
  *              same-origin is the normal case and no CORS or base-URL config is
- *              needed. The eight routes here are eight of the twenty-three the
+ *              needed. The eleven routes here are eleven of the twenty-eight the
  *              contract marks `x-status: implemented`
  *              (`grep -c 'x-status: implemented' api/openapi.yaml`: 22 at
  *              `62740ed`, 23 since `db265b6`, 28 at `ce5a166` — the twenty-third is
@@ -14,8 +14,10 @@
  *              this fetcher and is the reason the count moved): `/clusters`,
  *              `/insights/queries`,
  *              `/insights/queries/{fp}`, `/insights/queries/series`,
- *              `/insights/tags` (`62740ed`), `/active-queries` (`e6a4921`) and
- *              `/sessions/{pid}/terminate` and `/poolers` (`da2d4dc`) — one
+ *              `/insights/tags` (`62740ed`), `/active-queries` (`e6a4921`),
+ *              `/sessions/{pid}/terminate` and `/poolers` (`da2d4dc`), and the
+ *              three dimensions.go routes `/insights/databases`,
+ *              `/insights/users` and `/insights/client-addresses` — one
  *              fetcher each, and every one of
  *              them takes its params from the route's own `parameters:` list
  *              rather than from a shape invented here. The earlier wording here
@@ -54,10 +56,15 @@ import {
   FIXTURE_TAGS,
   FIXTURE_TERMINATE_SESSION,
   FIXTURE_POOLERS,
+  FIXTURE_DATABASES,
+  FIXTURE_USERS,
+  FIXTURE_CLIENT_ADDRESSES,
 } from "./fixtures";
 import {
   ContractError,
   parseActiveQueriesResponse,
+  parseClientAddressView,
+  parseDatabaseView,
   parseEnvelope,
   parseErrorBody,
   parsePoolerView,
@@ -66,10 +73,13 @@ import {
   parseQuerySeries,
   parseTagView,
   parseTerminateResponse,
+  parseUserView,
   toFleetResponse,
 } from "./envelope";
 import type {
   ActiveQueriesResponse,
+  ClientAddressView,
+  DatabaseView,
   ErrorCode,
   Envelope,
   FleetResponse,
@@ -79,6 +89,7 @@ import type {
   QuerySeriesEnvelope,
   TagView,
   TerminateResponse,
+  UserView,
 } from "./types";
 
 export type Source = "http" | "fixture";
@@ -684,6 +695,158 @@ export async function terminateSession(
   const { pid, ...query } = params;
   const json = await postJSON(cfg, `/api/v1/sessions/${pid}/terminate${search(query)}`, opts);
   return parseTerminateResponse(json);
+}
+
+/* ── the databases route ──────────────────────────────────────────────────── */
+
+/** `GET /api/v1/insights/databases` — R3.7's by-database rollup over HTTP,
+ *  R10.3's Databases tab (`api/openapi.yaml:2012`).
+ *
+ *  The first of three dimensions.go fetchers, and the last published list route
+ *  to get one. The route has had a Go handler since `0147824`, a document entry
+ *  since the r8.2-catalogue listed it, and `x-status: implemented` since the
+ *  entry moved up to `paths`; `web/src/api/types.ts:924`
+ *  has the row type and `fixtures.ts:152` the fixture — and until this commit
+ *  nothing in this file returned one, so the Databases page had nothing
+ *  contract-shaped to call. That is the gap `fetchTags:526` documents for its own
+ *  route ("the fetcher lands first so the page has a contract-shaped call to make
+ *  rather than one it invents at the boundary"), and it is the half of A6's
+ *  phase-5 work that `web/src/routes.ts:243`'s `component: null` is waiting on.
+ *
+ *  Like the tags fetcher, this route's presentation type and wire type are the
+ *  same type, so there is no `DatabasesResponse` to build and no builder to write
+ *  it: `Envelope<DatabaseView>` inline, for the reason `fetchPoolers:582` gives
+ *  at length — the document's `DatabasesEnvelope` (`api/openapi.yaml:5274`)
+ *  exists only because OpenAPI 3.0 cannot `$ref` a generic, and a TS alias for it
+ *  would be a second hand-written copy of R8.4's envelope.
+ *
+ *  Params are the route's own eight, `$ref`'d from `components/parameters` and
+ *  every one `required: false`, and the reason for a third identical shape is the
+ *  reason `fetchPoolers:582` gives for the second: the sort vocabularies differ.
+ *  This route's entry lists all ten of the DTO's json tags as sort keys —
+ *  `database`, the eight load columns and `lockWaitMs` — where tags' entry lists
+ *  eighteen and poolers' seven. `db` is the one param that reads oddly on a
+ *  by-database rollup, filtering a group-by-database list by database, and it is
+ *  there because R8.4's list is uniform across every list route — which is what
+ *  lets one param object move between tabs. `limit` passes through unclamped for
+ *  R8.10's reason, stated on `QueryListParams`. */
+export type DatabasesParams = {
+  namespace?: string;
+  cluster?: string;
+  db?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  sort?: string;
+  cursor?: string;
+};
+
+export async function fetchDatabases(
+  cfg: ClientConfig,
+  params: DatabasesParams = {},
+  opts: FetchOptions = {},
+): Promise<Envelope<DatabaseView>> {
+  if (cfg.source === "fixture") {
+    // Params ignored on this arm, as every fixture arm ignores them: there is
+    // one databases fixture — the six rows `testdata/api/databases.json`
+    // carries — so there is nothing for the params to select.
+    await delay(cfg);
+    return FIXTURE_DATABASES;
+  }
+  const json = await getJSON(cfg, `/api/v1/insights/databases${search(params)}`, opts);
+  return parseEnvelope(json, parseDatabaseView);
+}
+
+/* ── the users route ──────────────────────────────────────────────────────── */
+
+/** `GET /api/v1/insights/users` — R3.7's by-user rollup over HTTP, R10.3's Users
+ *  tab (`api/openapi.yaml:2149`).
+ *
+ *  Same shape as `fetchDatabases:744`, which carries the reasoning for the pair:
+ *  the generic envelope written inline because `dto` names no `UsersEnvelope`
+ *  alias, and a per-route params type because the routes' sort vocabularies
+ *  differ — this entry lists all ten of the DTO's json tags, starting at
+ *  `userName` (`internal/api/dto/dimensions.go:95`).
+ *
+ *  The one spelling note worth carrying here, because it is the field a caller
+ *  gets wrong: the param and the row key are `userName`, not `user`. The route's
+ *  own description at `api/openapi.yaml:2163-2164` settles it — the field names
+ *  the `pg_roles`/`pg_stat_activity` role column, `TagView`'s `user` is the other
+ *  vocabulary's spelling of the same idea, and the entry keeps both because two
+ *  strings answer two questions. A caller that passes `{ user: "app" }` to this
+ *  route sends a param the server ignores, and gets an unfiltered page rather
+ *  than an error. */
+export type UsersParams = {
+  namespace?: string;
+  cluster?: string;
+  db?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  sort?: string;
+  cursor?: string;
+};
+
+export async function fetchUsers(
+  cfg: ClientConfig,
+  params: UsersParams = {},
+  opts: FetchOptions = {},
+): Promise<Envelope<UserView>> {
+  if (cfg.source === "fixture") {
+    // Params ignored on this arm: one users fixture, the five rows
+    // `testdata/api/users.json` carries.
+    await delay(cfg);
+    return FIXTURE_USERS;
+  }
+  const json = await getJSON(cfg, `/api/v1/insights/users${search(params)}`, opts);
+  return parseEnvelope(json, parseUserView);
+}
+
+/* ── the client-addresses route ───────────────────────────────────────────── */
+
+/** `GET /api/v1/insights/client-addresses` — R3.7's by-client-address rollup
+ *  over HTTP, R10.3's Client Addresses tab (`api/openapi.yaml:2273`).
+ *
+ *  The third dimensions.go fetcher, same shape as `fetchDatabases:744` and
+ *  `fetchUsers:790`; the sort keys are the ten json tags starting at
+ *  `clientAddress` (`internal/api/dto/dimensions.go:133`).
+ *
+ *  This is R6.4's (b) — the dimension the entry at `api/openapi.yaml:2291-2292`
+ *  quotes Cloud SQL as modelling separately — and `api/openapi.yaml:2295-2297` is
+ *  explicit that whether a row's address is a real IP, the literal `local`, or
+ *  absent is decided by `--pooler-attribution` when the rows are produced, not
+ *  here. So this fetcher's job is the envelope and nothing else: no address
+ *  parsing, no CIDR grouping, no `local` special case. A client that normalised
+ *  the address client-side would be a second implementation of R6.4 with no
+ *  access to the config that governs it. */
+export type ClientAddressesParams = {
+  namespace?: string;
+  cluster?: string;
+  db?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  sort?: string;
+  cursor?: string;
+};
+
+export async function fetchClientAddresses(
+  cfg: ClientConfig,
+  params: ClientAddressesParams = {},
+  opts: FetchOptions = {},
+): Promise<Envelope<ClientAddressView>> {
+  if (cfg.source === "fixture") {
+    // Params ignored on this arm: one fixture, the three rows
+    // `testdata/api/client-addresses.json` carries.
+    await delay(cfg);
+    return FIXTURE_CLIENT_ADDRESSES;
+  }
+  const json = await getJSON(
+    cfg,
+    `/api/v1/insights/client-addresses${search(params)}`,
+    opts,
+  );
+  return parseEnvelope(json, parseClientAddressView);
 }
 
 export class ApiError extends Error {
