@@ -132,7 +132,7 @@ func BuildInfo() string {
 }
 
 // PerQueryFamily is R9.5's per-query family as its owner provides it — the one
-// method internal/store/perquery.go:278 defines, declared here rather than
+// method internal/store/perquery.go:464 defines, declared here rather than
 // imported because importing store from here closes the cycle
 // api→metrics→store→api. Declaring an interface in the consuming package is the
 // Go answer to that shape and it is the one that keeps R16.8 intact: the family
@@ -162,7 +162,7 @@ type PerQueryFamily interface {
 // PROVISIONAL metric names (dated 2026-11-28, written before the provider
 // exists). R9.6 names a *family* and no metric, which is R9.11's provisional-naming case: name
 // it, mark it provisional here, bound the blast radius. Five of the six are the
-// R9.4 aggregate list at internal/api/promql_catalogue.go:129-135 with `query`
+// R9.4 aggregate list at internal/api/promql_catalogue.go:129-133 with `query`
 // → `tag` — the same derivation R9.5's names use, and the catalogue states the
 // reason ("named once and reused by R9.5's per-query variants so the two
 // families cannot disagree about what 'execution time' means"):
