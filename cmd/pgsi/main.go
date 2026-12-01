@@ -778,6 +778,20 @@ func runServe(args []string) int {
 		// meaningful once the store is the sink. That is why it lands in this commit
 		// rather than as the one-line change on its own.
 		cfg.PerQueryMetrics = bundle.perQuery
+		// R9.6's per-tag family is the fourth field fed by the same object, and it
+		// follows the line above in every respect: only *store.Store has a
+		// RenderTags (internal/store/pertag.go:248, A5's 2a36c33), so the memory
+		// profile leaves this nil and /metrics renders the family absent rather
+		// than emitting an empty one. api.Config.TagMetrics — the field, its
+		// docblock and the metrics.WithTags(s.cfg.TagMetrics) line in
+		// metricsBody — is the server half of R9.6's wiring; this line is the
+		// cmd/pgsi half, and it is the assignment that field's docblock is written
+		// in the present tense about ("the assignment cmd/pgsi makes has no
+		// constraint on which nil it uses") because until this commit the field
+		// existed with no caller outside metrics_test.go, which is the same
+		// half-wired shape the four read routes below had before their own
+		// assigning lines landed.
+		cfg.TagMetrics = bundle.tagMetrics
 		// The four Phase 3 read routes, from the same handle. api.Config names one
 		// field per route and each docblock says the Phase 3 store "replaces the
 		// default by assigning this field"; Phase 3 shipped the store, and these four
@@ -903,6 +917,18 @@ type sinkBundle struct {
 	storeSize metrics.StoreSizer
 	perQuery  metrics.PerQueryFamily
 
+	// R9.6's per-tag family, the second catalogue member the R9.8 hub composes,
+	// and the reason this struct has two metrics fields rather than one per
+	// catalogue section. It is a separate field from Tags for the reason Tags is
+	// separate from PerQueryMetrics: R9.1's two-plane rule splits the API row
+	// (dto.TagView off GET /api/v1/insights/tags, the Tags field) from the
+	// metrics-plane export of those same rows (internal/metrics's TagFamily, this
+	// field). The two differ in type, owner and renderer while reading one table,
+	// so assigning one from the other is not possible and omitting this one leaves
+	// R9.6's family absent from /metrics on a store that has the tags to render.
+	// api.Config.TagMetrics carries the same rule on the assignment's other side.
+	tagMetrics metrics.TagFamily
+
 	// The four Phase 3 read-side views of the same handle: R3.2's query list,
 	// R3.9's series, R3.13's detail and R3.11's tags. They are in this struct for
 	// the reason the three above are — api.Config names one field per route and
@@ -930,9 +956,10 @@ type sinkBundle struct {
 // Three value shapes, tested in this order:
 //
 //   - "memory" (case-insensitive) → collector.NewMemSink(0), R13.5's ring-buffer
-//     store at its own DefaultMaxBytes. R9.5's family is nil here: MemSink has no
-//     RenderPerQuery to offer, so the field stays nil and /metrics renders the
-//     family absent. The four read-side views are nil for the same reason — a
+//     store at its own DefaultMaxBytes. R9.5's and R9.6's families are both nil
+//     here: MemSink has no RenderPerQuery and no RenderTags to offer, so both
+//     fields stay nil and /metrics renders both catalogue families absent. The
+//     four read-side views are nil for the same reason — a
 //     MemSink holds samples, not the normalised query rows R3.2's route serves —
 //     and api's accessors turn each nil into its documented empty source.
 //   - "sqlite" / "sqlite:" (case-insensitive) → the §3.4:218 profile at
@@ -974,10 +1001,10 @@ func openSink(spec string, cfg store.Config) (sinkBundle, error) {
 	}
 }
 
-// openStoreFile fills all seven fields from one *store.Store, which is the whole
-// point: the sink the scheduler writes to, the gauge /metrics reads, the family
-// R9.5 renders and the four read routes the API serves are one handle, opened
-// once, closed once. Splitting the write side from the read side — a store the
+// openStoreFile fills all eight fields from one *store.Store, which is the whole
+// point: the sink the scheduler writes to, the gauge /metrics reads, the two
+// catalogue families R9.5 and R9.6 render and the four read routes the API serves
+// are one handle, opened once, closed once. Splitting the write side from the read side — a store the
 // scheduler fills and a second store the routes read — is the shape the struct's
 // docblock refuses, and it is the shape the four read fields had before this
 // function filled them: the store existed, the assignment did not.
@@ -994,7 +1021,7 @@ func openStoreFile(path string, cfg store.Config) (sinkBundle, error) {
 		return sinkBundle{}, err
 	}
 	return sinkBundle{
-		sink: st, storeSize: st, perQuery: st,
+		sink: st, storeSize: st, perQuery: st, tagMetrics: st,
 		queries: st, series: st, detail: st, tags: st,
 		close: st.Close,
 	}, nil
