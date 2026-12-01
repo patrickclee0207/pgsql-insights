@@ -9,7 +9,7 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
 spec:
   podSelector:
@@ -39,7 +39,7 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
 automountServiceAccountToken: true
 
@@ -54,7 +54,7 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
 data:
   # R11.8: the ConfigMap layer of the precedence chain (CLI flags > PGSI_* env >
@@ -79,7 +79,7 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
 spec:
   accessModes:
@@ -101,7 +101,7 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
 rules:
 # --- CNPG clusters and their subresources (R1.2, R11.1) -------------------
@@ -170,7 +170,7 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
 roleRef:
   apiGroup: rbac.authorization.k8s.io
@@ -192,7 +192,7 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
 spec:
   type: ClusterIP
@@ -218,12 +218,12 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
   annotations:
     # R11.8: a ConfigMap change must roll the pod, since Phase 0's binary reads
     # its configuration at start.
-    checksum/config: 68105d92b73f16d6114b1f52aa6de07f4b2803cc3b4d31460ad98d3d177d6f11
+    checksum/config: f92957a446a5974c5376d1843b31c25d04e1b58da292cc63f07e6ba774add404
 spec:
   replicas: 1
   revisionHistoryLimit: 3
@@ -242,10 +242,10 @@ spec:
         helm.sh/chart: pgsi-0.1.0
         app.kubernetes.io/name: pgsi
         app.kubernetes.io/instance: pgsi
-        app.kubernetes.io/version: "0.1.0-dev"
+        app.kubernetes.io/version: "0.1.0"
         app.kubernetes.io/part-of: pgsql-insights
       annotations:
-        checksum/config: 68105d92b73f16d6114b1f52aa6de07f4b2803cc3b4d31460ad98d3d177d6f11
+        checksum/config: f92957a446a5974c5376d1843b31c25d04e1b58da292cc63f07e6ba774add404
     spec:
       serviceAccountName: pgsi
       # R12.7: pod-level securityContext (runAsNonRoot/runAsUser/seccompProfile/fsGroup).
@@ -259,7 +259,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: pgsi
-          image: "ghcr.io/frankellis/pgsql-insights:0.1.0-dev"
+          image: "10.10.111.134:5000/frankellis/pgsql-insights@sha256:4d18a0d74b3e55a90126d4a3ac228e9f4103ac0a74965452e9428d402467db36"
           imagePullPolicy: IfNotPresent
           # R12.7: container-level hardening — readOnlyRootFilesystem,
           # allowPrivilegeEscalation: false, capabilities drop [ALL], seccomp.
@@ -379,7 +379,7 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
 spec:
   rules:
@@ -416,7 +416,7 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
 spec:
   # R9.9 [A]: a ServiceMonitor is only scraped if the local Prometheus selects on
@@ -456,7 +456,7 @@ metadata:
     helm.sh/chart: pgsi-0.1.0
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-    app.kubernetes.io/version: "0.1.0-dev"
+    app.kubernetes.io/version: "0.1.0"
     app.kubernetes.io/part-of: pgsql-insights
   annotations:
     "helm.sh/hook": test

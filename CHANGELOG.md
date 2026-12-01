@@ -157,6 +157,16 @@ are retargeted here in the same commit, because the ten inserted lines sit above
 row all three point at and §5.1 asks for the cites an insertion strands to be fixed in
 the commit that strands them, not found by the checker one commit later.
 
+`make render-check` was red at HEAD (`rc=2`, "deploy/plain-yaml is stale") because
+`e13d120` — the user's own `v0.1.0` deploy commit, tagged `[ci skip]` — changed
+`chart/Chart.yaml`'s `appVersion` and three lines of `chart/values.yaml` without
+re-running `make render`. The three goldens are re-rendered here: 39 line pairs, all
+of them the propagation (30 `app.kubernetes.io/version` labels, 6 `checksum/config`
+annotations, 3 `image:` references), with no formatting drift because ci.yml:25 pins
+the same helm the render was checked with (v4.3.1). No CI run had tested a tree
+containing `e13d120` — the three dispatches that day were at `3b9239f`, `dcd5fd3` and
+`9dabbee`, all its ancestors — which is why a red step sat at the branch tip unseen.
+
 ### Changes to frozen requirements
 
 `requirements.md` is frozen after v0.3.0 and moves only by a numbered ruling in
