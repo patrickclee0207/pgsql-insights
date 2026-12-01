@@ -683,7 +683,7 @@ a.cluster-link:focus-visible {
 
 /* --- R10.6 the queries table (components/QueryTable.tsx) ------------------ */
 
-/* The Query cell: the row's only link (R10.19 — the row is the hit target, so
+/* The Query cell: the row's only link (R10.6 — the row is the hit target, so
    no other cell renders an <a>). The template is long and this column is not,
    so the link is a block that ellipsises and the full text lives in its title;
    a cell that wraps turns one row into six and breaks the row height the
@@ -1728,8 +1728,8 @@ table.data[data-density="comfortable"] th.sortable button {
   text-align: center;
 }
 
-/* A chevron, not an action: the row's hit target is the row (R10.19), so this
-   button gets no border and no fill until it is hovered. */
+/* R10.8's row-expansion control (pages/ActiveQueries.tsx, `aria-expanded`): a
+   disclosure toggle, not a command, so no border and no fill until hovered. */
 .btn-ghost {
   border-color: transparent;
   background: transparent;
