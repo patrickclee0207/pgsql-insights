@@ -1852,6 +1852,42 @@ dump(d_bad, lambda rel, tok, why: f"  {rel}: `{tok}` -- {why}", cap=10)
 dump(d_orphans, lambda k: f"  orphan D-id exemption: {k[0]} {k[1]} -- {D_BARE_EXEMPT[k]}", cap=10)
 
 
+# --- blast-radius line (A3's S184) --------------------------------------------------------
+# The convention 90 of the 744 reachable commits follow -- measured this session with the
+# command the row names (`git log -1 --format=%B $r | grep -icE 'blast radius|strands no cite'`
+# per rev), against the 73 of 137 the row itself pinned. S184's fix-owed is binary: run that
+# command as a tier, or stop calling the line a convention. This is the tier.
+#
+# Scope is HEAD's message, not the 40-message window the cite tiers use. The window would need
+# an exemption per historical message -- 25 of the last 40 have no line -- and re-auditing
+# landed commits adds no enforcement, only a table to prune one row per commit for the next 25
+# commits. Every commit is HEAD exactly once, at the moment it is reviewed, so checking that one
+# message holds every future commit to the rule with zero exemptions. The regex is the row's own
+# two accepted phrasings: `blast radius` for the canonical 2ed6cd7 paragraph -- the file's line
+# delta, the count of cites the delta moves, and which ones get fixed in the same commit -- and
+# `strands no cite` for the one-line form a message-only commit uses when there is no radius to
+# give, the efddd5b shape S188 records.
+BLAST_RE = re.compile(r"blast radius|strands no cite", re.I)
+
+def check_blast_radius(root):
+    """(sha, present) for HEAD's message; (None, False) when the repo has no HEAD.
+
+    The python form of the command in S184's prose, memoized through _git_run so the tier and
+    the documented command cannot drift apart.
+    """
+    shas = (_git_run(root, "log", "--format=%H") or "").split()
+    if not shas:
+        return None, False
+    body = _git_run(root, "log", "-1", "--format=%B", shas[0]) or ""
+    return shas[0], bool(BLAST_RE.search(body))
+
+
+blast_sha, blast_present = check_blast_radius(root)
+blast_bad = [] if blast_present or blast_sha is None else \
+    [(blast_sha, "no `Blast radius:` paragraph and no `strands no cite` line")]
+print(f"blast-radius line (S184): {1 if blast_sha else 0} message scanned · "
+      f"{1 if blast_present else 0} present · {len(blast_bad)} missing (failed)")
+dump(blast_bad, lambda s, why: f"  {s[:7]}: {why}", cap=5)
 # --- this file's own shape ---------------------------------------------------------------
 # dump() is the only sanctioned way to print a capped enumeration, because it prints the
 # withheld count: a summary line and the list under it cannot disagree (dump's docstring
@@ -1870,5 +1906,6 @@ sys.exit(1 if (bad or missing or cite_bad or path_bad or ambiguous or links_bad 
               or phase_bad or ms_bad or finding_bad or unbound_notes
               or width_bad or idc_bad or ve_dangling or ve_orphans or ve_misaddressed
               or h2_gaps or self_bad or msg_bad or msg_amb or msg_orphans
-              or d_ns_bad or d_bad or d_orphans) else 0)
+              or d_ns_bad or d_bad or d_orphans
+              or blast_bad) else 0)
 
