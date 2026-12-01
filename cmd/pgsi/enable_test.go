@@ -141,17 +141,21 @@ func TestSplitEnableArgs(t *testing.T) {
 		wantRst []string
 		err     bool
 	}{
-		// The spelling the requirement writes, verbatim.
-		{"documented", []string{"pg-stat-statements", "--cluster", "postgres-data/demo"},
-			"pg-stat-statements", []string{"--cluster", "postgres-data/demo"}, false},
-		{"same with an equals form", []string{"pg-stat-statements", "--cluster=postgres-data/demo"},
-			"pg-stat-statements", []string{"--cluster=postgres-data/demo"}, false},
-		{"extension alone", []string{"pg-stat-statements"}, "pg-stat-statements", nil, false},
+		// The spelling the requirement writes, verbatim. It used to be
+		// `pg-stat-statements`, which is S182: e573da2 amended the row to the
+		// underscore form, and the table follows the amended text. The rejected
+		// hyphen string belongs to validateExtension's table, not to this
+		// parser's — splitEnableArgs never looked at the value's spelling.
+		{"documented", []string{"pg_stat_statements", "--cluster", "postgres-data/demo"},
+			"pg_stat_statements", []string{"--cluster", "postgres-data/demo"}, false},
+		{"same with an equals form", []string{"pg_stat_statements", "--cluster=postgres-data/demo"},
+			"pg_stat_statements", []string{"--cluster=postgres-data/demo"}, false},
+		{"extension alone", []string{"pg_stat_statements"}, "pg_stat_statements", nil, false},
 		// --cluster's value is a non-flag too, so it stays with the flags rather
 		// than being mistaken for a second extension.
 		{"flags after the extension are not positionals",
-			[]string{"pg-stat-statements", "--cluster", "ns/name", "--dry-run"},
-			"pg-stat-statements", []string{"--cluster", "ns/name", "--dry-run"}, false},
+			[]string{"pg_stat_statements", "--cluster", "ns/name", "--dry-run"},
+			"pg_stat_statements", []string{"--cluster", "ns/name", "--dry-run"}, false},
 		{"nothing at all", nil, "", nil, true},
 		{"flags only", []string{"--dry-run"}, "", nil, true},
 	}
@@ -179,6 +183,91 @@ func TestSplitEnableArgs(t *testing.T) {
 				t.Errorf("splitEnableArgs(%v) rest = %v, want %v", tc.args, rest, tc.wantRst)
 			}
 		})
+	}
+}
+
+// TestValidateExtension is the S182 test. The parser's job was never the
+// extension's spelling — it takes args[0] whatever it says — so the hyphen form
+// the spec used to write is tested here, at the function that now refuses it.
+//
+// The case that matters is "pg-stat-statements": a string that used to reach
+// withLibrary and patch a shared_preload_libraries value the postmaster cannot
+// load, and that probeExtension could never match against pg_extension.extname,
+// so verify could never report done. It must now be refused at argv time, and the
+// refusal has to name the spelling that works, because the fix for a user holding
+// the old command is a one-character edit they need to be told about.
+func TestValidateExtension(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		in   string
+		err  bool
+	}{
+		{"the one member", "pg_stat_statements", false},
+		// S182's string: the pre-amendment spec spelling, valid as a name and
+		// invalid as this command's value.
+		{"the hyphen form the spec used to write", "pg-stat-statements", true},
+		// An extension that exists in PostgreSQL but is not R3.15's: the
+		// intersection rule says a name this command cannot use for both its
+		// jobs is refused rather than guessed at.
+		{"another extension", "pgcrypto", true},
+		{"empty", "", true},
+		// The set is compared exactly, the way knownActions is: Postgres
+		// identifiers are case-folded but this value is a file basename, and
+		// "PG_STAT_STATEMENTS.so" is not a thing.
+		{"uppercase is not a match", "PG_STAT_STATEMENTS", true},
+		{"whitespace is not a match", " pg_stat_statements", true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := validateExtension(tc.in)
+			if tc.err {
+				if err == nil {
+					t.Fatalf("validateExtension(%q) = nil, want an error", tc.in)
+				}
+				// Same rule as parseAllowActions: a refusal has to name the
+				// valid set, or it is a diagnostic the user cannot act on.
+				for _, known := range knownExtensions {
+					if !strings.Contains(err.Error(), known) {
+						t.Errorf("error %q does not name the valid extension %q", err, known)
+					}
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("validateExtension(%q): %v", tc.in, err)
+			}
+		})
+	}
+}
+
+// TestKnownExtensionsIsTheIntersection states the rule the slice exists to encode,
+// so a future member cannot be added without noticing what adding it means.
+//
+// knownExtensions is not a catalogue of every extension the product knows; it is
+// the set of names this command can use for both of its jobs at once, which today
+// is exactly the one name R3.15 names. A second entry means either the spec grew a
+// second argument (A3's ruling: a spec change, not a parser change) or someone
+// widened the set to a union, which is the S182 defect class generalised — a name
+// that preloads but never verifies, or verifies but never preloads.
+func TestKnownExtensionsIsTheIntersection(t *testing.T) {
+	t.Parallel()
+
+	if len(knownExtensions) != 1 {
+		t.Errorf("knownExtensions = %v, want exactly the one extension R3.15 names; "+
+			"a second member needs R3.15 to name it too (see S182)", knownExtensions)
+	}
+	if !slices.Contains(knownExtensions, "pg_stat_statements") {
+		t.Errorf("knownExtensions %v does not contain %q", knownExtensions, "pg_stat_statements")
+	}
+	// The library basename and the extension name have to be one string for a
+	// single positional to serve both withLibrary and probeExtension. This is the
+	// assertion that makes the hyphen form unrepresentable.
+	if err := validateExtension("pg_stat_statements"); err != nil {
+		t.Errorf("validateExtension(%q): %v", "pg_stat_statements", err)
 	}
 }
 

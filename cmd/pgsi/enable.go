@@ -14,10 +14,18 @@ package main
 // before it applies anything, and why applying is gated rather than default.
 //
 // The requirement's own spelling of the command is `pgsi enable
-// pg-stat-statements --cluster X`: the extension name is positional and the
+// pg_stat_statements --cluster X`: the extension name is positional and the
 // cluster is a flag. Go's flag package stops parsing at the first non-flag
 // argument, so splitEnableArgs lifts the positional out before Parse — the same
 // reason scanArgs exists for serve's two dynamic flag families.
+//
+// That spelling is underscored because A3's e573da2 amended it. The row used to
+// write `pg-stat-statements`, which is A3's S182: a shared_preload_libraries
+// entry is a library basename and the file is pg_stat_statements.so, so the
+// hyphen form patched a value the postmaster cannot load, and the same string
+// compared against pg_extension.extname — which is underscored — could never
+// match, so verify could never return done. The command now refuses the hyphen
+// spelling at argv time via knownExtensions below rather than patching it.
 //
 // R12.8 (`requirements.md:475`) is the gate that makes the patch safe: the flag's
 // value names each mutation individually, and this command's action is
@@ -134,17 +142,17 @@ func actionAllowed(actions []string, action string) bool {
 
 // splitEnableArgs lifts the positional extension name out of argv.
 //
-// R3.15 spells the command `pgsi enable pg-stat-statements --cluster X`, with the
+// R3.15 spells the command `pgsi enable pg_stat_statements --cluster X`, with the
 // extension as the first argument and the cluster as a flag after it. Go's flag
 // package stops parsing at the first argument that is not a flag, so a Parse call
-// on that argv takes "pg-stat-statements" as the whole command line and leaves
+// on that argv takes "pg_stat_statements" as the whole command line and leaves
 // --cluster unparsed. Taking the first argument out is what makes the documented
 // spelling parse, and it is the same shape scanArgs exists for: a pre-pass that
 // removes what flag.Parse cannot hold and hands it the rest.
 //
 // It takes args[0] and nothing else, which is the whole rule for the spelling the
 // requirement writes — and the one thing it cannot do is the reversed order,
-// `pgsi enable --cluster X pg-stat-statements`. Distinguishing a flag's value from
+// `pgsi enable --cluster X pg_stat_statements`. Distinguishing a flag's value from
 // a second positional needs the flag set itself (is `ns/name` the value of
 // --cluster, or another extension?), and the only parser for that is the FlagSet
 // this function exists to feed. The reversed order therefore reports "no extension
@@ -155,6 +163,40 @@ func splitEnableArgs(args []string) (extension string, rest []string, err error)
 		return "", nil, errors.New("enable: no extension named (usage: pgsi enable <extension> --cluster <ns/name>)")
 	}
 	return args[0], args[1:], nil
+}
+
+// knownExtensions is the set of extension names R3.15's command accepts, and the
+// reason splitEnableArgs's output is now checked rather than passed straight
+// through. A3's S182 is what it prevents.
+//
+// The set is an intersection, not a union. A shared_preload_libraries entry is a
+// library basename (the file is pg_stat_statements.so, so the entry is
+// pg_stat_statements) while pg_extension.extname is the extension name, and this
+// command uses one positional value for both jobs: withLibrary writes it into the
+// patch's shared_preload_libraries, probeExtension compares it to
+// pg_extension.extname. A name valid for one job and not the other therefore
+// enables a library that never verifies — which is exactly the hyphen form the
+// spec used to spell, a value the postmaster cannot load and a string extname can
+// never equal. The intersection is the only set where one argument satisfies both
+// call sites, and pg_stat_statements is the only member R3.15 names today.
+//
+// A3 adopted the consequence with the ruling: a second extension where the two
+// names diverge (postgis is the usual example) cannot be added to this slice
+// without a second argument or a name-to-library mapping, and that is a spec
+// change, not a parser change. Until that exists the command stays single-name and
+// refuses everything else at argv time, the same place parseAllowActions refuses
+// an unknown action.
+var knownExtensions = []string{"pg_stat_statements"}
+
+// validateExtension is the membership test for knownExtensions, mirroring
+// parseAllowActions's shape and error phrasing so the two argv validators in this
+// file read as one rule stated twice rather than two rules.
+func validateExtension(name string) error {
+	if !slices.Contains(knownExtensions, name) {
+		return fmt.Errorf("enable: unknown extension %q; R3.15 accepts %s",
+			name, strings.Join(knownExtensions, ", "))
+	}
+	return nil
 }
 
 // parseClusterRef resolves R3.15's --cluster value into a namespace and a name.
@@ -455,6 +497,13 @@ func probeExtension(ctx context.Context, opener collector.SQLOpener, tgt collect
 func runEnable(args []string) int {
 	extension, rest, err := splitEnableArgs(args)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "%v\n", err)
+		return 2
+	}
+	// R3.15's S182: the name is checked before anything is parsed or patched, so
+	// the hyphen spelling the spec used to write is refused here rather than
+	// written into a patch the postmaster cannot load.
+	if err := validateExtension(extension); err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		return 2
 	}
