@@ -338,6 +338,22 @@ type Config struct {
 	// nil — render the family absent, and the assignment cmd/pgsi makes has no
 	// constraint on which one it uses.
 	PerQueryMetrics metrics.PerQueryFamily
+	// TagMetrics is R9.6's per-tag family, the second catalogue member the R9.8 hub
+	// composes (internal/metrics's TagFamily, implemented by
+	// internal/store/pertag.go:248's RenderTags, A5's 2a36c33). It sits beside
+	// PerQueryMetrics rather than beside Tags for the reason that field has for
+	// sitting beside Queries: Tags is the API's R3.12 rollup (dto.TagView rows off
+	// GET /api/v1/insights/tags) and this is the metrics-plane export of the same
+	// rows — R9.1's two-plane rule splits them, so the two fields differ in type,
+	// owner and renderer while reading one table.
+	//
+	// Nil renders the family absent (internal/metrics/metrics.go:408 guards on
+	// h.tags != nil), so this needs no default in New. The typed-nil hazard the
+	// PerQueryMetrics doc above spells out is already closed on this provider:
+	// internal/store/pertag.go:249 opens with an s == nil return, so
+	// cfg.TagMetrics = (*store.Store)(nil) renders absent as well and the
+	// assignment cmd/pgsi makes has no constraint on which nil it uses.
+	TagMetrics metrics.TagFamily
 	// HTTPMetrics is R9.8's pgsi_http_request_duration_seconds family, the fifth
 	// one the hub composes (internal/metrics's HTTPRequests, fed by
 	// internal/api/metrics_mw.go's instrumentRequests and rendered by
@@ -748,21 +764,22 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 }
 
 // metricsBody is the one call site connecting this server to the R9.8 hub. The
-// hub composes six families, in internal/metrics/metrics.go's RenderContext
+// hub composes seven families, in internal/metrics/metrics.go's RenderContext
 // order: the build info, the collector duration/error pair, the scrape-target
-// gauge, R13.5's store-size gauge, R9.8's own HTTP-request family, and R9.5's
-// per-query catalogue family. This server supplies five of them — its own
-// *collector.Stats, its scheduler's *collector.UpTracker, cfg.PerQueryMetrics,
-// cfg.HTTPMetrics, and cfg.StoreSize — as values rather than as rendered
+// gauge, R13.5's store-size gauge, R9.8's own HTTP-request family, R9.5's
+// per-query catalogue family, and R9.6's per-tag one. This server supplies six
+// of them — its own *collector.Stats, its scheduler's *collector.UpTracker,
+// cfg.PerQueryMetrics, cfg.HTTPMetrics, cfg.StoreSize, and cfg.TagMetrics — as
+// values rather than as rendered
 // strings, which is what keeps the server owning its sources and the hub owning
 // the composition, the part that stops the move being a rewrite of the Config
 // fields.
 //
 // The ctx is the request's, threaded to metrics.RenderContext rather than
-// dropped on Render()'s context.Background() floor: one of the six families now
-// reads the SQLite store, so a scrape whose client disconnects mid-render can
-// cancel that read instead of finishing a query for a body nobody is reading.
-// The per-query family is the only one that can use it — StoreSize(src, prefix),
+// dropped on Render()'s context.Background() floor: two of the seven families
+// now read the SQLite store, so a scrape whose client disconnects mid-render can
+// cancel those reads instead of finishing a query for a body nobody is reading.
+// The per-query and per-tag families are the two that can use it — StoreSize(src, prefix),
 // HTTPRequests.Render(prefix) (http.go:151) and collector.Stats.Render()
 // (collector/metrics.go:200) are synchronous string renders with no ctx
 // parameter — so adding the store-size source neither gains nor loses anything
@@ -771,6 +788,7 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 func (s *Server) metricsBody(ctx context.Context) string {
 	return metrics.New(s.metrics, s.cfg.Scheduler.Up(),
 		metrics.WithPerQuery(s.cfg.PerQueryMetrics),
+		metrics.WithTags(s.cfg.TagMetrics),
 		metrics.WithHTTPRequests(s.cfg.HTTPMetrics),
 		metrics.WithStoreSize(s.cfg.StoreSize),
 		// R2.9's scheduler pair, from the scheduler itself rather than from a
