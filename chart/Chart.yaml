@@ -10,7 +10,7 @@ type: application
 version: 0.1.0
 # The pgsi binary version this chart ships (R11.3 keeps this in sync with the
 # ldflags-injected version and the OCI labels).
-appVersion: "0.1.0-dev"
+appVersion: "0.1.0"
 
 kubeVersion: ">=1.24.0-0"
 

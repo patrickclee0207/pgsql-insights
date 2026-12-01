@@ -27,9 +27,9 @@ image:
   # org exists, the verifiable install path is the packaged chart tarball and the
   # image is published to whatever registry the target environment has — see the
   # README's "Provisional image registry" note and IMPLEMENTATION.md §5.
-  repository: ghcr.io/frankellis/pgsql-insights
+  repository: 10.10.111.134:5000/frankellis/pgsql-insights
   # Empty → Chart.AppVersion. CI sets this to the git SHA tag (R11.16).
-  tag: ""
+  tag: "v0.1.0"
   # Set to pin by digest (sha256:…). When set, pgsi.image renders
   # `repository@digest` and tag is ignored — the only immutable form of an image
   # reference, and therefore the only one pullPolicy: IfNotPresent below can
@@ -38,7 +38,7 @@ image:
   # 2026-11-24, where a fresh :dev push could not be rolled out until the pod
   # spec carried the digest, because the tag it named still resolved to the old
   # cached layer.
-  digest: ""
+  digest: sha256:4d18a0d74b3e55a90126d4a3ac228e9f4103ac0a74965452e9428d402467db36
   pullPolicy: IfNotPresent
   # R11.4: the amd64 image is ~3.3 MB compressed (distroless + a static Go binary),
   # far under the < 60 MB target. The SPA's gzipped JS is reported separately in CI.
