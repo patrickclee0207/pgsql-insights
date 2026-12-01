@@ -320,7 +320,7 @@ delivers it. **The Phase column is generated from §7.3's requirement→phase in
 phase table, §7.3 is the index, and v0.2.0's preamble cited §7.2 while the cells stayed hand-written,
 so four of them disagreed with the index (A3-M5 in the v0.3.0 review, after A3-M8 in round 1). The
 cells below are regenerated from §7.3, and `scripts/check-parity-matrix.sh` diffs the Phase column
-against the index in CI, so the claim is enforced rather than re-broken by the next edit.
+against the index in CI, so the claim is enforced rather than re-broken by the next edit. **The scanned-file sets are one contract per scan, and `.css` was in none of them (A3 ruling, 2026-11-30, on A4's finding routed through the coordinator; rowed as A3's S194).** `CITE_EXTS` (:229) is the file set the R-id scan reads, and both `PATH_CITE_EXTS` (:235) and `FINDING_EXTS` (:1621) are defined as `CITE_EXTS \| {…}`, so the three scan sets share one root. The cite grammar `P` (:361) lists `css` among the citable path extensions, which means every cite form can point *at* a stylesheet while no scan reads a stylesheet *for* cites -- the same shape as S118 (`.py` added to `PATH_CITE_EXTS`) and S164 (`.py` then added to `FINDING_EXTS`), and the fix is one line in `CITE_EXTS` because the other two sets inherit it. Measured in a scratch worktree at `4372e1f`: rc=0, the R-id scan goes 293 -> 295 files and the report-only path tier 733 -> 734 cites, and `web/dist/assets/index.css` stays out of scope by directory at :278, so the change reaches only `web/src/styles/base.css` and `web/src/styles/tokens.css`.
 
 | Cloud SQL capability | Google's source | Our source | Req | Phase |
 |---|---|---|---|---|

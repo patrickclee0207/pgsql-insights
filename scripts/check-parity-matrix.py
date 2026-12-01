@@ -226,7 +226,7 @@ if not def4:
 # in docs/licenses/README.md, and `coverage gate (R14.5)` in ci.yml (the gate is R11.11) —
 # were both caught by reading, and reading is not a gate. So every R-id in the repo's
 # tracked docs and config must be an id §4 defines, or a bare group id that §4 implies.
-CITE_EXTS = {".md", ".yml", ".yaml", ".go"}
+CITE_EXTS = {".md", ".yml", ".yaml", ".go", ".css"}
 CITE_NAMES = {"Makefile", "makefile"}
 # A6's ask, ruled report-only: path citations are parsed from more than .md. Kept separate
 # from CITE_EXTS above (which gates the R-id scan) and from FINDING_EXTS below (the ledger
