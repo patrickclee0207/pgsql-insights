@@ -11,7 +11,8 @@ holds literally — add your entry to `[Unreleased]` in the same commit as the
 change.
 
 The project is pre-1.0 and the spec is at v0.3.0 (see
-[`requirements.md`](requirements.md)); the chart's `appVersion` is `0.1.0-dev`.
+[`requirements.md`](requirements.md)); the chart's `appVersion` is `0.1.0` since the
+`v0.1.0` tag (`e13d120`).
 Phases are the spec's own numbering, and a phase being *specified*, *built* and
 *validated* are three different states that [`IMPLEMENTATION.md`](IMPLEMENTATION.md)
 tracks per requirement — this file records what shipped, not what is planned.
@@ -37,8 +38,9 @@ The React + TypeScript + Vite SPA, built and `go:embed`'d into the binary
 (R10.1); the Fleet page and Cluster Overview (R10.4, R10.5); the nav shell and
 route table for all fourteen R10.3 pages, so the twelve that later phases build
 have URLs, nav entries and a test today. The Vitest + Playwright visual suite
-(R16.7), whose eight baselines in `web/e2e/__snapshots/` — the seven R10.12
-screens plus the dark-mode shot — are the images CI compares against. R10.22's
+(R16.7), whose twelve baselines in `web/e2e/__snapshots/` — eleven page states plus
+the dark-mode shot — are the images CI compares against. Eight at 1b's validation;
+the set grew in Phase 9, whose entry below says how. R10.22's
 served-cluster count fix and the shared fixture that proves it (R16.8).
 
 Post-1b shell work (`2cbbf78`): `routes.ts` is now the single registration point
@@ -132,6 +134,28 @@ as the brief set it, six since the user's 2026-11-22 amendment (`c653f36`) —
 per-slot charters and the shared operating contract, so a future run reproduces
 the arrangement instead of rediscovering it. `CONTRIBUTING.md` (R14.5) and this
 file (R14.6).
+
+The `web/` build and baseline half of this phase (R10.1, R16.7), which the paragraph
+above predates: `a6c2a90` rebuilds `web/dist` from `web/src` — the committed bundle
+was 25198 B behind the source `go:embed` ships in the binary, the second time that
+pairing moved under the same slot — and `9ac4393` settles the viewport R16.7 left
+ambiguous: one `viewport` in the config, the `.main` horizontal overflow removed, all
+twelve goldens re-cut on Linux Chromium. `49fac1f` then pins both font tokens to the
+Liberation families, which is the fix for CI's 9-failed/9-passed against a local
+18-passed — `system-ui` and `sans-serif` resolve through fontconfig to whatever an
+image ships, so the playwright image rendered WenQuanYi Zen Hei and the runner a Latin
+sans, and a golden cut on either could never match the other's. `4d10866` corrects the
+two READMEs' cardinality figures (S179's 500, S25's 200) and the `client-addresses`
+docblock that contradicted the fixture beneath it.
+
+This commit indexes the two directories that postdate `docs/README.md` —
+`implementation/` and `requirements/` — in its inventory table and its file tree, and
+its version section reads the product at **0.1.0** instead of `0.1.0-dev`, matching
+the tag. The three inbound `docs/README.md:99` cites — this file's D21 row, its mirror
+in `docs/implementation/decisions.md`, and `docs/reviews/finding-index.md`'s S87 row —
+are retargeted here in the same commit, because the ten inserted lines sit above the
+row all three point at and §5.1 asks for the cites an insertion strands to be fixed in
+the commit that strands them, not found by the checker one commit later.
 
 ### Changes to frozen requirements
 
