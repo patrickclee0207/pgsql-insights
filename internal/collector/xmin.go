@@ -55,6 +55,11 @@ type XminCollector struct {
 	opener SQLOpener
 	cfg    SQLConfig
 	desc   Descriptor
+	// hasWarn reports that warnAge was set by a test. Zero is a real threshold
+	// (every holder), which is why a separate flag exists: the zero value of
+	// the struct must keep the production default.
+	hasWarn bool
+	warnAge float64
 }
 
 // NewXminCollector builds the collector. ScopePrimary: the horizon that blocks
@@ -76,6 +81,15 @@ func NewXminCollector(opener SQLOpener, cfg SQLConfig) *XminCollector {
 
 // Descriptor returns the R2.1 declaration.
 func (c *XminCollector) Descriptor() Descriptor { return c.desc }
+
+// warnThreshold is XminWarnAge unless a test has lowered it. Production
+// callers leave warnAge at zero.
+func (c *XminCollector) warnThreshold() float64 {
+	if c.hasWarn {
+		return c.warnAge
+	}
+	return XminWarnAge
+}
 
 // Collect runs the holder query.
 func (c *XminCollector) Collect(ctx context.Context, tgt Target) (Result, error) {
@@ -100,7 +114,7 @@ func (c *XminCollector) Collect(ctx context.Context, tgt Target) (Result, error)
 		_ = tx.Rollback()
 		return Result{RoundTrips: 1}, fmt.Errorf("collector %s: commit: %w", CollectorXmin, err)
 	}
-	return Result{Samples: xminSamples(rows, c.cfg.Now()), RoundTrips: 1}, nil
+	return Result{Samples: xminSamples(rows, c.cfg.Now(), c.warnThreshold()), RoundTrips: 1}, nil
 }
 
 type xminHolder struct {
@@ -109,7 +123,7 @@ type xminHolder struct {
 	source           time.Time
 }
 
-func xminSamples(rows []Row, now time.Time) []Sample {
+func xminSamples(rows []Row, now time.Time, warn float64) []Sample {
 	holders := make([]xminHolder, 0, len(rows))
 	var horizon float64
 	var source time.Time
@@ -159,7 +173,7 @@ func xminSamples(rows []Row, now time.Time) []Sample {
 	}}
 	n := 0
 	for _, h := range holders {
-		if h.age < XminWarnAge {
+		if h.age < warn {
 			continue
 		}
 		if n >= XminExportCap {

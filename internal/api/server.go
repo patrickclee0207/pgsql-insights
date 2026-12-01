@@ -171,6 +171,9 @@ type Config struct {
 	// before the seam existed; wiring cmd/pgsi's assignment is A1's call to make
 	// from their side, not a constraint this field places on their file.
 	ExtensionPresence ExtensionPresenceSource
+	// Findings serves GET /api/v1/insights/findings from the collector samples
+	// (R5.11, R5.12, R3.16). Nil returns an empty list once discovery is ready.
+	Findings FindingSource
 
 	// QueryDetail is R10.7's query detail (GET /api/v1/insights/queries/
 	// {fingerprint}, implemented in query_detail.go). Nil selects the not-found
@@ -532,6 +535,7 @@ func (s *Server) Handler() http.Handler {
 	// The path comes from QueriesPath, which is also the string A4's
 	// web/src/routes.ts:182 carries as its endpoint.
 	mux.HandleFunc("GET "+QueriesPath, s.handleQueries)
+	mux.HandleFunc("GET "+FindingsPath, s.handleFindings)
 	// R8.11's batched series route (series.go). Listed inline rather than mounted
 	// through a subsystem like PromQL/CORS, because it is one pattern with one
 	// dependency — and the path comes from the package's QuerySeriesPath const so

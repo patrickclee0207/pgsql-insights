@@ -110,7 +110,7 @@ func main() {
 		os.Exit(runServe(os.Args[2:]))
 	case "enable":
 		// R3.15 — pg_stat_statements enablement as a product flow
-		// (`requirements.md:322`, implemented in cmd/pgsi/enable.go). The
+		// (`requirements.md:107`, implemented in cmd/pgsi/enable.go). The
 		// extension name is positional there, so this one takes os.Args[2:]
 		// apart before it parses anything.
 		os.Exit(runEnable(os.Args[2:]))
@@ -245,7 +245,7 @@ type serveFlags struct {
 	applicationTagSource *string
 
 	// R12.8's --allow-actions (`requirements.md:475`) and R3.15's --cluster and
-	// --dry-run (`requirements.md:322`). All three are declared here rather than in
+	// --dry-run (`requirements.md:107`). All three are declared here rather than in
 	// a per-command FlagSet because newServeFlags is the one place this binary
 	// declares a flag — which is why runConfig calls it instead of declaring its own
 	// subset, and why runEnable does too. Only Actions is read by serve: --cluster
@@ -493,7 +493,7 @@ func newServeFlags(pre prescan) *serveFlags {
 	// R4.1's row kept) is parseAllowActions's and is documented there rather than
 	// restated in full here, so the flag and the parser describe the value once.
 	//
-	// --cluster and --dry-run are R3.15's (`requirements.md:322`). They are here
+	// --cluster and --dry-run are R3.15's (`requirements.md:107`). They are here
 	// because this function is the binary's only flag-declaration site; the struct
 	// comment says what serve does with the two enable-only flags (nothing).
 	sf.actions = fs.String("allow-actions", "",
@@ -818,6 +818,10 @@ func runServe(args []string) int {
 		// over a snapshot, which is the rule the scheduler's targets func two lines
 		// below already follows: a cluster that appears mid-round has to be resolvable
 		// by this route in the same round it becomes collectable.
+		cfg.Findings = api.TargetFindings(
+			func() []collector.Target { return collectTargets(disc.Inventory()) },
+			bundle.sink.Samples,
+		)
 		if pr, ok := bundle.sink.(collector.ProbeReader); ok {
 			cfg.ExtensionPresence = api.NewProbePresenceSource(pr,
 				func(namespace, cluster string) (collector.Target, bool) {

@@ -46,7 +46,7 @@ Implement Phase 4's three remaining A2-owned rows. The spec texts, verbatim:
   `pgsi_collector_duration_seconds`, `pgsi_collector_errors_total`, `pgsi_scrape_target_up{cluster,pod}`,
   `pgsi_store_size_bytes`, `pgsi_http_request_duration_seconds`, `pgsi_scheduler_queue_depth`,
   `pgsi_scheduler_shed_total` (R2.9)".
-- `requirements.md:268` (R13.3) — "API p50 **< 100 ms** for cached endpoints, p95 **< 400 ms**;
+- `requirements.md:273` (R13.3) — "API p50 **< 100 ms** for cached endpoints, p95 **< 400 ms**;
   first UI paint **< 1.5 s** (R10.14)."
 
 This is code + record only: no requirement text changes, so nothing lands in

@@ -101,7 +101,7 @@ compiler checks, and the test's 12-row table is the contract's only second copy.
 field to a union is an A1/A2 change to request, not a local interface to invent, and this proposal
 did not ask for one.
 
-**The third state borrows a shape.** `requirements.md:112` names exactly two icons — hourglass and
+**The third state borrows a shape.** `requirements.md:115` names exactly two icons — hourglass and
 block — so `idle` draws `dash`, the shape health's `unknown` also borrows, in `--text-muted` for
 the same reason: it is not a state the spec draws, and inventing a third icon would be inventing a
 spec. The alternative (a per-status icon set) is the thing the requirement does not ask for.

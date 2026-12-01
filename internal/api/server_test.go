@@ -215,6 +215,7 @@ func TestUnknownRoutesAndMethods(t *testing.T) {
 		"/api/v1/clusters",
 		"/api/v1/clusters/default/pg1",
 		"/api/v1/insights/queries",
+		FindingsPath,
 		"/api/v1/insights/queries/series?fingerprints=" + testFingerprint,
 		"/api/v1/insights/queries/843923b9a0257cf80f1dff554e7dc8fdfc05f489328e8376513124dfb42996e3?namespace=open-webui&cluster=open-webui-pg",
 		"/api/v1/poolers",
