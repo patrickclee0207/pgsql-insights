@@ -286,12 +286,25 @@ These apply to every slot.
    fall out of the three instances: **an extract, always, for any probe that writes**; and **read
    the diffstat before you commit** — a diffstat that disagrees with the edit you made is the
    finding, whether the edit was correct or not.
-   Scope note on the extract, from A2 and verified: a `git archive` export has no `.git`, so
-   `tracked_files()` takes its non-git fallback (`rglob` minus `.git/node_modules/dist/build`)
-   rather than `git ls-files`. The two agree only when the tree holds nothing untracked or ignored
-   beyond those four names — the live tree lists 210 tracked against 219 on disk — so an extract
-   tests the tracked set exactly, and a probe run in a dirty working tree through the fallback
-   checks files the repo does not have yet.
+   Scope note on the extract, from A2, corrected by A3's S195: a `git archive` export has no
+   `.git`, so `tracked_files()` (`scripts/check-parity-matrix.py:271-277`) takes its non-git
+   fallback (`rglob` minus `.git/node_modules/dist/build`) rather than `git ls-files`, and the
+   extract's file set is the tracked set **minus** every tracked file living under one of those
+   four names — measured at `ab3e144`, 485 files via the fallback against 488 via `git ls-files`,
+   the three being `web/dist/assets/index.css`, `web/dist/assets/index.js` and `web/dist/index.html`.
+   The wording this replaces said the two sets "agree" whenever the tree holds nothing untracked or
+   ignored beyond those names; that condition constrains *untracked* files and says nothing about
+   tracked ones, and it is tracked files inside the excluded names that break the agreement.
+   Second half, and the one that cost a number: the extract also degrades the tiers that read git
+   rather than the filesystem. A rev-prefixed cite resolves at `git show REV:path` and nowhere else
+   (`:376`), so with no object db every form-R cite moves from `resolved` to
+   `unresolvable (reported, not failed)` — 1034 of them at `ab3e144`, where the graded line reads
+   1116 against the 2117 the same commit scores in a detached worktree — and the commit-message
+   tier reads `0 messages · 0 cites checked` against 40 messages / 140 cites. **Both runs exit 0.**
+   So an extract is a valid substrate only for tiers that read files; for the git-dependent ones
+   (path citations, commit-message citations) the substrate is `git worktree add --detach <dir>
+   <rev>`, which carries an object db. A4 ran the gate from an `ab3e144` extract and reported its
+   1116 as that commit's number, and the number was the substrate's.
 10. **A fact written in two files needs a third thing asserting they agree.** The phase-status
    claim lives in three places — `README.md`'s status line, `IMPLEMENTATION.md` §1's milestone
    table, and §3's per-phase table — and all three are hand-maintained, so each one moves only
