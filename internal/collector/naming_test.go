@@ -183,7 +183,8 @@ func TestExportNameViewKeyCount(t *testing.T) {
 		// section header carries that argument.
 		wantViewKeys = 16
 		wantDotted   = 216
-		wantDotless  = 51
+		// 51 cnpg/pgbouncer keys plus R5.11's four sequence gauges.
+		wantDotless = 55
 	)
 	wantViews := []string{
 		"pg_database", "pg_file_settings", "pg_replication_slots",

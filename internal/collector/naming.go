@@ -718,6 +718,14 @@ var exportNames = map[string]exportEntry{
 	"cnpg_pgbouncer_stats_total_wait_time":          {name: "pgbouncer_stats_total_wait_time", typ: TypeGauge, src: "R6; R9.7 re-export of cnpg_pgbouncer_stats_total_wait_time"},
 	"cnpg_pgbouncer_stats_total_xact_count":         {name: "pgbouncer_stats_total_xact_count", typ: TypeGauge, src: "R6; R9.7 re-export of cnpg_pgbouncer_stats_total_xact_count"},
 	"cnpg_pgbouncer_stats_total_xact_time":          {name: "pgbouncer_stats_total_xact_time", typ: TypeGauge, src: "R6; R9.7 re-export of cnpg_pgbouncer_stats_total_xact_time"},
+
+	// R5.11 sequence exhaustion. Dotless because pg_sequence is not an R2.4
+	// matrix view; the names are still rows of this table so a sample cannot
+	// mint a family the document does not have.
+	"sequence_utilization":         {name: "sequence_utilization", typ: TypeGauge, src: "R5.11: last_value / seqmax"},
+	"sequence_last_value":          {name: "sequence_last_value", typ: TypeGauge, src: "R5.11: pg_sequence_last_value"},
+	"sequence_near_max":            {name: "sequence_near_max", typ: TypeGauge, src: "R5.11: 1 when utilization >= 0.8"},
+	"sequence_highest_utilization": {name: "sequence_highest_utilization", typ: TypeGauge, src: "R5.11: the worst sequence, one series"},
 }
 
 // Canonical returns the spelling a (view, column) pair's metric family is named

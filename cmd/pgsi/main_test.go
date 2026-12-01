@@ -64,6 +64,7 @@ func TestNewRegistryShapes(t *testing.T) {
 		collector.CollectorPooler,
 		collector.CollectorPoolerClients,
 		collector.CollectorReplication,
+		collector.CollectorSequences,
 		collector.CollectorSettings,
 		collector.CollectorStatement,
 		collector.CollectorWAL,
@@ -90,9 +91,9 @@ func TestNewRegistryShapes(t *testing.T) {
 		}
 	})
 
-	// Shape 2: an opener. All eleven — the nine §3.3 SQL collectors plus the two
-	// pooler names, because pooler-clients needs an opener (SHOW CLIENTS is a
-	// psql round-trip) and so belongs to this shape rather than to shape 1.
+	// Shape 2: an opener. Every SQL collector plus the two pooler names, because
+	// pooler-clients needs an opener (SHOW CLIENTS is a psql round-trip) and so
+	// belongs to this shape rather than to shape 1. The list below is the set.
 	t.Run("with opener", func(t *testing.T) {
 		reg, err := newRegistry((*kube.Client)(nil), fakeSQLOpener{}, collector.Overrides{}, collector.SQLConfig{})
 		if err != nil {

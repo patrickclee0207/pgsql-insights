@@ -81,10 +81,10 @@ func TestSQLConfigThreadsToTheOpener(t *testing.T) {
 	// The expectation is computed, not typed: R2.7's rule is one transaction per
 	// *view group*, and the registry publishes each collector's group list in
 	// Descriptor.ViewGroups, so the number of transactions a round should open is
-	// the sum of those lengths. The registry's ten wire collectors have eleven
-	// groups between them — settings.go:167 declares two (settings and extensions)
-	// and every other collector declares one — so a per-collector implementation
-	// that opened one transaction per collector would record ten and fail here.
+	// the sum of those lengths. settings.go declares two groups (settings and
+	// extensions) and every other wire collector declares one, so a
+	// per-collector implementation that opened one transaction per collector
+	// would record fewer Begins than view groups and fail here.
 	// That is the R13.4 cardinality-check precedent applied to a count: the
 	// expected figure comes from the data the code already carries.
 	wantTx := 0
@@ -147,7 +147,7 @@ func TestSQLConfigThreadsToTheOpener(t *testing.T) {
 // ruling is about what gets counted (queries, not BEGIN/COMMIT), and this test
 // counts exactly that.
 func TestPollCostBudget(t *testing.T) {
-	const wantWireCollectors = 10
+	const wantWireCollectors = 11
 
 	opener := &budgetOpener{}
 	reg, err := newRegistry((*kube.Client)(nil), opener, collector.Overrides{},

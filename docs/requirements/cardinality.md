@@ -19,6 +19,7 @@ and store, not `/metrics` (R9.1), so it does not change this number.
 | System (R9.7) | `namespace,cluster,pod,instance_role` + family-specific | ~**4 k** | 60 s | Always on |
 | Pooler (R6.1) | `…,pooler,database,user` | ~**200** where a Pooler exists | 60 s | Only where a Pooler exists |
 | Self (R9.8) | — | ~**120** | 60 s | Always on |
+| Sequence exhaustion (R5.11) | `schemaname,sequencename,data_type` | capped at 50 sequences over the warn ratio | 5 min | only when a sequence is at or above 80% of seqmax |
 
 **Reference-environment estimate.** Per cluster ≈ 1 200 + 200 + 500 + 4 000 + 120 = **6 020**; four
 clusters ≈ **24.28 k series**, of which one cluster contributes ~200 pooler series. At ~1.5
