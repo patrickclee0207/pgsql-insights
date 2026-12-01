@@ -147,7 +147,7 @@ func TestSQLConfigThreadsToTheOpener(t *testing.T) {
 // ruling is about what gets counted (queries, not BEGIN/COMMIT), and this test
 // counts exactly that.
 func TestPollCostBudget(t *testing.T) {
-	const wantWireCollectors = 11
+	const wantWireCollectors = 12
 
 	opener := &budgetOpener{}
 	reg, err := newRegistry((*kube.Client)(nil), opener, collector.Overrides{},

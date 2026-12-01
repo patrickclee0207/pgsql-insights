@@ -726,6 +726,10 @@ var exportNames = map[string]exportEntry{
 	"sequence_last_value":          {name: "sequence_last_value", typ: TypeGauge, src: "R5.11: pg_sequence_last_value"},
 	"sequence_near_max":            {name: "sequence_near_max", typ: TypeGauge, src: "R5.11: 1 when utilization >= 0.8"},
 	"sequence_highest_utilization": {name: "sequence_highest_utilization", typ: TypeGauge, src: "R5.11: the worst sequence, one series"},
+
+	// R5.12 xmin horizon. The holder label set is holder_kind, holder_id, detail.
+	"xmin_horizon_age": {name: "xmin_horizon_age", typ: TypeGauge, src: "R5.12: oldest holder, xid age"},
+	"xmin_holder_age":  {name: "xmin_holder_age", typ: TypeGauge, src: "R5.12: one series per holder at or above 1e6"},
 }
 
 // Canonical returns the spelling a (view, column) pair's metric family is named

@@ -1117,6 +1117,7 @@ func newRegistry(kc *kube.Client, opener collector.SQLOpener, ov collector.Overr
 			collector.NewSettingsCollector(opener, sqlCfg),
 			collector.NewStatementsCollector(opener, sqlCfg).WithPlanSampler(collector.NewPlanSampler(collector.PlanConfig{Now: sqlCfg.Now})),
 			collector.NewWALCollector(opener, sqlCfg),
+			collector.NewXminCollector(opener, sqlCfg),
 		)
 	}
 	return collector.NewRegistry(collectors, ov)
