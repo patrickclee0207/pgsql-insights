@@ -96,9 +96,10 @@ const (
 	// Free — it needs no metrics and no SQL, and §3.2 marks it as driving every
 	// other collector.
 	SourceClusterStatus SourceID = "S1"
-	// SourceSQL is S2: direct SQL against <cluster>-rw.<ns>.svc:5432 (or the
-	// pod IP S1 gives us), needing the <cluster>-app secret or a documented
-	// pg_monitor grant. Available on any serving instance.
+	// SourceSQL is S2: direct SQL against an instance pod IP (R1.10), one target
+	// per pod, labelled with that pod's role. The <cluster>-rw Service is not
+	// the only address. Descriptor.Scope (R2.10) decides which of those pods a
+	// collector runs on.
 	SourceSQL SourceID = "S2"
 	// SourceInstanceMetrics is S3: the instance manager's cnpg_* exposition on
 	// :9187 (HTTPS when spec.monitoring.tls.enabled). Compiled into the
@@ -316,6 +317,8 @@ type Descriptor struct {
 	// per round rather than one per query. A non-SQL collector leaves it empty,
 	// which is how the framework tells "no transactions" from "one empty one".
 	ViewGroups []string
+	// Scope is R2.10. Zero is ScopeAny. ScopePrimary skips replicas.
+	Scope TargetScope
 }
 
 // Validate reports whether the descriptor is complete enough to register.

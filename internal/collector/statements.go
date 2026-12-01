@@ -503,6 +503,15 @@ func (c *StatementsCollector) CollectStatements(ctx context.Context, tgt Target)
 		trips++
 		if qerr != nil {
 			_ = tx.Rollback()
+			// R3.16: a missing pg_stat_statements view is a setup gap, not a
+			// collector failure. The settings collector names the cause
+			// (not preloaded vs not created) once it has read the GUC.
+			if state, ok := statementsSetupGap(qerr); ok {
+				return nil, Result{
+					RoundTrips: trips,
+					Samples:    []Sample{statementsSetupSample(state, c.cfg.Now())},
+				}, nil
+			}
 			return nil, Result{RoundTrips: trips},
 				fmt.Errorf("collector %s: query %s: %w", CollectorStatement, pv.view, qerr)
 		}

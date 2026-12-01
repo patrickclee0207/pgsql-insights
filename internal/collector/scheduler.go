@@ -858,6 +858,10 @@ func applicable(tgt Target, entries []Entry) []Entry {
 		if e.Desc.Source != tgt.Source {
 			continue
 		}
+		// R2.10: a primary-only collector is not paired with a replica.
+		if !e.Desc.Scope.RunsOn(tgt.Role) {
+			continue
+		}
 		if e.Desc.Applies(tgt.PGMajor) {
 			out = append(out, e)
 		}

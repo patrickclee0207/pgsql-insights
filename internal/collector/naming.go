@@ -718,6 +718,16 @@ var exportNames = map[string]exportEntry{
 	"cnpg_pgbouncer_stats_total_wait_time":          {name: "pgbouncer_stats_total_wait_time", typ: TypeGauge, src: "R6; R9.7 re-export of cnpg_pgbouncer_stats_total_wait_time"},
 	"cnpg_pgbouncer_stats_total_xact_count":         {name: "pgbouncer_stats_total_xact_count", typ: TypeGauge, src: "R6; R9.7 re-export of cnpg_pgbouncer_stats_total_xact_count"},
 	"cnpg_pgbouncer_stats_total_xact_time":          {name: "pgbouncer_stats_total_xact_time", typ: TypeGauge, src: "R6; R9.7 re-export of cnpg_pgbouncer_stats_total_xact_time"},
+
+	// R5.11 sequence exhaustion and R5.12 xmin holders, plus R3.16's setup gauge.
+	// Dotless: these are not R2.4 matrix columns.
+	"sequence_utilization":         {name: "sequence_utilization", typ: TypeGauge, src: "R5.11: last_value / seqmax"},
+	"sequence_last_value":          {name: "sequence_last_value", typ: TypeGauge, src: "R5.11: pg_sequence_last_value"},
+	"sequence_near_max":            {name: "sequence_near_max", typ: TypeGauge, src: "R5.11: 1 when utilization >= 0.8"},
+	"sequence_highest_utilization": {name: "sequence_highest_utilization", typ: TypeGauge, src: "R5.11: the worst sequence, one series"},
+	"xmin_horizon_age":             {name: "xmin_horizon_age", typ: TypeGauge, src: "R5.12: oldest holder, xid age"},
+	"xmin_holder_age":              {name: "xmin_holder_age", typ: TypeGauge, src: "R5.12: one series per holder at or above 1e6"},
+	"statements_setup":             {name: "statements_setup", typ: TypeGauge, src: "R3.16: 2 ready, 1 not created, 0 not preloaded or not installed"},
 }
 
 // Canonical returns the spelling a (view, column) pair's metric family is named

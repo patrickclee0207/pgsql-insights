@@ -717,6 +717,10 @@ func runServe(args []string) int {
 		// over a snapshot, which is the rule the scheduler's targets func two lines
 		// below already follows: a cluster that appears mid-round has to be resolvable
 		// by this route in the same round it becomes collectable.
+		cfg.Findings = api.TargetFindings(
+			func() []collector.Target { return collectTargets(disc.Inventory()) },
+			bundle.sink.Samples,
+		)
 		if pr, ok := bundle.sink.(collector.ProbeReader); ok {
 			cfg.ExtensionPresence = api.NewProbePresenceSource(pr,
 				func(namespace, cluster string) (collector.Target, bool) {
@@ -993,9 +997,11 @@ func newRegistry(kc *kube.Client, opener collector.SQLOpener, ov collector.Overr
 			collector.NewIOCollector(opener, cfg),
 			collector.NewLocksCollector(opener, cfg),
 			collector.NewReplicationCollector(opener, cfg),
+			collector.NewSequencesCollector(opener, cfg),
 			collector.NewSettingsCollector(opener, cfg),
 			collector.NewStatementsCollector(opener, cfg),
 			collector.NewWALCollector(opener, cfg),
+			collector.NewXminCollector(opener, cfg),
 		)
 	}
 	return collector.NewRegistry(collectors, ov)

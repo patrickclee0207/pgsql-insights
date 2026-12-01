@@ -44,9 +44,11 @@ import (
 // Three of §3.2's ten sources are produced, and the choice is by constructibility
 // rather than by preference:
 //
-//   - S2 (SourceSQL) from each instance pod. The address is kube.PostgresAddress
-//     over InstanceView.PodIP, which is the field R1.10's direct transport needs
-//     and the only one a 5432 target can be built from.
+//   - S2 (SourceSQL) from each instance pod, primary and replica. The address
+//     is kube.PostgresAddress over InstanceView.PodIP (R1.10). The role travels
+//     with the target (R2.10). The -ro/-r Services are load-balanced and are
+//     not a second address; a collector that must not run on a replica sets
+//     Descriptor.Scope to ScopePrimary.
 //
 //   - S5 (SourcePoolerMetrics) from each pooler pod, via
 //     kube.PoolerMetricsURL over PoolerPodView.IP, falling back to the
