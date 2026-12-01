@@ -39,5 +39,5 @@ The server is Debian/Ubuntu PostgreSQL 16 (`pg_lsclusters`: 16/main, port 5432).
 ## Not exercised
 
 - No CloudNativePG cluster, so no replica pod. `ScopePrimary` is covered by `TestTargetScopeRunsOn` and `TestApplicableHonoursPrimaryScope` (a replica target drops a primary-scoped collector; an empty role still runs). Instance-local collectors stay `ScopeAny`.
-- The web tree was not modified, so it was not rebuilt.
+- Two comment cites in `web/src/components/LoadBars.tsx` and `ExtensionNotInstalled.tsx` moved with the §4 insertion. No component behaviour changed, so the SPA was not rebuilt.
 - `make lint-go` is already red on `b4a1404` for the findings listed above. This branch does not clear them.

@@ -24,7 +24,7 @@
  * column — §5 divergence table) and renders `n/a (no per-query source, §5)`",
  * and `requirements.md:677` repeats it as 6b's acceptance test ("Queries page
  * renders the R3.2 column set exactly (incl. `Load by lock wait` = `n/a`)").
- * `requirements.md:859-862` records the ruling: A4 argued all three load columns
+ * `requirements.md:863-866` records the ruling: A4 argued all three load columns
  * were unavailable per query, A3 showed IO wait *is* derivable, so only lock
  * wait is missing. The coordinator's ruling on my proposal is that the field is
  * absent from the DTO and the UI supplies the literal — which is the same shape

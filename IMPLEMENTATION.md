@@ -1062,7 +1062,7 @@ what it documents).
   count of a different set ("the PG17-18 projection yields three families from this view"). Fixed in
   the commit under review; A1 amended `1a991f6` to `0da370d`, so the earlier hash is unreachable and
   the row cites the reachable one. **A3's S112 is open:** `NewIOCollector` (`internal/collector/io.go:154`)
-  has no non-test caller — `cmd/pgsi/main.go:893` builds the pooler and `cmd/pgsi/main.go:925-878`
+  has no non-test caller — `cmd/pgsi/main.go:897` builds the pooler and `cmd/pgsi/main.go:925-878`
   builds eight SQL collectors, none of them io — so the collector's metrics cannot render in the
   shipped binary and the file is, at runtime, dead code. The entry says so rather than letting
   `validated` imply a wired collector.
@@ -1080,7 +1080,7 @@ what it documents).
 cluster label), and the evidence offered is `pgsi_collector_errors_total` equal to
 `pgsi_collector_duration_seconds_count` for four collectors — activity 312/312, database 216/216,
 settings 18/18, pooler 72/72. Two qualifications before the number is used as a phase verdict.
-**(1) It is four pairs, not nine.** The registry builds nine collectors (`cmd/pgsi/main.go:893` plus
+**(1) It is four pairs, not nine.** The registry builds nine collectors (`cmd/pgsi/main.go:897` plus
 `cmd/pgsi/main.go:925-878`); the measurement names four, and locks, statements, wal and
 pooler-clients have no published pair, so "every collector errors on every attempt" is at present an
 extrapolation from four. **(2) The four named span two data paths, so one upstream Postgres failure
