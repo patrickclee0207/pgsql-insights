@@ -274,7 +274,7 @@ if [ "$SKIP_ROLLOUT" = 1 ]; then
   warn "rollout skipped (--skip-rollout)"
 else
   # make deploy = helm upgrade --install + `kubectl rollout status --timeout=180s`
-  run make deploy NS="$NAMESPACE" CHART_DIR="$CHART_DIR"
+  run make deploy NS="$NAMESPACE" CHART_DIR="$CHART_DIR" DEPLOY_ARGS="--server-side=true --force-conflicts"
 fi
 
 # ── 8. verify on the cluster ──────────────────────────────────────────────────
@@ -303,7 +303,7 @@ fi
 step "9/9  commit, tag, push"
 
 [ -n "$SUMMARY" ] || SUMMARY="$NEW"
-run git add "$CHART" "$VALUES"
+run git add "$CHART" "$(python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$VALUES")"
 run git commit -m "chore(deploy): pgsi $TAG — $SUMMARY [ci skip]" -m "$CO_AUTHOR"
 
 # The tag push is a warn, not a die: the release already exists on the cluster

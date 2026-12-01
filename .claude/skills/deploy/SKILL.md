@@ -126,8 +126,9 @@ git step, so a broken build never produces a deploy commit.
    `chart/values-default.yaml:33-40`. The file has a second `repository:` at
    `chart/values-default.yaml:349` (the curl sidecar) that a whole-file `sed` would
    also rewrite; the script scopes the edit to the block instead of the pattern.
-7. **Roll out.** `make deploy` — `helm upgrade --install` plus
-   `kubectl rollout status --timeout=180s` (`Makefile:350`).
+7. **Roll out.** `make deploy` — `helm upgrade --install` (with
+   `--server-side=true --force-conflicts`, so it can take fields a prior `kubectl`
+   apply owns) plus `kubectl rollout status --timeout=180s` (`Makefile:350`).
 8. **Verify.** `make verify` (`Makefile:356`) prints pods, `/healthz`,
    `/api/v1/version`, `/metrics`. Then the assertion that actually matters:
    `/api/v1/version` must report the SHA built in step 4 — the proof that the pod
@@ -154,6 +155,12 @@ git step, so a broken build never produces a deploy commit.
   looks like a dead registry.
 - **Amending a pushed commit breaks the next push** (non-fast-forward). Land the
   fix as a new commit; use `--force` only when you mean a rewrite.
+- **`helm upgrade` failing with `exists and cannot be imported` or an SSA
+  `conflict with "kubectl-create"`** means the namespace was built by the plain-yaml
+  `kubectl apply` path, not by Helm. Step 7 passes `--force-conflicts` to take those
+  fields; a resource missing the `meta.helm.sh/release-*` annotations also needs
+  `kubectl annotate`/`label` to adopt it first — the 2026-11-30 v0.1.0 roll hit both
+  on the ServiceMonitor.
 
 ## Rollback
 
