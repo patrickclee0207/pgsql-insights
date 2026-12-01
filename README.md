@@ -121,7 +121,7 @@ SPA's gzipped JS (90.8 kB) is a separate CI number.
 
 Q6 is answered: the registry is `10.10.111.134:5000/frankellis/pgsql-insights`, the local
 registry `scripts/push-oci.py` had been publishing to all along. R15.2's tag scheme names
-`ghcr.io/<org>/pgsql-insights:vX.Y.Z` and D10's working value was `ghcr.io/frankellis`;
+`ghcr.io/<org>/pgsql-insights:vX.Y.Z` and §4-D10's value was `ghcr.io/frankellis`;
 `docker push` has no ghcr.io credentials on this machine, and `e13d120` (2026-11-30) made
 the local one the shipped value in `chart/values.yaml:30` and `Chart.yaml`'s `appVersion`.
 [IMPLEMENTATION.md §5-D10](IMPLEMENTATION.md) lists four hand-written sites and two still
