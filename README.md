@@ -117,19 +117,19 @@ Measured R11.4 size: **3.28 MiB compressed for `linux/amd64`**, 3.05 MiB for
 `linux/arm64` — the registry's own manifest numbers, not `docker save | wc -c`. The
 SPA's gzipped JS (90.8 kB) is a separate CI number.
 
-### Provisional image registry (open question Q6)
+### Image registry (Q6)
 
-The spec has not settled the registry organisation (Q6); the working value is
-`ghcr.io/frankellis/pgsql-insights` ([IMPLEMENTATION.md §5-D10](IMPLEMENTATION.md) names four
-places; measured 2026-11-28 there are four hand-written ones: `Makefile:21` `IMAGE`,
-`chart/values.yaml:30` `image.repository`, `.github/workflows/ci.yml:27` and
-`.github/workflows/release.yml:36`, both keyed `IMAGE_REPO` — GitHub's `env:` is per-workflow).
-The `deploy/plain-yaml/*.yaml` copies come from `make render` and `chart/values-default.yaml`
-is a symlink, so neither is a hand-edit site. Until the org exists the verifiable install path
-is the packaged chart tarball — `helm package chart` yields `pgsi-0.1.0.tgz`, 36138 bytes,
-`helm lint` rc 0, render byte-identical to `./chart` in all three profiles (2026-11-28) — and
-`scripts/push-oci.py` publishes the image to `10.10.111.134:5000/frankellis/pgsql-insights`,
-as `docker push` has no ghcr.io credentials on this machine.
+Q6 is answered: the registry is `10.10.111.134:5000/frankellis/pgsql-insights`, the local
+registry `scripts/push-oci.py` had been publishing to all along. R15.2's tag scheme names
+`ghcr.io/<org>/pgsql-insights:vX.Y.Z` and D10's working value was `ghcr.io/frankellis`;
+`docker push` has no ghcr.io credentials on this machine, and `e13d120` (2026-11-30) made
+the local one the shipped value in `chart/values.yaml:30` and `Chart.yaml`'s `appVersion`.
+[IMPLEMENTATION.md §5-D10](IMPLEMENTATION.md) lists four hand-written sites and two still
+carry the pre-answer value — `Makefile:21` `IMAGE` and `.github/workflows/ci.yml:27`, both
+A2's; `.github/workflows/release.yml:36`, this slot's own R15.2 artifact, moves with the
+release-automation half gated on A3's SBOM ruling. The `deploy/plain-yaml/*.yaml` copies
+come from `make render` and `chart/values-default.yaml` is a symlink, so neither is a
+hand-edit site; `helm package chart` yields `pgsi-0.1.0.tgz`, 36262 B, `helm lint` rc 0.
 
 ---
 

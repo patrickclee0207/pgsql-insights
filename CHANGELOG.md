@@ -167,6 +167,20 @@ the same helm the render was checked with (v4.3.1). No CI run had tested a tree
 containing `e13d120` — the three dispatches that day were at `3b9239f`, `dcd5fd3` and
 `9dabbee`, all its ancestors — which is why a red step sat at the branch tip unseen.
 
+**Q6's answer propagated.** `e13d120` answered the spec's open question Q6 — the image
+registry/path — by setting `chart/values.yaml:30` to
+`10.10.111.134:5000/frankellis/pgsql-insights` and `chart/Chart.yaml`'s `appVersion` to
+`0.1.0`, but for five commits the answer existed only in those two files and in §1's
+milestone note (`4d8d8c6`). The eight sites in seven files that still described it as open
+are corrected here: `README.md`'s section, retitled from "Provisional image registry (open
+question Q6)" to "Image registry (Q6)" with the two references that name the heading by text
+(`CONTRIBUTING.md`'s Releasing bullet and `chart/values.yaml:29`'s comment) moved with it;
+§4-D10 and §5-D1's rows in `IMPLEMENTATION.md` and their decomposed mirrors in
+`docs/implementation/`; and `docs/implementation/phases/phase-9.md`'s R11.9 row. The three
+hand-written sites that still carry the pre-answer value are named, not edited — `Makefile:21`
+and `ci.yml:27` are A2's, `release.yml:36` moves with the R15.2 release half — because §5.1
+lets this slot commit its own paths and not A2's.
+
 ### Changes to frozen requirements
 
 `requirements.md` is frozen after v0.3.0 and moves only by a numbered ruling in

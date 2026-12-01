@@ -23,10 +23,10 @@
 profile: default
 
 image:
-  # R11.16 / Q6: the registry org is still provisional (`frankellis`). Until the
-  # org exists, the verifiable install path is the packaged chart tarball and the
-  # image is published to whatever registry the target environment has — see the
-  # README's "Provisional image registry" note and IMPLEMENTATION.md §5.
+  # R11.16 / Q6: Q6 was answered on 2026-11-30 by e13d120 — the org is `frankellis`,
+  # the host is the local registry `10.10.111.134:5000` rather than the ghcr.io of
+  # R15.2's tag scheme, because this machine has no ghcr.io credentials. See the
+  # README's `Image registry (Q6)` section (:120) and IMPLEMENTATION.md §5-D10.
   repository: 10.10.111.134:5000/frankellis/pgsql-insights
   # Empty → Chart.AppVersion. CI sets this to the git SHA tag (R11.16).
   tag: "v0.1.0"
