@@ -12,7 +12,7 @@ anything.
 | **Current phase** | **Phase 1 — 1a discovery/API (A1) 🔄 + 1b web UI (A4) ✅, in parallel** |
 | **Phase 0 status** | ✅ done with deviations — owned by A4 (sonnet); deviations in §5 |
 | **Phase 1b status** | ✅ done with deviations — A4 (sonnet), branch `phase-1b-ui`; §3.4–§3.6, deviations §5-D7…D9 |
-| **Last updated** | 2026-11-20 |
+| **Last updated** | 2026-11-30 |
 
 ---
 
@@ -34,7 +34,7 @@ anything.
 | **Phase 1a** — discovery + `/api/v1/clusters` | 🔄 in progress | A1 (opus) — `362e8d3` + this commit (see §3.4's commit map); §3.4–§3.5 + §3.8, ⚠️ deviations §5-D4, D6, D16, D17 |
 | **Phase 1b** — embedded SPA + Fleet page | ✅ done | A4 (sonnet) — this commit; §3.4–§3.6, ⚠️ deviations §5-D7…D9 |
 | Phases 2–9 | 🔄 in progress (7 of 8) | see §3 |
-| v0.1.0 release | ⬜ not started | end of Phase 9 |
+| v0.1.0 release | ⬜ not started | end of Phase 9 — the annotated `v0.1.0` tag exists (`e13d120`, which also flipped `chart/Chart.yaml`'s `appVersion` off `0.1.0-dev` and set `values.yaml`'s `image.repository` to the registry Q6 names), but the release itself is R15.2's GitHub Release with its SBOM, gated on A3's SBOM ruling; §3's Phase 9 row is 🔄, so the derivation keeps this cell not started until that phase closes |
 
 ---
 
