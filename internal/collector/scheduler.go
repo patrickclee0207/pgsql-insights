@@ -847,15 +847,25 @@ func buildSet(targets []Target, entries []Entry) []targetSet {
 // pooler descriptors are AllMajors: their applicability is a statement about
 // Postgres versions, and a pgbouncer endpoint does not have one to compare.
 //
-// The second is R2.1's PG-version applicability, unchanged.
+// The second is R2.10's role scope. A ScopePrimary collector is not paired with
+// a replica: its rows are the primary's catalog (or are only meaningful there),
+// and running them on every replica would emit the same fact once per pod.
+// ScopeAny, the zero value, does not filter, so every collector that predates
+// the field still runs on replicas.
+//
+// The third is R2.1's PG-version applicability, unchanged.
 //
 // The source test goes first because it is the cheaper and the more absolute of
-// the two: a source mismatch is a pairing the registry could never run anywhere,
-// a version mismatch is one this particular instance cannot run.
+// the three: a source mismatch is a pairing the registry could never run anywhere,
+// a role mismatch is one this instance's role forbids, and a version mismatch is
+// one this particular major cannot run.
 func applicable(tgt Target, entries []Entry) []Entry {
 	out := make([]Entry, 0, len(entries))
 	for _, e := range entries {
 		if e.Desc.Source != tgt.Source {
+			continue
+		}
+		if !e.Desc.Scope.RunsOn(tgt.Role) {
 			continue
 		}
 		if e.Desc.Applies(tgt.PGMajor) {
