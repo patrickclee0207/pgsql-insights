@@ -1888,6 +1888,60 @@ blast_bad = [] if blast_present or blast_sha is None else \
 print(f"blast-radius line (S184): {1 if blast_sha else 0} message scanned · "
       f"{1 if blast_present else 0} present · {len(blast_bad)} missing (failed)")
 dump(blast_bad, lambda s, why: f"  {s[:7]}: {why}", cap=5)
+
+# --- message finding-id cites (A3's S177) --------------------------------------------------
+# `finding_cites()` (:1634) applies FINDING_CITE_RE to files from `git ls-files` only, so an id
+# cited in a commit subject and nowhere else is never row-checked. Two live instances, both
+# outside the file scan: `22c3a44`'s subject "(S173 follow-up)" named an id with no row anywhere,
+# and `e28788b`'s "A4: fix S176" cited S176 four hours before S176's row existed. S177's own
+# fix-owed -- "run FINDING_CITE_RE over the messages the message tier already parses" -- would
+# have missed the first instance, because FINDING_CITE_RE requires the `A3's ` prefix and that
+# subject carries a bare id. So this tier takes both forms: qualified `A3's S<NN>` anywhere, and
+# bare `S<NN>` only for NN >= 12. The source-id namespace runs to S11, not S10 --
+# `internal/collector/collector.go:98` is `SourceClusterStatus SourceID = "S1"` and
+# `internal/collector/collector.go:150` is `SourceK8sEvents SourceID = "S11"`, R5.9's ruling
+# (`requirements.md:133`, which also moves this doc's own collision bound from "source ids stop at
+# S10, so S1-S10 are ambiguous" to S11) -- so a bare S11 names a source *and*
+# `docs/reviews/finding-index.md:49`'s sql.go row, and the safe bare floor is one above the
+# namespace. Measured over all 745 reachable messages with this pattern: 178 distinct ids >= 12,
+# every one of them a finding id, 5 without rows (S15, S19, S20, S24, S173) -- no false positives.
+# The qualified arm costs nothing at the boundary: no message in the history writes `A3's S11`.
+# Scope is the window the path tier scans (MSG_CITE_WINDOW), not all history: the four older gaps
+# are pre-existing holes the header already tolerates (it declares 190 ids spanning S1-S196 with
+# 6 gaps), and widening the scan would make this commit author four rows it has no evidence for.
+# The window's ids all have rows; S173 gets its row in the same commit because the row is what
+# S177 owes, not because the tier needs it to pass.
+MSG_FID_RE = re.compile(r"A3's\s+(S\d{1,3})\b|\bS(\d{1,3})\b")
+
+def check_message_finding_cites(root, n=MSG_CITE_WINDOW, known=None):
+    """(cited, missing) for finding ids in the scanned messages; `known` injectable for tests.
+
+    `known=None` uses the parsed index. Passing a set mutation-tests the tier against a table
+    that is not the shipped one -- the same seam `check_commit_citations` exposes with `exempt`.
+    """
+    shas = (_git_run(root, "log", "--format=%H") or "").split()
+    if n is not None:
+        shas = shas[:n]
+    known = ledger_ids if known is None else known
+    cited, missing = set(), []
+    for sha in shas:
+        for line in (_git_run(root, "log", "-1", "--format=%B", sha) or "").split("\n"):
+            for m in MSG_FID_RE.finditer(line):
+                if m.group(2) and int(m.group(2)) < 12:
+                    continue          # ambiguous with the S1..S11 data-source ids
+                gid = m.group(1) or f"S{m.group(2)}"
+                if gid in cited:
+                    continue
+                cited.add(gid)
+                if gid not in known:
+                    missing.append((sha[:7], gid))
+    return len(cited), sorted(missing, key=lambda x: (int(x[1][1:]), x[0]))
+
+
+msg_fid_cited, msg_fid_bad = check_message_finding_cites(root)
+print(f"message finding-id cites (S177): {msg_fid_cited} distinct ids cited in "
+      f"{MSG_CITE_WINDOW} messages · {len(msg_fid_bad)} with no row (failed)")
+dump(msg_fid_bad, lambda s, gid: f"  {s}: {gid}", cap=5)
 # --- this file's own shape ---------------------------------------------------------------
 # dump() is the only sanctioned way to print a capped enumeration, because it prints the
 # withheld count: a summary line and the list under it cannot disagree (dump's docstring
@@ -1907,5 +1961,5 @@ sys.exit(1 if (bad or missing or cite_bad or path_bad or ambiguous or links_bad 
               or width_bad or idc_bad or ve_dangling or ve_orphans or ve_misaddressed
               or h2_gaps or self_bad or msg_bad or msg_amb or msg_orphans
               or d_ns_bad or d_bad or d_orphans
-              or blast_bad) else 0)
+              or blast_bad or msg_fid_bad) else 0)
 
