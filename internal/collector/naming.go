@@ -730,6 +730,9 @@ var exportNames = map[string]exportEntry{
 	// R5.12 xmin horizon. The holder label set is holder_kind, holder_id, detail.
 	"xmin_horizon_age": {name: "xmin_horizon_age", typ: TypeGauge, src: "R5.12: oldest holder, xid age"},
 	"xmin_holder_age":  {name: "xmin_holder_age", typ: TypeGauge, src: "R5.12: one series per holder at or above 1e6"},
+
+	// R3.16 setup classification. state is the label; the gauge is the severity.
+	"statements_setup": {name: "statements_setup", typ: TypeGauge, src: "R3.16: 2 ready, 1 not created, 0 not preloaded or not installed"},
 }
 
 // Canonical returns the spelling a (view, column) pair's metric family is named

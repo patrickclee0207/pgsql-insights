@@ -250,8 +250,15 @@ func (c *SettingsCollector) Collect(ctx context.Context, tgt Target) (Result, er
 		}
 	}
 
+	samples := joinSamples(settings, extensions)
+	// R3.16: the GUC is already in this round's pg_settings rows, so the
+	// setup classification costs no extra query. A round that did not read
+	// the setting leaves the samples alone — "not known" is the absence.
+	if setting, ok := sharedPreloadSetting(settings.rows); ok {
+		samples = append(samples, setupSamples(setting, probes, now)...)
+	}
 	return Result{
-		Samples:    joinSamples(settings, extensions),
+		Samples:    samples,
 		RoundTrips: settings.trips + extensions.trips,
 		Probes:     probes,
 	}, nil

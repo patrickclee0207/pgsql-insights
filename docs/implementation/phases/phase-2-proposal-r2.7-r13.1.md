@@ -30,7 +30,7 @@ self-check reports `122/122` rows agreeing with the checker.
 
 Two Phase 2 rows that are one piece of work: R2.7's transaction rule is what makes R13.1's
 query budget arithmetically satisfiable, and §4-D20 says so explicitly. Spec text, verbatim from
-the shell's §4 (`requirements.md:84` and `requirements.md:266` — the shell is the right cite
+the shell's §4 (`requirements.md:84` and `requirements.md:271` — the shell is the right cite
 for §4 rows; `docs/requirements/**` holds the topic prose, not the id table; D-ids are spelled
 with their section here, as the parity gate requires of any file outside the two D tables):
 

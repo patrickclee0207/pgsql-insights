@@ -40,7 +40,7 @@ package collector
 //     spells ANALYZE. The dto's MethodAnalyze is that on-request path (R8.2's API
 //     surface); this capture produces MethodExplain and MethodPrepareExecute only.
 //
-// R13.1's budget (requirements.md:266) is why the shape is this narrow. D20's
+// R13.1's budget (requirements.md:271) is why the shape is this narrow. D20's
 // ruling is that the reported field counts "queries issued, not transaction
 // control statements", so the savepoints around each capture are free and the
 // counted queries are:

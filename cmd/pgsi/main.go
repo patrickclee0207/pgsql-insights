@@ -231,7 +231,7 @@ type serveFlags struct {
 	// of store.
 	store *string
 
-	// R3.13's two write-side flags (`requirements.md:320`), which the store has
+	// R3.13's two write-side flags (`requirements.md:104`), which the store has
 	// had since Phase 3 and the CLI has not: internal/store/store.go:149 and
 	// :164 declare RecordClientAddress and ApplicationTagSource on Config, and
 	// openStoreFile is now the caller that fills them from these two pointers
@@ -469,7 +469,7 @@ func newServeFlags(pre prescan) *serveFlags {
 	sf.store = fs.String("store", defaultStoreProfile, "query store (R11.6's two profiles, §3.4:218-219): memory (R13.5's ring buffers) | sqlite (the "+defaultStoreFile+" file) | an explicit SQLite path")
 
 	// --- R3.13 client address and application tags ---------------------------
-	// `requirements.md:320` names both flags in one row, and internal/store has
+	// `requirements.md:104` names both flags in one row, and internal/store has
 	// implemented both since Phase 3; this is the CLI half that was missing. The
 	// bool defaults to false because that is what store.go:145-149 documents
 	// ("Off — the default — the store writes no client_address dimension rows"),

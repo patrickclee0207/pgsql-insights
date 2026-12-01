@@ -112,9 +112,9 @@ R2.8's `WithExcludeRole`: `cmd/pgsi` passes no role, so that belt stays unconfig
 
 **The 200-plans/minute setting vs R13.1's budget — priced by A3 after this record landed.**
 R3.10 exposes Cloud SQL's Enterprise Plus value of 200 plans/minute; 200 captures at three queries
-each is ~600 queries in a round, 15× the `< 40 round-trips` rule at `requirements.md:266`. This
+each is ~600 queries in a round, 15× the `< 40 round-trips` rule at `requirements.md:271`. This
 record's first version left that as an open tension and wrote the fitting arithmetic as one number,
-"23 measured by A1 + 16 at the cap = 39 of 40". The ruling at `requirements.md:266` (commit
+"23 measured by A1 + 16 at the cap = 39 of 40". The ruling at `requirements.md:271` (commit
 303462d, pointer at `requirements.md:101`) separates the two arithmetics it conflated — the spec's
 model, thirteen collectors at three queries each is 39, and the measured 23 for the registry's ten
 SQL collectors at `cmd/pgsi/budget_test.go:143-148` — and rules that R13.1 budgets the collector
