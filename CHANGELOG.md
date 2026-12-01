@@ -191,6 +191,26 @@ R10.4 option it was offered — `.btn-ghost` has exactly one consumer,
 `:989` and `:1506` are chart rules and keep R10.19. Both edits are line-count-neutral and
 base.css has no inbound `path:N` cites, so nothing had to be retargeted.
 
+**R11.9's quickstart executed from the packaged tarball.** `eeeaf17` (2026-11-28) landed the
+`helm-package:` target and the CI step that calls it (`Makefile:377`,
+`.github/workflows/ci.yml:277-278`) — the artifact `phase-9.md:51` still named as the row's
+remaining blocker, two days after it landed and described as "in flight as of today". The interim
+form R11.9 specifies was then run on the reference cluster: `helm install pgsi
+./dist/pgsi-0.1.0.tgz -n pgsi-r119 --create-namespace` returned rc 0 and rolled out in 40 s, and
+`make verify NS=pgsi-r119` returned rc 0 with `/healthz`, `/api/v1/version` and `/metrics` all
+answering through the Service; the pod's image digest is `chart/values.yaml:41`'s pin, so the
+artifact that answered is the one the chart names. The run's `helm uninstall` left zero chart
+residue — the two objects still in the namespace are the ConfigMap and ServiceAccount Kubernetes
+creates with every namespace — which is R11.10's check, until now evidenced only by the render
+containing no cluster-scoped object. The tarball's size is recorded as not a stable identifier:
+the same HEAD content packages to 36340 B from the worktree and 36220 B from a
+`git archive HEAD chart` extract, because tar stores file mtimes, so the 36138 B and 36262 B
+figures the two R11.9 rows carried are two measurements of one chart. `phase-0.md:76` also still
+ended "the quickstart itself stays blocked on Q6" — `26b937d` propagated Q6's answer to seven
+files and missed this one. Both rows are rewritten line-count-neutral, so the four inbound
+`phase-0.md:76` cites need no retargeting; the row's remaining gap is the `helm repo add` half of
+R11.9's sentence, which is R15.2's gated release path.
+
 ### Changes to frozen requirements
 
 `requirements.md` is frozen after v0.3.0 and moves only by a numbered ruling in
