@@ -384,7 +384,7 @@ describe("QueryCell", () => {
     expect(container.textContent).toBe("1");
   });
 
-  it("a load cell renders no inner link — the row is the hit target (R10.19)", () => {
+  it("a load cell renders no inner link — the row is the hit target (R10.6)", () => {
     const { container } = render(
       <QueryCell row={pg16} col={col("loadByTotalTime")} onOpen={onOpen} />,
     );

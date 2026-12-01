@@ -64,7 +64,8 @@ import { listParamsFrom, useQueries } from "../state/useQueries";
 import { seriesParamsFor, useQuerySeries } from "../state/useQuerySeries";
 import type { PageProps } from "../routes";
 import { StatusChip } from "../components/StatusGlyph";
-import { daysUntil, formatNumber, formatSize, formatTimestamp, NULL_VALUE } from "../lib/format";
+import { pvcCell } from "../components/ClusterTable";
+import { daysUntil, formatNumber, formatTimestamp, NULL_VALUE } from "../lib/format";
 import { StatePanel } from "../components/StatePanel";
 import { ResourceLoadPanel } from "../components/ResourceLoadPanel";
 import { QueryLoadArea, stackSeries } from "../components/QueryLoadArea";
@@ -543,7 +544,7 @@ function Storage({ cluster }: { cluster: FleetRow }) {
                 {/* Carried explicitly rather than derived from the name, so a
                     renamed or orphaned volume still renders on the right row. */}
                 <td>{p.instance ?? NULL_VALUE}</td>
-                <td className="num">{formatSize(p.size ?? null)}</td>
+                <td className="num">{pvcCell(p.size)}</td>
                 <td>{p.storageClass ?? NULL_VALUE}</td>
                 <td>{p.phase ?? NULL_VALUE}</td>
                 <td>{p.accessModes?.join(", ") ?? NULL_VALUE}</td>

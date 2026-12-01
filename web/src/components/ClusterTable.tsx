@@ -50,8 +50,8 @@ export interface Column {
    *  `health` and `name` are the two, for two different reasons. `health` is
    *  what the page is ordered by — `DEFAULT_STATE.sort` is `"health"` and the
    *  health bar above the table is the same fact drawn a second way. `name` is
-   *  the only cell carrying the row's link (`a.cluster-link`, R10.19's "the row
-   *  is the hit target"): hide it and the table still renders, every row still
+   *  the only cell carrying the row's link (`a.cluster-link`, R10.4's
+   *  "click-through to any cluster"): hide it and the table renders, every row
    *  looks fine, and the cluster detail page becomes unreachable.
    *
    *  Before this field existed here the requirement's `required` was

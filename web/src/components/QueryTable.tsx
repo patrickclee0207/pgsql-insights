@@ -452,7 +452,7 @@ export function QueryCell({
    *  column that needs it degrades to `—`. */
   series?: QuerySeries;
 }) {
-  // The row's click-through target (R10.19): the row is the link, and LoadBars
+  // The row's click-through target (R10.6): the row is the link, and LoadBars
   // deliberately renders no inner link so a row has exactly one behaviour.
   if (col.key === "query") {
     return (

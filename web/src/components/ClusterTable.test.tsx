@@ -26,13 +26,13 @@
  *   4. **The R10.16 half** — the table owns no sort state: clicking a header
  *      changes nothing on screen until the parent re-renders with a new `state`.
  *
- * Two cites this suite makes that the component's header does not. The row's
- * click-through is R10.4's sentence (`requirements.md:201`, "click-through to
- * any cluster"); the header attributes it to R10.19
- * (`web/src/components/ClusterTable.tsx:53`), which is the *per-chart*
- * interaction contract (`requirements.md:216`, whose file list at
+ * The row's click-through cite. The header used to attribute it to R10.19
+ * (`web/src/components/ClusterTable.tsx:53`) — the *per-chart* interaction
+ * contract (`requirements.md:216`, whose file list at
  * `docs/implementation/phases/phase-6.md:239` is six chart components and not
- * this one). The test cites R10.4; the header's id is filed, not copied.
+ * this one) — where the Fleet table's click-through is R10.4's sentence
+ * (`requirements.md:201`). Filed in `2598c69` and corrected in the commit that
+ * added this paragraph, so header and suite now cite the same requirement.
  *
  * The fixture is `FIXTURE_CLUSTERS` — `testdata/api/clusters.json` through
  * `toFleetResponse`, i.e. the bytes the Go endpoint emits plus the derived
@@ -335,11 +335,11 @@ describe("instancesTooltip", () => {
 
 describe("pvcCell", () => {
   it("is the detail page's Storage cell, and formats a k8s quantity as-is", () => {
-    // `web/src/pages/ClusterDetail.tsx:543` renders `formatSize(p.size ?? null)`
-    // inline rather than calling this, so the export currently has one caller:
-    // this test. Pinned anyway — the detail page's cell and this function are
-    // the same sentence written twice, and the duplicate is filed rather than
-    // silently kept.
+    // `web/src/pages/ClusterDetail.tsx:547` calls this now; it used to inline
+    // `formatSize(p.size ?? null)`, which left the export with one caller — this
+    // test — and the detail page's cell and this function were the same sentence
+    // written twice. The duplicate is what `2598c69` filed and this commit folds;
+    // the assertion stays because the cell's value is the contract's.
     expect(pvcCell("10Gi")).toBe(formatSize("10Gi"));
     expect(pvcCell("10Gi")).toBe("10Gi");
     expect(pvcCell(undefined)).toBe(NULL_VALUE);
