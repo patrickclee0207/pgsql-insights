@@ -37,7 +37,7 @@ Full text at `1b11199:IMPLEMENTATION.md` §3.11; the short version:
   binary calls it with real rows.
 - **Gap 2 — R9.5 / R9.5b's per-query metrics family is not emitted.** The catalogue documents it
   (`internal/api/promql_catalogue.go` carries the R9.5b fingerprint label) but the exposition at
-  `internal/api/server.go:747` writes `metricsBody()`: a metric in docs with no code, which is
+  `internal/api/server.go:767` writes `metricsBody()`: a metric in docs with no code, which is
   R14.7's inverse. Closed since for the body and the composer — the body is
   `internal/store/perquery.go` (`3418da3`) and the composer is `internal/metrics/metrics.go`
   (`c8f2024`) — and the inverse still holds for the running binary until `6cddd66:internal/api/server.go:416` passes the
