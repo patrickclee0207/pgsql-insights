@@ -235,6 +235,61 @@ export interface QueryLoadPoint {
  *  exists to prevent. */
 const NO_IO_SOURCE = -1;
 
+/** The two measures this chart can draw, as a name rather than an inline union.
+ *
+ *  `Band` below spelled this inline; the colour set underneath it needs the same
+ *  domain to key on, so the union is named once and both use it. A measure
+ *  therefore cannot gain a colour without gaining a band, or the reverse. */
+export type QueryLoadSeriesKey = "exec" | "io";
+
+/** One entry of this chart's categorical set: which measure, which token, and
+ *  what that token resolves to in each theme.
+ *
+ *  This exists because R10.23's remaining gap for this chart was that the set
+ *  was *prose*: the header's "colour" section names the two tokens and quotes
+ *  the validator's numbers for them, and nothing checked that pair as a set.
+ *  `make palette-check` (`Makefile:98`) validates the eight-slot token palette,
+ *  which is what a single-series chart inherits — but which *subset* a
+ *  multi-series chart paints with was never anyone's check. The header alone
+ *  can't be the check: it is the thing being asserted.
+ *
+ *  `web/src/components/WaitEventsChart.tsx:173` solved the same problem for a
+ *  sequential ramp by exporting `RampStep` and `WAIT_RAMP` (`web/src/components/WaitEventsChart.tsx:179`)
+ *  and pinning them in its test; this is that instrument for a categorical
+ *  chart. The hexes are carried here rather than read from the theme because
+ *  `web/vite.config.ts:53` sets `css: false`, so every `.css` import — `?raw`
+ *  and `import.meta.glob` included — resolves to an empty module under vitest,
+ *  and `web/` has no `@types/node` to read the file with `fs` instead. The test
+ *  pins these four values to the two invocations the header records, which is
+ *  what turns the header's claim into something that can fail.
+ *
+ *  The render does not read this for its colours: `web/src/styles/base.css:1542`
+ *  and `web/src/styles/base.css:1561` map `--series-1` onto the exec key and the
+ *  exec band, and `web/src/styles/base.css:1546` and
+ *  `web/src/styles/base.css:1567` do the same for IO, because an area needs
+ *  `color-mix()` and a stroke width that an inline `var()` would have to
+ *  restate. The constant is the inventory the legend and the test both key on,
+ *  not the styling path. */
+export interface SeriesColor {
+  /** Which measure wears this colour. */
+  key: QueryLoadSeriesKey;
+  /** The custom property to paint with — the only name the render uses. */
+  token: string;
+  /** Its value in light mode (`web/src/styles/tokens.css:39`). */
+  light: string;
+  /** Its value in dark mode (`web/src/styles/tokens.css:121`). Blue steps are
+   *  identical across themes and so needs one hex there; the categorical slots
+   *  are re-stepped per theme, so this needs two. */
+  dark: string;
+}
+
+/** The fixed categorical order, never cycled: execution time first, IO time
+ *  second. See the header's "colour" section for the validation runs. */
+export const QUERY_LOAD_SERIES: readonly SeriesColor[] = [
+  { key: "exec", token: "--series-1", light: "#2a78d6", dark: "#3987e5" },
+  { key: "io", token: "--series-2", light: "#eb6834", dark: "#d95926" },
+];
+
 /** Fold a batch of per-fingerprint series into one bucket-per-timestamp stack.
  *
  *  Exported and pure for the same reason `linePath` is: the summing is the part
@@ -353,7 +408,7 @@ export function areaPath(
 /** One drawable band of the stack. */
 interface Band {
   /** Stable id; the CSS class that carries the hue is `qla-band--${key}`. */
-  key: "exec" | "io";
+  key: QueryLoadSeriesKey;
   label: string;
   top: readonly number[];
   bottom: readonly number[];
