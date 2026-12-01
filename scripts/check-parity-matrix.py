@@ -688,7 +688,12 @@ _md = lambda xs: [x for x in xs if x[0].endswith(".md")]
 _code = lambda xs: [x for x in xs if not x[0].endswith(".md")]
 checked_path, code_checked = _c, _cc
 path_bad, code_bad = _md(_bad), _code(_bad)
-unresolved, code_unres = _unres, _code(_unres)
+# A3's S196: this line used to read `unresolved, code_unres = _unres, _code(_unres)`, so the
+# graded line's `unresolvable` column was the global list while its two neighbours were md-only
+# -- 33 non-md unresolved cites inflated the md count at `ab3e144`'s extract (1034 printed where
+# the md-only value is 1001) and the non-md line, which had no unresolvable column, never showed
+# them. Measured and filed by A4; the fix makes the column mean what its neighbours mean.
+unresolved, code_unres = _md(_unres), _code(_unres)
 ambiguous, code_amb = _md(_amb), _code(_amb)
 exempt_path = _ex
 
@@ -702,8 +707,12 @@ print(f"path citations: {checked_path} resolved · {len(path_bad)} wrong · "
       f"{len(ambiguous)} ambiguous (failed) · {exempt_path} exempt · "
       f"{len(path_orphans)} orphan exemptions")
 dump(path_bad, lambda f, n, kind, msg: f"  {f}:{n} [{kind}] {msg}")
+# A3's S196: the unresolvable column is new here. Before it, a non-md cite that failed to
+# resolve appeared only in the graded line -- where it was counted as if it were an md cite --
+# and in the dump below, capped at 10.
 print(f"  non-md path citations (report-only): {code_checked} checked · "
-      f"{len(code_bad)} wrong · {len(code_amb)} ambiguous")
+      f"{len(code_bad)} wrong · {len(code_amb)} ambiguous · "
+      f"{len(code_unres)} unresolvable")
 dump(code_bad, lambda f, n, kind, msg: f"  {f}:{n} [{kind}] {msg}", cap=10)
 dump(unresolved, lambda f, n, kind, path, n_alt: f"  {f}:{n} [{kind}] unresolved: {path} ({n_alt} match{'es' if n_alt != 1 else ''})", cap=10)
 dump(ambiguous, lambda f, n, kind, path, n_alt: f"  {f}:{n} [{kind}] ambiguous: {path} ({n_alt} matches)", cap=10)
