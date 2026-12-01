@@ -2,9 +2,9 @@
 
 ## Status
 
-⚠️ Done with deviations (A5). The store, the normalizer and every read path shipped; the
-`pg_stat_statements` collector and the R9.5/R9.5b metrics family did not —
-[deviations.md](../deviations.md) §5-D18.
+✅ Done (A5). The store, the normalizer and every read path shipped; the
+`pg_stat_statements` collector and the R9.5/R9.5b metrics family have since shipped too —
+[deviations.md](../deviations.md) §5-D18 is closed.
 
 ## Owners
 
