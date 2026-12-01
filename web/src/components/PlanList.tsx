@@ -22,10 +22,10 @@
  * the hash of the one it replaced, not the replaced plan itself. Rendering the
  * log as a flat table of two hashes hides it; rendering the current hash as a
  * link into the sample that has it, and the previous as a bare hash, states it —
- * and it makes the log navigable, which is R10.19's click-through for this
+ * and it makes the log navigable, which is R10.7's click-through for this
  * surface (a change with no way to see the plan it names is a notification).
  *
- * ── R10.19 / R10.23 for this surface ──────────────────────────────────────
+ * ── R10.7 / R10.23 for this surface ───────────────────────────────────────
  *   - the list is a table, so it needs no chart twin; the viewer's two modes are
  *     the twin of the object it renders;
  *   - hit targets are buttons in the row's first cell, the same shape as

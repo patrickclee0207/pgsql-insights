@@ -1,7 +1,7 @@
 /* R10.6 — the inline load bars, and the three states that are not bars.
  *
- * `requirements.md:419` (R10.6) names them outright: the Queries page is "the R3.2
- * table with sparklines per row …, **inline load bars**, filter chips …". So the
+ * `requirements.md:203` (R10.6) names them outright: the Queries page is "the R3.2
+ * table with sparklines per row …, inline load bars, filter chips …". So the
  * form is named by the requirement and not chosen here — which settles the
  * dataviz `choosing-a-form` question ("a single value wants a stat tile, not a
  * one-bar chart"): inside a table cell the requirement's answer is a meter, and
