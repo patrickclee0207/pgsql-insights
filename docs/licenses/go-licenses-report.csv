@@ -2,7 +2,6 @@ package,license_url,license
 github.com/davecgh/go-spew/spew,https://github.com/davecgh/go-spew/blob/d8f796af33cc/LICENSE,ISC
 github.com/dustin/go-humanize,https://github.com/dustin/go-humanize/blob/v1.1.0/LICENSE,MIT
 github.com/emicklei/go-restful/v3,https://github.com/emicklei/go-restful/blob/v3.13.0/LICENSE,MIT
-github.com/syst-m/pgsql-insights,https://github.com/syst-m/pgsql-insights/blob/HEAD/LICENSE,Apache-2.0
 github.com/fxamacker/cbor/v2,https://github.com/fxamacker/cbor/blob/v2.9.1/LICENSE,MIT
 github.com/go-logr/logr,https://github.com/go-logr/logr/blob/v1.4.3/LICENSE,Apache-2.0
 github.com/go-openapi/jsonpointer,https://github.com/go-openapi/jsonpointer/blob/v1.0.0/LICENSE,Apache-2.0
@@ -32,6 +31,7 @@ github.com/munnerz/goautoneg,https://github.com/munnerz/goautoneg/blob/a7dc8b61c
 github.com/pmezard/go-difflib/difflib,https://github.com/pmezard/go-difflib/blob/5d4384ee4fb2/LICENSE,BSD-3-Clause
 github.com/remyoudompheng/bigfft,https://github.com/remyoudompheng/bigfft/blob/24d4a6f8daec/LICENSE,BSD-3-Clause
 github.com/spf13/pflag,https://github.com/spf13/pflag/blob/v1.0.10/LICENSE,BSD-3-Clause
+github.com/syst-m/pgsql-insights,https://github.com/syst-m/pgsql-insights/blob/HEAD/LICENSE,Apache-2.0
 github.com/x448/float16,https://github.com/x448/float16/blob/v0.8.4/LICENSE,MIT
 go.yaml.in/yaml/v2,https://github.com/yaml/go-yaml/blob/v2.4.4/LICENSE,Apache-2.0
 go.yaml.in/yaml/v3,https://github.com/yaml/go-yaml/blob/v3.0.5/LICENSE,MIT
