@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/query"
+	"github.com/syst-m/pgsql-insights/internal/query"
 )
 
 // The fixtures for the four shapes queries.go declares.

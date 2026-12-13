@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/metrics"
+	"github.com/syst-m/pgsql-insights/internal/metrics"
 )
 
 // TestHTTPRenderExact is the golden for the R9.8 HTTP-duration family: one

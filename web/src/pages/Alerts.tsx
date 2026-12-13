@@ -128,7 +128,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "critical",
     forSeconds: 600,
     expr: "absent(pgsi_build_info)",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-not-scraped.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-not-scraped.md",
   },
   // PGSIClusterUnreachable — `../../../chart/templates/prometheusrule.yaml:73`, group pgsi.critical, `for: 5m`
   {
@@ -137,7 +137,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "critical",
     forSeconds: 300,
     expr: "min by (namespace, cluster) (pgsi_up) == 0",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-cluster-unreachable.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-cluster-unreachable.md",
   },
   // PGSIPrimaryUnreachable — `../../../chart/templates/prometheusrule.yaml:92`, group pgsi.critical, `for: 5m`
   {
@@ -146,7 +146,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "critical",
     forSeconds: 300,
     expr: "pgsi_up{instance_role=\"primary\"} == 0",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-primary-unreachable.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-primary-unreachable.md",
   },
   // PGSIStoreAtCapacity — `../../../chart/templates/prometheusrule.yaml:110`, group pgsi.critical, `for: 10m`
   {
@@ -155,7 +155,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "critical",
     forSeconds: 600,
     expr: "(pgsi_store_size_bytes / 536870912) > 0.99",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-store-capacity.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-store-capacity.md",
   },
   // PGSIAPILatencyCritical — `../../../chart/templates/prometheusrule.yaml:130`, group pgsi.critical, `for: 15m`
   {
@@ -164,7 +164,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "critical",
     forSeconds: 900,
     expr: "histogram_quantile(0.95, sum by (le) (rate(pgsi_http_request_duration_seconds_bucket{path!~\"/healthz|/readyz|/metrics\"}[10m]))) > 1.5",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency.md",
   },
   // PGSIInstanceUnreachable — `../../../chart/templates/prometheusrule.yaml:154`, group pgsi.warning, `for: 10m`
   {
@@ -173,7 +173,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 600,
     expr: "pgsi_up{instance_role=\"replica\"} == 0",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-instance-unreachable.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-instance-unreachable.md",
   },
   // PGSICollectorErrors — `../../../chart/templates/prometheusrule.yaml:174`, group pgsi.warning, `for: 15m`
   {
@@ -182,7 +182,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 900,
     expr: "sum by (namespace, cluster) (rate(pgsi_collector_errors_total[15m])) > 0",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-collector-errors.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-collector-errors.md",
   },
   // PGSICollectionRoundSlow — `../../../chart/templates/prometheusrule.yaml:192`, group pgsi.warning, `for: 15m`
   {
@@ -191,7 +191,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 900,
     expr: "max by (namespace, cluster) (pgsi_collector_duration_seconds) > 3",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-collection-round-slow.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-collection-round-slow.md",
   },
   // PGSIScrapeTargetDown — `../../../chart/templates/prometheusrule.yaml:210`, group pgsi.warning, `for: 15m`
   {
@@ -200,7 +200,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 900,
     expr: "pgsi_scrape_target_up == 0",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-scrape-target-down.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-scrape-target-down.md",
   },
   // PGSISchedulerShedding — `../../../chart/templates/prometheusrule.yaml:231`, group pgsi.warning, `for: 15m`
   {
@@ -209,7 +209,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 900,
     expr: "sum(rate(pgsi_scheduler_shed_total[15m])) > 0",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-shedding.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-shedding.md",
   },
   // PGSISchedulerQueueSaturated — `../../../chart/templates/prometheusrule.yaml:250`, group pgsi.warning, `for: 10m`
   {
@@ -218,7 +218,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 600,
     expr: "max(pgsi_scheduler_queue_depth) > 256",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-queue-saturated.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-queue-saturated.md",
   },
   // PGSIAPILatencyHigh — `../../../chart/templates/prometheusrule.yaml:267`, group pgsi.warning, `for: 15m`
   {
@@ -227,7 +227,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 900,
     expr: "histogram_quantile(0.95, sum by (le) (rate(pgsi_http_request_duration_seconds_bucket{path!~\"/healthz|/readyz|/metrics\"}[10m]))) > 0.4",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency.md",
   },
   // PGSIStoreNearCapacity — `../../../chart/templates/prometheusrule.yaml:284`, group pgsi.warning, `for: 30m`
   {
@@ -236,7 +236,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 1800,
     expr: "(pgsi_store_size_bytes / 536870912) > 0.9",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-store-capacity.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-store-capacity.md",
   },
   // PGSICacheHitRatioLow — `../../../chart/templates/prometheusrule.yaml:304`, group pgsi.warning, `for: 30m`
   {
@@ -245,7 +245,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 1800,
     expr: "sum(rate(pgsi_query_shared_blocks_hit_total[15m])) / clamp_min(sum(rate(pgsi_query_shared_blocks_hit_total[15m]) + rate(pgsi_query_shared_blocks_read_total[15m])), 1) < 0.9",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-cache-hit-ratio.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-cache-hit-ratio.md",
   },
   // PGSILockWaitDominant — `../../../chart/templates/prometheusrule.yaml:319`, group pgsi.warning, `for: 30m`
   {
@@ -254,7 +254,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 1800,
     expr: "sum(rate(pgsi_query_lock_time_seconds_total[15m])) / clamp_min(sum(rate(pgsi_query_execution_time_seconds_total[15m])), 1) > 0.25",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-lock-wait.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-lock-wait.md",
   },
   // PGSIVersionSkew — `../../../chart/templates/prometheusrule.yaml:335`, group pgsi.warning, `for: 30m`
   {
@@ -263,7 +263,7 @@ export const ALERT_RULES: readonly AlertRule[] = [
     severity: "warning",
     forSeconds: 1800,
     expr: "count(count by (version) (pgsi_build_info)) > 1",
-    runbookUrl: "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-version-skew.md",
+    runbookUrl: "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-version-skew.md",
   },
 ];
 

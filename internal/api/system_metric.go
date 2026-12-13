@@ -69,7 +69,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // SystemMetricPath is R8.2's `{metric}` route, named once so server.go's registration,

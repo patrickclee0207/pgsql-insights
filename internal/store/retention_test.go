@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/metrics"
-	"github.com/frankellis/pgsql-insights/internal/query"
+	"github.com/syst-m/pgsql-insights/internal/metrics"
+	"github.com/syst-m/pgsql-insights/internal/query"
 )
 
 // fpOfSQL is the fingerprint the store registers for a statement's text: the same

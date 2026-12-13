@@ -15,8 +15,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
-	"github.com/frankellis/pgsql-insights/web"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/web"
 )
 
 // handleSPA is mounted at `GET /`, the mux's root pattern. Go's routing picks

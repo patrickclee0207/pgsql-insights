@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // familyNameRE is Prometheus's family-name grammar: [a-zA-Z_:][a-zA-Z0-9_:]*.

@@ -72,8 +72,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api"
-	"github.com/frankellis/pgsql-insights/internal/query"
+	"github.com/syst-m/pgsql-insights/internal/api"
+	"github.com/syst-m/pgsql-insights/internal/query"
 
 	// The driver registers itself as "sqlite". modernc's pure-Go build is the
 	// point of §3.4:218's "(pure Go, no CGO)" — a CGO driver would make the

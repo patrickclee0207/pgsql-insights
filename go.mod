@@ -1,4 +1,4 @@
-module github.com/frankellis/pgsql-insights
+module github.com/syst-m/pgsql-insights
 
 go 1.26.0
 

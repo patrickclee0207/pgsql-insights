@@ -56,12 +56,12 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/frankellis/pgsql-insights/internal/api"
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
-	"github.com/frankellis/pgsql-insights/internal/discovery"
-	"github.com/frankellis/pgsql-insights/internal/kube"
-	"github.com/frankellis/pgsql-insights/internal/logx"
+	"github.com/syst-m/pgsql-insights/internal/api"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/discovery"
+	"github.com/syst-m/pgsql-insights/internal/kube"
+	"github.com/syst-m/pgsql-insights/internal/logx"
 )
 
 // knownActions is the set R12.8's value draws from, which the requirement

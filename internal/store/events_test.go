@@ -28,9 +28,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api"
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
-	"github.com/frankellis/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/api"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/collector"
 )
 
 // eventTarget is sinkTarget's twin for the second write seam: the same

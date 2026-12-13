@@ -65,7 +65,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 	"k8s.io/apimachinery/pkg/api/resource"
 )
 

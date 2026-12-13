@@ -26,7 +26,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/pgtest"
+	"github.com/syst-m/pgsql-insights/internal/pgtest"
 )
 
 // startTimeout bounds the container startup. It is generous because the first run

@@ -8,8 +8,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/kube"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/kube"
 )
 
 // The test file for the cmd/pgsi-side opener glue. It exists because the two

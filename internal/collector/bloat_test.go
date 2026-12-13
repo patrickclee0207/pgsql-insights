@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // The compile-time half of the contract: the bloat collector is a Collector, checked

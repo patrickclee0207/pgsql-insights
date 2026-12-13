@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // DefaultStatementTimeout is R2.7's statement_timeout default (5 s).

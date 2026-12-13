@@ -42,7 +42,7 @@
 // covers the surface.
 package cnpgmetrics
 
-import "github.com/frankellis/pgsql-insights/internal/collector/metrictype"
+import "github.com/syst-m/pgsql-insights/internal/collector/metrictype"
 
 // Group is one family grouping of the CNPG instance manager's exporter. The
 // groups are the exporter's own, not ours: each is either a Postgres view the

@@ -103,8 +103,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/version"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/version"
 )
 
 // BuildInfo renders pgsi_build_info — R11.3's build metadata, and the first

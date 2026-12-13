@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // CollectorBloat is §3.3's fourteenth name, and the `collector` label value on both

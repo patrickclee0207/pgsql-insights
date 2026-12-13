@@ -201,7 +201,7 @@ describe("AlertTable — R10.26's four row states", () => {
     const high = ALERT_RULES.find((r) => r.name === "PGSIAPILatencyHigh")!;
     expect(high.runbookUrl).toBe(critical.runbookUrl);
     expect(high.runbookUrl).not.toBe(
-      "https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency-high.md",
+      "https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency-high.md",
     );
   });
 

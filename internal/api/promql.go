@@ -58,7 +58,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // PromQLQueryRequest is R8.3's request object, field-for-field the MCP's

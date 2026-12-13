@@ -59,7 +59,7 @@ import (
 	"strconv"
 	"strings"
 
-	openapipkg "github.com/frankellis/pgsql-insights/api"
+	openapipkg "github.com/syst-m/pgsql-insights/api"
 )
 
 // CommittedDocumentRelPath is the generated document's path relative to this

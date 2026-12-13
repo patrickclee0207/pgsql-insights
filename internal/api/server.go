@@ -38,10 +38,10 @@ import (
 	"net/http/pprof"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/discovery"
-	"github.com/frankellis/pgsql-insights/internal/metrics"
-	"github.com/frankellis/pgsql-insights/internal/version"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/discovery"
+	"github.com/syst-m/pgsql-insights/internal/metrics"
+	"github.com/syst-m/pgsql-insights/internal/version"
 )
 
 // Fleet is the read side of discovery, as the API needs it: the current

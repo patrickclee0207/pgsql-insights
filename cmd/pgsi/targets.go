@@ -36,9 +36,9 @@ package main
 import (
 	"strings"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/discovery"
-	"github.com/frankellis/pgsql-insights/internal/kube"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/discovery"
+	"github.com/syst-m/pgsql-insights/internal/kube"
 )
 
 // collectTargets returns every addressable target in one inventory snapshot.

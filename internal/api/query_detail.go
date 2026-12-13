@@ -53,7 +53,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // QueryDetailPath is R8.2's query-detail route, named once so server.go's

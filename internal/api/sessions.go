@@ -83,7 +83,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // SessionsTerminatePath is R4.5's route (requirements.md:330). It is a const for

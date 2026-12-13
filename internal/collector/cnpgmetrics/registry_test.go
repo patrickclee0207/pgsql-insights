@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/metrictype"
+	"github.com/syst-m/pgsql-insights/internal/collector/metrictype"
 )
 
 func TestRegistryNoDuplicateNames(t *testing.T) {

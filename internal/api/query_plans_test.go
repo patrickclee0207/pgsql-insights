@@ -46,8 +46,8 @@ import (
 	"strings"
 	"testing"
 
-	openapi "github.com/frankellis/pgsql-insights/api"
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	openapi "github.com/syst-m/pgsql-insights/api"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // queryPlansFixturePath is R3.10's fixture at the location R16.8 fixes

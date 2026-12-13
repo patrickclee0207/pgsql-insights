@@ -16,10 +16,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
-	"github.com/frankellis/pgsql-insights/internal/discovery"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/discovery"
 
-	openapi "github.com/frankellis/pgsql-insights/api"
+	openapi "github.com/syst-m/pgsql-insights/api"
 )
 
 // TestClusterDetailRouteIsDocumented is the R14.7 pairing test, in the shape

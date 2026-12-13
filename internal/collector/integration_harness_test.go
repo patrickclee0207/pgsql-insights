@@ -47,7 +47,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/pgtest"
+	"github.com/syst-m/pgsql-insights/internal/pgtest"
 )
 
 // harnessStartTimeout bounds container startup for the collector's test binary. It

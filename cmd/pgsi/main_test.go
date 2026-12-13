@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/kube"
-	"github.com/frankellis/pgsql-insights/internal/store"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/kube"
+	"github.com/syst-m/pgsql-insights/internal/store"
 )
 
 // fakeSQLOpener is a collector.SQLOpener that exists. It never gets called by

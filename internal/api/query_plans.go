@@ -62,7 +62,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // QueryPlansPath is R3.10's plan-samples route, named once so server.go's

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/kube"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/kube"
 )
 
 // r131RoundTripBudget is R13.1's number: one cluster's full 60 s round "issues

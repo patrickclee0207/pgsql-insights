@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/collector"
 )
 
 // sinkTarget is the fixture's fully-populated Target: every field set, so a test

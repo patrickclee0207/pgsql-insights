@@ -34,7 +34,7 @@ package metrics
 import (
 	"strconv"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/collector"
 )
 
 // StoreMetricBase is the family's base name: R9.8's name minus R9.2's prefix,

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/query"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/query"
 )
 
 // QuerySource is the (instance, database) a snapshot came from.

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/metrics"
-	"github.com/frankellis/pgsql-insights/internal/version"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/metrics"
+	"github.com/syst-m/pgsql-insights/internal/version"
 )
 
 func newTestServer(t *testing.T) *Server {

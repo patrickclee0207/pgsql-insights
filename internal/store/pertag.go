@@ -96,8 +96,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/metrics"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/metrics"
 )
 
 // The compile-time proof that *Store is what metrics.WithTags accepts. It mirrors

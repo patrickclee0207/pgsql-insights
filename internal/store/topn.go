@@ -42,8 +42,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api"
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // queryListSQL is the R3.2 aggregate: one row per (fingerprint, namespace,

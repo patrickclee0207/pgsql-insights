@@ -61,8 +61,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api"
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // The compile-time assertion that QueryDetail is api.QueryDetailSource's method and

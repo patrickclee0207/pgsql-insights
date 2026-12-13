@@ -46,9 +46,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
-	"github.com/frankellis/pgsql-insights/internal/collector/pgxopener"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgxopener"
 )
 
 // integrationTimeout is the context budget for one server's worth of queries.

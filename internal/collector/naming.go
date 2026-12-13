@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/metrictype"
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/metrictype"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // MetricName is R9.4's naming function: the exported family name a (view, column)

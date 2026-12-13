@@ -143,8 +143,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // perQuerySQL is the family's row set: every series the store can export, ranked

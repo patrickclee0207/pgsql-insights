@@ -54,7 +54,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // The DDL is schema.go's latencySampleTable, where every table's const lives; the

@@ -77,7 +77,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // TagsPath is R8.2's tags route, named once so server.go's registration, this

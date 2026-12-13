@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/metrics"
+	"github.com/syst-m/pgsql-insights/internal/metrics"
 )
 
 // serve builds a mux from the given patterns, wraps it with the middleware over

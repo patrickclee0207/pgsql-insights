@@ -85,7 +85,7 @@ info:
     `meta.failed[].code` uses; there is no second vocabulary.
   contact:
     name: pgsql-insights
-    url: https://github.com/frankellis/pgsql-insights
+    url: https://github.com/syst-m/pgsql-insights
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0

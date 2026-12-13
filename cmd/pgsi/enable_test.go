@@ -20,7 +20,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/frankellis/pgsql-insights/internal/api"
+	"github.com/syst-m/pgsql-insights/internal/api"
 )
 
 // TestParseAllowActions pins R12.8's value grammar (`requirements.md:475`), which

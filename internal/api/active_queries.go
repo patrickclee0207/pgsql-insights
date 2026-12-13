@@ -58,7 +58,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // ActiveQueriesPath is R4.1's session-list route, named once so server.go's

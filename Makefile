@@ -4,7 +4,7 @@
 # If it works here it must work there; CI never runs a command this file lacks.
 
 SHELL := /bin/bash
-MODULE := github.com/frankellis/pgsql-insights
+MODULE := github.com/syst-m/pgsql-insights
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # D6: full SHA, not --short. The first published binary carried a commit that was

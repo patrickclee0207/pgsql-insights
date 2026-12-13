@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/query"
+	"github.com/syst-m/pgsql-insights/internal/query"
 )
 
 // openMem opens an in-memory store with a fixed clock, and closes it with the
