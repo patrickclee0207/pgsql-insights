@@ -18,7 +18,7 @@
  * been missed once for being tested only in its easy form: *truncated* and
  * *partial* together. `./ClientAddresses.test.tsx:359-391` carries both that
  * case and the "truncated alone" case; this file carries both too, with the
- * poolers noun, because `POOLER_NOUN` (`../api/envelope.ts:1358`) is what the
+ * poolers noun, because `POOLER_NOUN` (`../api/envelope.ts:1525`) is what the
  * composed sentence counts here and a copy of the fleet's string would pass a
  * test about the wrong noun.
  *

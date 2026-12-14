@@ -6,7 +6,7 @@
  * contract, and a fifth spelling of it is a fifth place for the rules to drift.
  * `./ClientAddresses.test.tsx:359-391` is the single-payload precedent for the
  * banner pair; this file carries the same two cases with `EVENT_NOUN`
- * (`../api/envelope.ts:1444`), because the composed sentence counts events here
+ * (`../api/envelope.ts:1533`), because the composed sentence counts events here
  * and a copied string would test the wrong noun.
  *
  * What this file has that the others do not comes from S243, a3's finding on
@@ -354,7 +354,7 @@ describe("EventsTimelinePage — R10.22's banner", () => {
     // only in its easy form (`./Poolers.test.tsx:436-467`,
     // `./ClientAddresses.test.tsx:359-391`). Two rows served out of a `total` of
     // seven, a cursor for the rest, and a namespace that failed to sync: the
-    // served count comes from `data.length` (`../api/envelope.ts:1391`), never
+    // served count comes from `data.length` (`../api/envelope.ts:1480`), never
     // from `meta.total` — reading `total` here would say "7 events served" above
     // a list of two, which is the bug the fleet suite shipped green.
     const env = envelopeWith(FIXTURE_EVENTS.data.slice(0, 2), {

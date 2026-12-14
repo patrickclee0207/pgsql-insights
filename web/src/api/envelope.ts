@@ -33,7 +33,7 @@ import {
   type FleetRow,
   type FleetResponse,
   type Meta,
-  type PoolerView,
+  type PlanSampleView, type PoolerView,
   type PromQLQueryResponse, type PromQLResult,
   type PromQLSeries, type QueryDetailView,
   type QueryResponse, type QuerySeries,
@@ -363,9 +363,9 @@ export function parseQueryView(raw: unknown): QueryView {
  *  `parseClusterView` stops at `instanceList` and `parseQueryView` stops at
  *  `recommendations`: a malformed entry costs one sub-table on a page, not the
  *  page. `parseQuerySeries` is the exception because there `points` *is* the
- *  payload. The plans route's own row parser is what will validate these when
- *  `fetchQueryPlans` lands; writing a `PlanSampleView` check here would be a
- *  second copy of a list that file is about to own. */
+ *  payload. `parsePlanSampleView` (declared below, and the parser
+ *  `fetchQueryPlans` uses) is now the copy that validates them; this parser still
+ *  does not call it, for the reason this paragraph has always given. */
 export function parseQueryDetailView(raw: unknown): QueryDetailView {
   if (!isRecord(raw)) {
     throw new ContractError(`query-detail payload is ${typeName(raw)}, expected object`);
@@ -1315,6 +1315,95 @@ export function parseEventView(raw: unknown): EventView {
   require("detail", "string");
 
   return raw as unknown as EventView;
+}
+
+/** `PlanSampleView` — R3.10's captured plan, the row of the fourth envelope.
+ *
+ *  The field list is `internal/api/dto/queries.go:465-533`'s struct and not a
+ *  list written here, and the required/type-checked split comes straight off its
+ *  `omitempty` tags: `capturedAt`, `method` and `availability` have none and are
+ *  required, `sql`, `plan`, `planHash` and `message` all have one and are
+ *  type-checked only when present — the `require`/`requireIfPresent` split
+ *  `parsePoolerView:219` documents. The document agrees in its own vocabulary:
+ *  `api/openapi.yaml:5202` is `required: [capturedAt, method, availability]`.
+ *
+ *  `method` and `availability` are checked as strings and not against the
+ *  published enums (`api/openapi.yaml:5211-5218` and `api/openapi.yaml:5219-5226`),
+ *  following `parseClusterView:188`'s treatment of `credentialSource` rather than
+ *  `parseQuerySeries:791-795`'s of `instanceRole`. The reason is in the mirrored
+ *  type: `web/src/api/types.ts:600-601` documents the field as `string` with the
+ *  union one line above it — "Documented as a union, used as a `string` on the
+ *  field" — so an enum check here would enforce a constraint the TS type refuses
+ *  to carry, and a fourth capture method on the Go side would break this parser
+ *  before it broke the contract. `parseQuerySeries` checks its enum because there
+ *  the union *is* the field's type, which its own comment gives as the condition.
+ *
+ *  One cross-field rule is enforced, because it is the one the contract states in
+ *  words: `planHash` must exist whenever `plan` does
+ *  (`api/openapi.yaml:5244-5247`, "Present whenever there is a plan; its absence
+ *  on an available plan is a bug, not a state"). The plan↔availability pairing is
+ *  *not* checked — the schema states no such rule, and
+ *  `testdata/api/query-plans.json`'s second row is an
+ *  `unavailable (insufficient table privileges)` sample with no plan, which
+ *  R3.10's (c) makes a supported state rather than a shape to forbid.
+ *
+ *  `plan` is checked as an object, matching `web/src/api/types.ts:609`'s
+ *  `Record<string, unknown>`. That rejects the bare array Postgres's own
+ *  `EXPLAIN (FORMAT JSON)` returns (`[{ "Plan": { … } }]`): `json.RawMessage`
+ *  passes the bytes through and the fixture writes an object, so the array form
+ *  is a contract break here rather than a second accepted shape. */
+export function parsePlanSampleView(raw: unknown): PlanSampleView {
+  if (!isRecord(raw)) {
+    throw new ContractError(`plan sample is ${typeName(raw)}, expected object`);
+  }
+  // `capturedAt` is validated first and its value becomes the address every
+  // later message names, the way `parseEventView:1285` builds `where` out of
+  // `class`@`at` (`:1299`): a sample with no timestamp has nothing else to be
+  // named by, and the alternative is a parser whose errors cannot say which row
+  // of a five-row `data` broke.
+  if (typeof raw.capturedAt !== "string") {
+    throw new ContractError(
+      `plan sample: field "capturedAt" is ${typeName(raw.capturedAt)}, expected string`,
+    );
+  }
+  const where = raw.capturedAt;
+  const require = (field: string, type: "string") => {
+    const v = raw[field];
+    if (v === undefined) {
+      throw new ContractError(`plan sample ${where}: missing required field "${field}"`);
+    }
+    if (typeof v !== type) {
+      throw new ContractError(`plan sample ${where}: field "${field}" is ${typeName(v)}, expected ${type}`);
+    }
+  };
+
+  // The two remaining non-`omitempty` fields, in the Go struct's order.
+  require("method", "string");
+  require("availability", "string");
+
+  // The three `omitempty` string fields, in the same order. `plan` is the one
+  // field whose type is not a string, so it gets its own check below rather than
+  // a call to this helper.
+  const requireIfPresent = (field: string) => {
+    const v = raw[field];
+    if (v !== undefined && typeof v !== "string") {
+      throw new ContractError(`plan sample ${where}: field "${field}" is ${typeName(v)}, expected string`);
+    }
+  };
+  requireIfPresent("sql");
+
+  if (raw.plan !== undefined && !isRecord(raw.plan)) {
+    throw new ContractError(`plan sample ${where}: field "plan" is ${typeName(raw.plan)}, expected object`);
+  }
+  requireIfPresent("planHash");
+  // The documented coupling, enforced here rather than in a type: a sample with a
+  // plan and no hash is the bug `api/openapi.yaml:5244-5247` names.
+  if (raw.plan !== undefined && raw.planHash === undefined) {
+    throw new ContractError(`plan sample ${where}: has a "plan" but no "planHash"`);
+  }
+  requireIfPresent("message");
+
+  return raw as unknown as PlanSampleView;
 }
 
 /** The presentation extras a row can carry that the wire does not send yet.

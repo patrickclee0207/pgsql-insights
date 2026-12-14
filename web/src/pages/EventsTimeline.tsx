@@ -81,7 +81,7 @@
  * says the envelope's `generatedAt` is for.
  *
  * R10.22's banner comes from `copyFor` (`web/src/components/StatePanel.tsx:912`)
- * with `EVENT_NOUN` (`web/src/api/envelope.ts:1444`), the noun `c1acd9e` left out
+ * with `EVENT_NOUN` (`web/src/api/envelope.ts:1533`), the noun `c1acd9e` left out
  * of the `*_NOUN` list while it added the payload the banner counts.
  *
  * The derivation lives *here*, not in `StatePanel.tsx`: `web/src/components/**` is

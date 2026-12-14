@@ -1,23 +1,24 @@
 /* Where the pages get their data from.
  *
- * Fourteen routes, two sources, one interface (R1.5's contract):
+ * Fifteen routes, two sources, one interface (R1.5's contract):
  *
  *   http     — GET /api/v1/… on the same origin as the page, plus the one POST
  *              (R4.5's terminate, the only route in the contract that changes
  *              anything). Because the Go binary serves the SPA itself (R10.1),
  *              same-origin is the normal case and no CORS or base-URL config is
- *              needed. The fourteen routes here are fourteen of the thirty-one
+ *              needed. The fifteen routes here are fifteen of the thirty-two
  *              the contract marks `x-status: implemented`
  *              (`grep -c 'x-status: implemented' api/openapi.yaml`: 22 at
- *              `62740ed`, 23 since `db265b6`, 28 at `ce5a166`, 31 since `17abc98`
- *              — the twenty-third is
+ *              `62740ed`, 23 since `db265b6`, 28 at `ce5a166`, 31 since
+ *              `17abc98`, 32 since `6002a30` — the twenty-third is
  *              `/sessions/{pid}/terminate`, whose entry landed the same day as
  *              this fetcher and is the reason the count moved): `/clusters`,
  *              `/insights/queries`, `/insights/queries/{fp}`,
- *              `/insights/queries/series`, `/insights/tags` (`62740ed`),
- *              `/active-queries` (`e6a4921`), `/sessions/{pid}/terminate`,
- *              `/poolers` (`da2d4dc`), the three dimensions.go routes
- *              `/insights/databases`, `/insights/users`,
+ *              `/insights/queries/{fp}/plans` (`41282e1`'s entry, answered by
+ *              `74c0cd7`), `/insights/queries/series`, `/insights/tags`
+ *              (`62740ed`), `/active-queries` (`e6a4921`),
+ *              `/sessions/{pid}/terminate`, `/poolers` (`da2d4dc`), the three
+ *              dimensions.go routes `/insights/databases`, `/insights/users`,
  *              `/insights/client-addresses`, R8.3's PromQL pair
  *              `/metrics/query` and `/metrics/system`, and R5.9's `/events`
  *              (`17abc98`) — one fetcher each, and
@@ -48,7 +49,7 @@
 import {
   FIXTURE_ACTIVE_QUERIES,
   FIXTURE_EMPTY, FIXTURE_FLEET,
-  FIXTURE_QUERY_DETAIL, FIXTURE_QUERY_SERIES,
+  FIXTURE_QUERY_DETAIL, FIXTURE_QUERY_PLANS, FIXTURE_QUERY_SERIES,
   FIXTURE_QUERIES,
   FIXTURE_PARTIAL,
   FIXTURE_TRUNCATED_PARTIAL,
@@ -71,7 +72,7 @@ import {
   parseEnvelope,
   parseErrorBody,
   parseEventView,
-  parsePoolerView,
+  parsePlanSampleView, parsePoolerView,
   parsePromQLQueryResponse, parseQueryDetailView,
   parseQueriesResponse,
   parseQuerySeries,
@@ -88,7 +89,7 @@ import type {
   Envelope,
   EventView,
   FleetResponse,
-  PoolerView,
+  PlanSampleView, PoolerView,
   PromQLQueryResponse, QueryDetailView,
   QueryResponse,
   QuerySeriesEnvelope,
@@ -1009,6 +1010,66 @@ export async function fetchEvents(
   }
   const json = await getJSON(cfg, `/api/v1/events${search(params)}`, opts);
   return parseEnvelope(json, parseEventView);
+}
+
+export type QueryPlansParams = {
+  fingerprint: string;
+  namespace: string;
+  cluster: string;
+};
+
+/** `GET /api/v1/insights/queries/{fingerprint}/plans` — R3.10's captured plans.
+ *  The entry is `api/openapi.yaml:1902` (`operationId: getQueryPlans`); the
+ *  handler stopped answering from `internal/api/query_plans.go:130`'s
+ *  `emptyQueryPlansSource` when `74c0cd7` added `internal/store/query_plans.go`
+ *  and `cmd/pgsi/main.go:913` assigned it to `Config.QueryPlans`, which is what
+ *  makes this fetcher return rows instead of the empty envelope.
+ *
+ *  `QueryPlansParams` is its own type and not an alias of `QueryDetailParams`
+ *  (`fetchQueryDetail:408`'s params), even though all three fields match. The two
+ *  routes are separate contract entries and this one's `namespace` is
+ *  `required: true` (`api/openapi.yaml:1962-1969`) — inline rather than a `$ref`
+ *  "because the shared Namespace and Cluster components say `required: false` and
+ *  this route requires both" (`api/openapi.yaml:1941-1942`) — while
+ *  `QueryListParams` makes all eight of its params optional. An alias would fuse
+ *  two param shapes that evolve apart the day one route gains a `limit`;
+ *  `TagsParams`/`QueryListParams` are the precedent for two same-shaped types
+ *  staying separate.
+ *
+ *  The return is the generic `Envelope<PlanSampleView>` written inline, the way
+ *  `fetchEvents:1001` writes `Envelope<EventView>` and declines the Go alias:
+ *  `api/openapi.yaml:5148`'s `QueryPlansEnvelope` exists only so the document has
+ *  something to `$ref`, and a TS alias over `Envelope<T>` would be a second
+ *  hand-written copy of R8.4's envelope.
+ *
+ *  The fixture arm returns `FIXTURE_QUERY_PLANS`
+ *  (`web/src/api/fixtures.ts:97`, the imported
+ *  `testdata/api/query-plans.json`) — two rows, one `available`
+ *  `prepare_execute` sample with a plan and one
+ *  `unavailable (insufficient table privileges)` `explain` sample with a message
+ *  and no plan, which is R3.10's (c) pair. The http arm parses with
+ *  `parsePlanSampleView` (`web/src/api/envelope.ts:1355`) rather than casting,
+ *  for the reason the file header gives. */
+export async function fetchQueryPlans(
+  cfg: ClientConfig,
+  params: QueryPlansParams,
+  opts: FetchOptions = {},
+): Promise<Envelope<PlanSampleView>> {
+  if (cfg.source === "fixture") {
+    await delay(cfg);
+    return FIXTURE_QUERY_PLANS;
+  }
+  // The fingerprint is the path segment and the other two are the query string —
+  // the split `fetchQueryDetail:408` makes for the same reason: R3.4 rules a
+  // fingerprint canonical only *within* a cluster, so the pair is part of the
+  // address, not a filter on it.
+  const { fingerprint, ...scope } = params;
+  const json = await getJSON(
+    cfg,
+    `/api/v1/insights/queries/${encodeURIComponent(fingerprint)}/plans${search(scope)}`,
+    opts,
+  );
+  return parseEnvelope(json, parsePlanSampleView);
 }
 
 export class ApiError extends Error {

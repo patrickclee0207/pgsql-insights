@@ -484,7 +484,7 @@ describe("ActiveQueriesPage — the terminate POST (R4.5's mutation half)", () =
 
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     // `describeFailure`'s line, so the verb is the POST's and not the list GET's
-    // — the reason `client.ts:1036` takes a method instead of hardcoding "GET",
+    // — the reason `client.ts:1097` takes a method instead of hardcoding "GET",
     // and the reason the mutation gets its own `role="alert"` rather than
     // borrowing the read's `role="status"` banner.
     expect(screen.getByRole("alert").textContent).toContain("POST → 403 Forbidden");
