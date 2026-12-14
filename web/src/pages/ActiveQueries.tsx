@@ -147,7 +147,7 @@ export const ACTIVE_COLUMNS: readonly ColumnDef[] = [
 export type ActiveQueriesPageProps = PageProps<ActiveQueriesResponse>;
 
 export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
-  const { state } = props;
+  const { state, onPatch } = props;
 
   // `Fleet.tsx:47-49` verbatim in shape, for the reason every page repeats it:
   // the page calls the hook, the prop still wins, and the contract fixture is
@@ -195,6 +195,15 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
     const target = e.currentTarget as { scrollTop?: number } | null;
     if (target && typeof target.scrollTop === "number") setScrollTop(target.scrollTop);
   }, []);
+  /** R4.7's link target, in the page's own nav model — `onPatch` with the detail
+   *  page and the fingerprint as the row, the shape `Queries.tsx:463` uses, not a
+   *  URL string. One callback serves both affordances: the `queryid` cell's link
+   *  and R10.25's `Enter`, which hands back a row id (a pid here), so the row has
+   *  to be looked up before its fingerprint can be passed on. */
+  const openFingerprint = useCallback(
+    (fingerprint: string) => onPatch({ page: "query-detail", row: fingerprint }),
+    [onPatch],
+  );
   const win = useVirtualWindow({
     count: resp.data.length,
     rowHeight: ROW_HEIGHT[density],
@@ -202,14 +211,21 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
     scrollTop,
   });
 
-  // R10.25's keyboard layer. No `onOpen`: a session row has no detail route
-  // (R10.3 has one active-queries route, and the row's own affordance is R4.5's
-  // Terminate button rather than a link), so `Enter` has nothing to open and the
-  // hook no-ops it. No `t` either: the route takes no window, because
-  // `pg_stat_activity` answers "what is running now". `Esc` closes the row's
-  // R4.5 confirmation, which is this page's only overlay.
+  // R10.25's keyboard layer. `onOpen` is R4.7's link reached by row id: the
+  // track below is pids, so the row is looked up and its `fingerprint` handed to
+  // the same callback the `queryid` cell uses — and a row the store never
+  // resolved a fingerprint for has nothing to open, which is the cell's rule
+  // written twice. What used to be here said the opposite: no `onOpen`, because a
+  // session row had no detail route and `Enter` had nothing to open. No `t`
+  // either: the route takes no window, because `pg_stat_activity` answers "what
+  // is running now". `Esc` closes the row's R4.5 confirmation, which is this
+  // page's only overlay.
   const kb = useKeyboardShortcuts({
     rows: resp.data.map((r) => String(r.pid)),
+    onOpen: (rowId) => {
+      const row = resp.data.find((r) => String(r.pid) === rowId);
+      if (row?.fingerprint !== undefined) openFingerprint(row.fingerprint);
+    },
     onClose: () => setConfirmPid(null),
   });
 
@@ -346,6 +362,7 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
                   onConfirm={() => setConfirmPid(row.pid)}
                   onCancel={() => setConfirmPid(null)}
                   onConfirmed={() => terminate(row.pid)}
+                  onOpenFingerprint={openFingerprint}
                 />
               ))}
               {win.padBottom > 0 && (
@@ -491,6 +508,7 @@ function SessionRow({
   onConfirm,
   onCancel,
   onConfirmed,
+  onOpenFingerprint,
   cursor = false,
 }: {
   row: SessionView;
@@ -504,6 +522,8 @@ function SessionRow({
   onConfirm: () => void;
   onCancel: () => void;
   onConfirmed: () => void;
+  /** R4.7's link, handed straight to `cell` — the one column that can be one. */
+  onOpenFingerprint?: (fingerprint: string) => void;
   /** R10.25's keyboard cursor, resolved by the caller to a boolean for this row. */
   cursor?: boolean;
 }): ReactElement {
@@ -536,7 +556,7 @@ function SessionRow({
         </td>
         {columns.map((key) => (
           <td key={key} className={numericCol(key) ? "num" : undefined}>
-            {cell(row, key, onConfirm, terminating)}
+            {cell(row, key, onConfirm, terminating, onOpenFingerprint)}
           </td>
         ))}
       </tr>
@@ -652,6 +672,10 @@ function cell(
   onTerminate?: () => void,
   /** Passed through to `ActionCell`; every other column ignores it. */
   terminating?: boolean,
+  /** R4.7's link, threaded to the one column that can be a link and ignored by
+   *  every other one. Optional because a caller that renders cells with no nav
+   *  target gets the plain value — which is all this cell was before R4.7. */
+  onOpenFingerprint?: (fingerprint: string) => void,
 ): ReactElement | string {
   switch (key) {
     case "pid":
@@ -699,8 +723,26 @@ function cell(
       return row.clientPort;
     case "backendType":
       return row.backendType;
-    case "queryid":
-      return row.queryid ?? NULL_VALUE;
+    case "queryid": {
+      // R4.7's second half: the id is a destination only when the store resolved
+      // a fingerprint for it. The detail route is addressed by the 64-char digest
+      // and not by PG's bigint, so `queryid` on its own is text — and the cell
+      // keeps rendering that text when there is no fingerprint, or no callback
+      // threaded to render the link with it.
+      const fingerprint = row.fingerprint;
+      return fingerprint !== undefined && onOpenFingerprint !== undefined ? (
+        <button
+          type="button"
+          className="query-link queryid-link"
+          data-testid="queryid-link"
+          onClick={() => onOpenFingerprint(fingerprint)}
+        >
+          {row.queryid ?? NULL_VALUE}
+        </button>
+      ) : (
+        row.queryid ?? NULL_VALUE
+      );
+    }
     case "blockingPids":
       return row.blockingPids.length === 0 ? NULL_VALUE : row.blockingPids.join(", ");
     case "action":

@@ -876,6 +876,21 @@ table.data[data-density="comfortable"] th.sortable button {
   outline-offset: 2px;
 }
 
+/* A `.query-link` that is a `<button>`: the Active Queries `queryid` cell (R4.7)
+   has a destination but no href — the detail route needs the URL's namespace and
+   cluster, which `SessionView` does not carry, so the cell renders a button and
+   hands the fingerprint to the page's `onPatch`. The reset keeps the anchor's ink
+   and underline and drops the UA button chrome (border, background, padding, and
+   the font buttons refuse to inherit), so the two shapes of `.query-link` render
+   as the same text. */
+button.query-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
 /* `.state-detail` exists scoped to `.state-panel` (:421). `PlanViewer` renders
    R3.10(c)'s privilege message as a state detail without the panel wrapper — the
    card is already the panel — so the base rule carries the same ink and measure. */

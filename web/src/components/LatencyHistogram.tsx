@@ -34,7 +34,7 @@
  *
  * The section above settles which colouring is correct; this one names the token
  * and the measurement. Every bar takes `--series-1` (`#2a78d6` light /
- * `#3987e5` dark) through `.hist-bar` at `web/src/styles/base.css:1009-1011` —
+ * `#3987e5` dark) through `.hist-bar` at `web/src/styles/base.css:1024-1026` —
  * the same slot LoadBars, Sparkline and HealthBar use, so the app has one blue
  * and not one per chart.
  *

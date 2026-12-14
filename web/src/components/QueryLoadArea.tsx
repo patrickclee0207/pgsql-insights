@@ -263,10 +263,10 @@ export type QueryLoadSeriesKey = "exec" | "io";
  *  pins these four values to the two invocations the header records, which is
  *  what turns the header's claim into something that can fail.
  *
- *  The render does not read this for its colours: `web/src/styles/base.css:1542`
- *  and `web/src/styles/base.css:1561` map `--series-1` onto the exec key and the
- *  exec band, and `web/src/styles/base.css:1546` and
- *  `web/src/styles/base.css:1567` do the same for IO, because an area needs
+ *  The render does not read this for its colours: `web/src/styles/base.css:1557`
+ *  and `web/src/styles/base.css:1576` map `--series-1` onto the exec key and the
+ *  exec band, and `web/src/styles/base.css:1561` and
+ *  `web/src/styles/base.css:1582` do the same for IO, because an area needs
  *  `color-mix()` and a stroke width that an inline `var()` would have to
  *  restate. The constant is the inventory the legend and the test both key on,
  *  not the styling path. */

@@ -22,7 +22,7 @@
  * assert, and `PageProps<T>` exists so a page test can pass the props the shell
  * will — `fixtureOverride` among them, which is how every case here pins a
  * payload instead of racing a fetch. The `beforeEach` storage clear is the same
- * one `ActiveQueries.test.tsx:96-104` added after a persisted column set from
+ * one `ActiveQueries.test.tsx:100-108` added after a persisted column set from
  * one test leaked into the next.
  */
 
@@ -182,7 +182,7 @@ describe("WaitEventsPage — the drill follows the chart", () => {
   it("marks an unrecognised pair in the cell, not only on the bar", () => {
     // The bucket is chosen *from* the flag, so the row has to repeat the
     // qualification — the `?` + "Not in pg_wait_events" treatment the Active
-    // Queries page gives the same cell (`web/src/pages/ActiveQueries.tsx:678-685`).
+    // Queries page gives the same cell (`web/src/pages/ActiveQueries.tsx:702-709`).
     const { container } = renderPage({
       fixtureOverride: respWith([rowWith(LOCK, { unknownWaitEvent: true })]),
     });

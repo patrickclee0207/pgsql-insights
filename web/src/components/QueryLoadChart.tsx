@@ -48,7 +48,7 @@
  *
  * Four frames, four single-series multiples, so all four draw `--series-1`
  * (`#2a78d6` light / `#3987e5` dark) through the one `.spark-line` rule at
- * `web/src/styles/base.css:948-953`. That is the small-multiple answer and not
+ * `web/src/styles/base.css:963-968`. That is the small-multiple answer and not
  * an oversight: colour follows the *entity*, and in a small multiple the entity
  * is the frame — which the figcaption already names in words. Giving `rows` a
  * hue of its own would spend categorical colour on a distinction the title

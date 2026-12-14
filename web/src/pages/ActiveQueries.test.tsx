@@ -29,6 +29,10 @@
  * that keep a 500-row payload's scrollbar the length of the payload rather than
  * of the 39 rows the window mounts.
  *
+ * A seventh block covers R4.7's second half: the `queryid` cell rendered as a link
+ * when the store resolved a fingerprint, as plain text when it did not, and the
+ * `Enter` that reaches the same destination by row id.
+ *
  * The URL half (`activeParamsFrom`) is A4's function with its own suite in
  * `state/useActiveQueries.test.ts`; what this file owns is its render half — the
  * no-cluster frame — because a page that renders the fixture for an
@@ -631,7 +635,7 @@ describe("ActiveQueriesPage — R10.12's named states", () => {
     // the response rather than using ACTIVE_COPY's fixed body, so the served
     // count in the banner is `data.length` (R8.4's rule, enforced by
     // `partialBanner` reading the source, not `meta.total`). The noun is
-    // `SESSION_NOUN`, passed at `web/src/pages/ActiveQueries.tsx:228`, so the sentence counts
+    // `SESSION_NOUN`, passed at `web/src/pages/ActiveQueries.tsx:244`, so the sentence counts
     // sessions — the page's own subject — not the clusters the fleet counts.
     const resp: ActiveQueriesResponse = {
       ...FIXTURE_ACTIVE_QUERIES,
@@ -774,5 +778,63 @@ describe("R4.1's Status cell", () => {
       expect(chip?.getAttribute("data-session-state"), `row ${pid}`).toBe(STATES_BY_PID[pid]);
       expect(chip?.querySelector("svg.status-glyph path"), `row ${pid}`).not.toBeNull();
     }
+  });
+});
+
+/* ── 7. the queryid link (R4.7's second half) ──────────────────────────────── */
+
+describe("ActiveQueriesPage — the queryid link (R4.7's second half)", () => {
+  // R4.7 has two halves and the first one — the field on the DTO — landed without
+  // the second. The detail route is addressed by the 64-char fingerprint and not
+  // by PG's bigint `queryid`, so the cell can only link a row whose fingerprint
+  // the store resolved; every other row keeps the id as text. The fixture ships
+  // no fingerprint yet (A1's), so the present-case is built with `rowWith` and
+  // the absent-case is the fixture as shipped.
+  const FP = "9f3c1e77ab45d0c2f618e3b94a7d52c8e0b1f4a6d9c3e2b58f7a1c0d4e6b8a93";
+
+  /** The fixture with one row given a fingerprint, and the column switched on. */
+  function renderWithFingerprint(fingerprint: string | undefined) {
+    const r = renderPage({ fixtureOverride: respWith([rowWith(ROW_41288, { fingerprint })]) });
+    fireEvent.click(screen.getByRole("button", { name: /Columns/ }));
+    fireEvent.click(screen.getByLabelText("queryid"));
+    return r;
+  }
+
+  it("renders the queryid as a link when the row has a fingerprint", () => {
+    const { container } = renderWithFingerprint(FP);
+    const link = screen.getByTestId("queryid-link");
+    expect(link.textContent).toBe(ROW_41288.queryid);
+    // A button, not an anchor: the detail route needs the URL's namespace and
+    // cluster, which `SessionView` does not carry, so there is no href to render.
+    expect(link.tagName).toBe("BUTTON");
+    expect(container.querySelectorAll('[data-testid="queryid-link"]')).toHaveLength(1);
+  });
+
+  it("leaves the queryid as plain text when the row has none", () => {
+    renderWithFingerprint(undefined);
+    expect(screen.queryByTestId("queryid-link")).toBeNull();
+    expect(screen.getByText(ROW_41288.queryid!)).toBeTruthy();
+  });
+
+  it("patches the URL to the query detail page when the link is clicked", () => {
+    const { onPatch } = renderWithFingerprint(FP);
+    fireEvent.click(screen.getByTestId("queryid-link"));
+    // The page's own nav model — `onPatch`, the shape `Queries.tsx:463` uses —
+    // not a URL string built in the cell.
+    expect(onPatch).toHaveBeenCalledWith({ page: "query-detail", row: FP });
+  });
+
+  it("opens the fingerprint on Enter, which hands back a pid and not a fingerprint", () => {
+    const { onPatch } = renderWithFingerprint(FP);
+    fireEvent.keyDown(document.body, { key: "j" });
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(onPatch).toHaveBeenCalledWith({ page: "query-detail", row: FP });
+  });
+
+  it("does nothing on Enter for a row with no fingerprint to open", () => {
+    const { onPatch } = renderWithFingerprint(undefined);
+    fireEvent.keyDown(document.body, { key: "j" });
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(onPatch).not.toHaveBeenCalled();
   });
 });

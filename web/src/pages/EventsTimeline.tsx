@@ -19,7 +19,7 @@
  * carry. So the page is two things, both from that one table:
  *
  *   · a **KPI row of stat tiles**, one per class — its row for "a handful of
- *     headline numbers", and the same reading `base.css:1039`'s `.stat-row`
+ *     headline numbers", and the same reading `base.css:1054`'s `.stat-row`
  *     already records for R3.9's statistics ("Tiles, not a chart: the skill's
  *     answer for a single number is a tile, not a plot"); and
  *   · the **event list**, newest first — which is the route's own default sort

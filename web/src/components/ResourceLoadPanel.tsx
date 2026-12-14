@@ -56,9 +56,9 @@
  *
  * Measured against R10.23's two clauses: the panel paints only ink —
  * `--text-secondary` on the empty line and the detail
- * (`web/src/styles/base.css:1445-1450`), `--text-muted` on the source labels
- * (`web/src/styles/base.css:1477-1480`), `--text-primary` on their values
- * (`web/src/styles/base.css:1482-1485`) — so the greyscale clause has no series
+ * (`web/src/styles/base.css:1460-1465`), `--text-muted` on the source labels
+ * (`web/src/styles/base.css:1492-1495`), `--text-primary` on their values
+ * (`web/src/styles/base.css:1497-1500`) — so the greyscale clause has no series
  * pair to separate, and the state reaches the reader through
  * `data-state="unavailable"` on the section and the `COPY` sentence beside it
  * rather than through a fill.
@@ -207,7 +207,7 @@ export function ResourceLoadPanel({ cluster, source }: ResourceLoadPanelProps) {
           Sources, in R5.3&apos;s order
         </h3>
         {/* dt/dd as direct grid children, the way `.detail-header`
-            (`web/src/styles/base.css:885`) does it — one grid, no wrapper per row. */}
+            (`web/src/styles/base.css:900`) does it — one grid, no wrapper per row. */}
         {/* Each row's tooltip is the panel's whole answer, not a per-row
             sentence: the value is already on screen, so the only thing hover can
             add is the cause — and the cause is one string per source, already in

@@ -25,7 +25,7 @@
  * Why the drill is a section and not a route. R10.9 puts the drill *inside* the
  * Wait Events page ("with a drill to…"), and R10.3's table has one wait-events
  * route, so the drill is page state (`selectedKey`) rather than a URL slot — the
- * same reason `web/src/pages/ActiveQueries.tsx:216-220` keeps its row
+ * same reason `web/src/pages/ActiveQueries.tsx:232-236` keeps its row
  * confirmation out of the URL: R10.16's URL grammar has no slot for it, and a
  * second route would need a requirement to justify it.
  */
@@ -105,7 +105,7 @@ export type WaitEventsPageProps = PageProps<ActiveQueriesResponse>;
 export function WaitEventsPage(props: WaitEventsPageProps): ReactElement {
   const { state } = props;
 
-  // Every hook above every early return — the rule `web/src/pages/ActiveQueries.tsx:216-220`
+  // Every hook above every early return — the rule `web/src/pages/ActiveQueries.tsx:232-236`
   // documents after being bitten by it: a render that turns a malformed URL into
   // a valid one renders more hooks than the render before it and throws.
   const params = useMemo(() => activeParamsFrom(props.state), [props.state]);
@@ -203,7 +203,7 @@ export function WaitEventsPage(props: WaitEventsPageProps): ReactElement {
 
 /* ── header ─────────────────────────────────────────────────────────────────── */
 
-/** The header block, in the shape `web/src/pages/ActiveQueries.tsx:377` gives it:
+/** The header block, in the shape `web/src/pages/ActiveQueries.tsx:394` gives it:
  *  crumb, title, then the R10.21 stamp with the absolute UTC on hover.
  *
  *  The R10.8 refresh indicator is rendered here too. It is R10.8's widget and
@@ -250,7 +250,7 @@ function PageHeader({
 
 /** The URL names no cluster, or names one that is not a namespace/name pair.
  *
- *  Same wording shape as `web/src/pages/ActiveQueries.tsx:761`'s `NoCluster`, with
+ *  Same wording shape as `web/src/pages/ActiveQueries.tsx:803`'s `NoCluster`, with
  *  this route's sentence: the payload is one cluster's `pg_stat_activity`, so
  *  there is no fleet-wide form of this page either. */
 function NoCluster({ state, onPatch }: PageProps<ActiveQueriesResponse>): ReactElement {
@@ -284,7 +284,7 @@ function NoCluster({ state, onPatch }: PageProps<ActiveQueriesResponse>): ReactE
  *  the column menu governs. The per-event table is three columns and needs no
  *  menu — R10.20's "every wide table" is about tables a reader has to scroll.
  *
- *  No virtualisation: `web/src/pages/ActiveQueries.tsx:302-314` windows its table
+ *  No virtualisation: `web/src/pages/ActiveQueries.tsx:318-330` windows its table
  *  because that page lists *every* session in the cluster, which is bounded by
  *  `max_connections`. This table lists one bucket's sessions, whose count is
  *  printed on the bar above it, so the whole set is on screen without a window —
@@ -389,7 +389,7 @@ function labelFor(key: string): string {
  *  ms) and the timestamp (R10.21's local rendering with the absolute UTC on hover).
  *
  *  `waitEvent` carries the `unknownWaitEvent` marker inline — the same
- *  `?` + title treatment `web/src/pages/ActiveQueries.tsx:678-685` gives it — because
+ *  `?` + title treatment `web/src/pages/ActiveQueries.tsx:702-709` gives it — because
  *  the bucket this row is under was chosen *from* that flag, and a reader looking
  *  at the row needs the qualification on the cell, not only on the bar. */
 function cell(row: SessionView, key: string): ReactElement | string {

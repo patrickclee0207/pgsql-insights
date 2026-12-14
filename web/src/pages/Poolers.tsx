@@ -448,9 +448,9 @@ function PoolerSection({
  *  `web/src/api/types.ts:325-340`). Nothing is computed: a "max clients per server" row
  *  would be this page's opinion about two numbers the pooler itself states.
  *
- *  It is a `<dl>` in the shared `.rl-grid` (`web/src/styles/base.css:1479`) because that is the
+ *  It is a `<dl>` in the shared `.rl-grid` (`web/src/styles/base.css:1494`) because that is the
  *  app's one label/value grid and a second one would be the `.kv-grid` fold
- *  candidate `web/src/styles/base.css:1503-1508` already lists. */
+ *  candidate `web/src/styles/base.css:1518-1523` already lists. */
 export function PoolerConfigPanel({ pooler }: { pooler: PoolerView }): ReactElement {
   const parameters = pooler.parameters ?? {};
   const rows: readonly [string, string][] = [

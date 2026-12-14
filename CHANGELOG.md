@@ -198,7 +198,7 @@ named the file's four R10.19 mentions and ruled two wrong: `:686`'s "the row's o
 is the Queries table's own rule (R10.6 — the form `QueryTable.test.tsx:387` already uses),
 not the per-chart interaction contract; and `:1731`'s chevron is neither the R10.6 nor the
 R10.4 option it was offered — `.btn-ghost` has exactly one consumer,
-`pages/ActiveQueries.tsx:502`, so it styles R10.8's "row expansion to the blocking chain"
+`pages/ActiveQueries.tsx:520`, so it styles R10.8's "row expansion to the blocking chain"
 (`ClusterTable.tsx` has no chevron at all: R10.4's row navigates, it does not expand).
 `:989` and `:1506` are chart rules and keep R10.19. Both edits are line-count-neutral and
 base.css has no inbound `path:N` cites, so nothing had to be retargeted.
