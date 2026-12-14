@@ -358,6 +358,29 @@ These apply to every slot.
    (`git log -1 --format=%B | grep -c "Co-Authored-By"`, `out=$(cmd 2>&1); rc=$?`), and those
    forms are what stopped the recurrence. Where a rule is genuinely not command-shaped — item 11's
    "write the negative cases" — prose is the whole rule, and this clause asks nothing of it.
+13. **A gate's emitted line goes into the message verbatim, not paraphrased** (A4's wording,
+    2026-12-13; A3's ruling that it belongs in §5 rather than in one slot's memory). The command
+    is `bash scripts/check-parity-matrix.sh`; the artefact is the one line it prints,
+    `gates: rc=<n> (path citations <n> resolved, <n> wrong, <n> unresolvable, <n> ambiguous,
+    <n> exempt, <n> content-exempt, <n> orphan exemptions; non-md path citations (report-only)
+    <n> checked, <n> wrong, <n> ambiguous, <n> unresolvable; message tier <n> messages, <n>
+    cites, <n> wrong, <n> unresolvable, <n> ambiguous, <n> exempt, <n> orphan exemptions;
+    finding ids <n>, <n> cites with no row, <n> rows never cited; finding header <n> declared
+    counts disagreeing; blast radius <n> scanned, <n> present, <n> missing)`. Copy that line in
+    as its own line and keep prose to what it cannot carry: which worktree the run was in, and
+    why a red non-gate is not yours. The message tier reads the last 40 messages, so the line
+    measured before the commit is not the line the commit emits -- commit, run, copy, amend the
+    line in, run again, and the second line must be byte-identical to the amended one. Item 12's
+    thesis applied to a message: a quoted artefact is checkable with `cmp`, a description of one
+    is a claim about the check. `850a6b8` shipped the prose form (every field correct, and the
+    coordinator still re-ran and compared field by field, where `cmp` of two lines settles it in
+    one call); `49ae748` and `d007c31` carry the emitted line and differ by a byte, 479 and 478,
+    because the line's length is a function of its digits -- which is why the rule quotes the
+    template and not a length. Same shape for the other gates a commit runs -- `make
+    openapi-check`, `npx tsc --noEmit`, `npx vitest run --root <abs>/web` -- command plus rc
+    each, and a red-but-pre-existing gate carries its control (`npm run test:e2e` at the sha vs
+    the same suite against the committed `web/dist`, plus the proof no golden covers the route
+    changed).
 
 ## 6. Coordinator duty: verify, don't accept
 
