@@ -393,7 +393,7 @@ func (s *Store) normalizeAndDedupe(snap Snapshot) ([]normalizedRow, error) {
 //
 // The Normalized struct is not merged here: both rows normalized to the same
 // fingerprint, which is a hash of the template, so the template (and therefore the
-// display text and truncated flag) is the same string either way.
+// display text and truncated flag) is the same string either way (A3's S28).
 func mergeRows(prev, r StatementRow) StatementRow {
 	best := prev
 	if r.TotalExecTimeMs > prev.TotalExecTimeMs {

@@ -80,7 +80,7 @@ import (
 // holding one minute per fingerprint per pod is hundreds of thousands of rows, and
 // deleting them one at a time to shave a byte cap down would be hundreds of
 // thousands of statements for a number the report shows once. A day is also the
-// granularity R3.14's own question is asked at.
+// granularity R3.14's own question is asked at (A3's S61).
 const daySeconds = 86400
 
 // PurgeReport is what one Purge call measured.

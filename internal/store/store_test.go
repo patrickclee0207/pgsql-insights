@@ -28,7 +28,7 @@ func openMem(t *testing.T, now time.Time) *Store {
 // The 24 h matters beyond bookkeeping: R3.14:318 asks the store to answer
 // week-over-week, and a 24 h store cannot. RetentionWindow is how a caller
 // learns that, so it can answer not-available instead of a zero that asserts the
-// query was fast last week.
+// query was fast last week. A3's S59 is about the assertion in this test.
 func TestOpenMemory(t *testing.T) {
 	now := time.Date(2026, 11, 23, 12, 34, 56, 0, time.UTC)
 

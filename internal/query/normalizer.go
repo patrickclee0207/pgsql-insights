@@ -406,7 +406,7 @@ func tokenize(sql string) []token {
 
 		// Anything else (a stray byte we cannot classify) is copied verbatim
 		// rather than dropped: losing a byte the normalizer did not understand
-		// is how a template stops being a faithful rendering of the statement.
+		// is how a template stops being a faithful rendering of the statement (A3's S81).
 		_, size := utf8.DecodeRuneInString(sql[i:])
 		emit(token{kind: tokPunct, text: sql[i : i+size]})
 		i += size
@@ -735,7 +735,7 @@ var operators = []string{
 	"~~", "!~~",
 }
 
-// longestOperator returns the operator at i, preferring the longest match.
+// longestOperator returns the operator at i, preferring the longest match (A3's S60).
 func longestOperator(s string, i int) string {
 	for _, op := range operators {
 		if strings.HasPrefix(s[i:], op) {

@@ -350,7 +350,7 @@ func clusterKey(namespace, cluster string) string {
 // in the query. A caller that asks for a window wider than the store's is
 // clipped rather than rejected — the rows simply are not there, and R3.14's
 // "answer not-available rather than zero" is satisfied by returning fewer rows,
-// not by an error.
+// not by an error. A3's S34 is why s.now() has a caller here at all.
 func (s *Store) window(from, to time.Time) (time.Time, time.Time) {
 	if to.IsZero() {
 		to = s.now()
