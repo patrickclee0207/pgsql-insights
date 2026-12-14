@@ -100,7 +100,7 @@ var errNoOpenerForTerminate = errors.New("this process has no SQL opener: pg_ter
 // It is a one-method interface rather than a `*store.Store` field because that is
 // the shape this package already uses for a dependency a route may not have:
 // `internal/api/probe_presence.go:54-55`'s rule, quoted back at
-// `cmd/pgsi/activity_source.go:191-196` below, is that naming the dependency as a
+// `cmd/pgsi/activity_source.go:142-147` below, is that naming the dependency as a
 // func or a narrow interface "keeps the dependency a comment", which is what lets
 // the adapter's behaviour be tested without a database. Naming the store would
 // also over-promise — this adapter reads one table out of the twenty the store
@@ -494,7 +494,7 @@ func projectActiveQueries(sessions []collector.Session, fingerprints map[string]
 
 // projectWaitEvents is the single place a collector session set becomes R4.3's
 // response body, and it is one function over the two payload keys for the reason
-// `cmd/pgsi/activity_source.go:611-617` is one over three: the cells and the rows
+// `cmd/pgsi/activity_source.go:487-493` is one over three: the cells and the rows
 // are two views of one read, and a body assembled from two reads would put a cell
 // beside rows it does not describe.
 //

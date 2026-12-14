@@ -129,7 +129,7 @@ type SessionView struct {
 	// when the id is known" — and it is a separate field from QueryID because the
 	// two are not two spellings of one value. R3.4 rules the fingerprint the
 	// canonical key and the queryid informational, and the detail route
-	// (`queries.go:157`'s Fingerprint, served at
+	// (`queries.go:156`'s Fingerprint, served at
 	// `GET /api/v1/insights/queries/{fingerprint}`) is addressed by the 64-char
 	// hex digest, so a caller holding only `queryid` has an id it cannot use: no
 	// client-side formatting turns a bigint into a digest of a statement it never
