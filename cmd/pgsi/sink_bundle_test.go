@@ -8,13 +8,13 @@ package main
 // constructors. What it checks is that each field is non-nil and of the right
 // type — and two different *store.Store values satisfy every one of those
 // assertions. That is the exact failure sinkBundle's own docblock names
-// (cmd/pgsi/main.go:1125-1128: "a process that fills them with three different
+// (cmd/pgsi/main.go:1137-1140: "a process that fills them with three different
 // objects reports the size of one store while serving queries from another"), so
 // the property the type exists to enforce was the property no test checked.
 // TestSinkBundleFieldsResolveToOneStore compares each field against the bundle's
 // own store field, which makes identity — not type — the thing under test.
 //
-// The second half is cmd/pgsi/main.go:865, `cfg.PerQueryMetrics = bundle.perQuery`.
+// The second half is cmd/pgsi/main.go:889, `cfg.PerQueryMetrics = bundle.perQuery`.
 // Nothing tested either side of that assignment: the field existed, but no test
 // built an api.Config from a bundle and read the result back.
 // TestPerQueryMetricsFieldFeedsTheHub seeds rows, renders the bundle's family,
@@ -112,7 +112,7 @@ func TestSinkBundleFieldsResolveToOneStore(t *testing.T) {
 }
 
 // TestPerQueryMetricsFieldFeedsTheHub covers the assignment at
-// cmd/pgsi/main.go:865 from the other side: it builds an api.Config the way
+// cmd/pgsi/main.go:889 from the other side: it builds an api.Config the way
 // buildConfig does, serves /metrics, and requires the body to carry the bundle's
 // own render.
 //

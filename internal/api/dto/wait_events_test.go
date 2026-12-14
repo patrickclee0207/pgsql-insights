@@ -41,7 +41,7 @@ func TestWaitEventsFixtureIsCanonical(t *testing.T) {
 // the one wait_events.go declares, and the field *types* are the ones the
 // docblocks claim.
 //
-// The type half is not decoration. `sessions_test.go:196-220` asserts
+// The type half is not decoration. `sessions_test.go:200-224` asserts
 // ActiveQueriesResponse's field types rather than only its keys because a key
 // survives a type change and a client reading `data` off one list route and
 // `data` off another gets two different shapes; the same argument applies to the
@@ -93,7 +93,7 @@ func TestWaitEventsWireKeys(t *testing.T) {
 	// same integer `SessionView.Pid` (sessions.go:54) carries and R4.5's terminate
 	// route addresses, and the absence of `omitempty`, because dto's rule is that a
 	// list field is never null — `[]` and `null` would be two encodings of one fact
-	// (sessions.go:130-132's wording), and an empty cell on a cluster where every
+	// (sessions.go:180-182's wording), and an empty cell on a cluster where every
 	// backend is idle is exactly the case that would otherwise get both.
 	f, ok := reflect.TypeOf(WaitEventBucketView{}).FieldByName("SessionPids")
 	if !ok {
@@ -117,13 +117,13 @@ func TestWaitEventsWireKeys(t *testing.T) {
 // `buckets` is derivable from `sessions`, so a fixture where the two disagree is a
 // fixture that documents a bug rather than a response. The same argument is why
 // TestScorecardArithmeticMatchesRows exists for the active-queries fixture
-// (sessions_test.go:95-98); this is that test with the rollup in place of the
+// (sessions_test.go:103-106); this is that test with the rollup in place of the
 // scorecard.
 //
 // The fixture has no top-50 cut, so every cell's count equals the number of its
 // rows — the stronger fixture would have 60 rows and a cell whose count exceeds
 // the rows it names, and the reason it does not is the same one
-// sessions_test.go:96-98 gives for its own three rows: the file is also the UI's
+// sessions_test.go:104-106 gives for its own three rows: the file is also the UI's
 // import, and a readable fixture beats an exhaustive one.
 func TestWaitEventBucketArithmeticMatchesRows(t *testing.T) {
 	var v WaitEventsResponse

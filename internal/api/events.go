@@ -35,7 +35,7 @@
 // `func (s *Store) Events` (internal/store/events.go:195, asserted at :97).
 // The section below is that pre-987e8cc text, kept verbatim because
 // internal/store/events.go:8 quotes its :47-51 lines. cmd/pgsi/main.go:620's
-// api.Config literal omits it; cmd/pgsi/main.go:908 assigns it from the store.
+// api.Config literal omits it; cmd/pgsi/main.go:932 assigns it from the store.
 //
 // # Why an interface when the store does not implement it yet
 //

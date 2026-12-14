@@ -88,7 +88,7 @@ const WaitEventsPath = "/api/v1/insights/wait-events"
 // WaitEventsSource is the read side of R4.3's rollup as this route needs it:
 // given a cluster, the response body minus its meta.
 //
-// The signature is cmd/pgsi/activity_source.go:244's, verbatim —
+// The signature is cmd/pgsi/activity_source.go:476's, verbatim —
 // `WaitEvents(ctx, namespace, cluster) (dto.WaitEventsResponse, error)` — and it
 // returns the whole response rather than a bucket slice for the reason
 // ActiveQueriesSource returns its whole response rather than a row slice: the
@@ -157,7 +157,7 @@ func (s *Server) waitEventsSource() WaitEventsSource {
 // and folding them into one function would mean one function taking two unrelated
 // structs.
 //
-// The handler owns the field and the source does not: activity_source.go:361-368
+// The handler owns the field and the source does not: activity_source.go:603-610
 // says so for both projections it writes ("The `action` column is deliberately not
 // filled here… The handler owns it and fills every copy of it… a projection that
 // set it would be a second answer, and the handler would overwrite it anyway"),

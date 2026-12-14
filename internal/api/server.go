@@ -190,7 +190,7 @@ type Config struct {
 	// for keyed routes and the one Queries does not: a list with no store behind
 	// it can answer 200 with an empty page, a question that names a row cannot.
 	// The route is registered because R14.7 requires a documented route to answer,
-	// and since `cmd/pgsi/main.go:913` assigned it (A5's `74c0cd7`) it does: 200
+	// and since `cmd/pgsi/main.go:925` assigned it (A5's `74c0cd7`) it does: 200
 	// with `data: []` for a zero-sample row, 404 only for an unseen triple.
 	//
 	// It is a separate field from QueryDetail because R8.2 counts the two routes

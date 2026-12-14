@@ -22,7 +22,7 @@
 // for exactly this shape in the present tense — "the projection from a fleet
 // entry to a collector.Target lives in cmd/pgsi (targets.go's ...)" — and
 // `NewProbePresenceSource`'s second parameter is the same target-resolver func
-// this file's `targets` field is. `cmd/pgsi/main.go:931` builds that closure for
+// this file's `targets` field is. `cmd/pgsi/main.go:943` builds that closure for
 // the extension-presence route; `newActivitySource` below is given an equivalent
 // one for these two routes.
 //
@@ -68,6 +68,7 @@ import (
 	"github.com/syst-m/pgsql-insights/internal/api/dto"
 	"github.com/syst-m/pgsql-insights/internal/collector"
 	"github.com/syst-m/pgsql-insights/internal/discovery"
+	"github.com/syst-m/pgsql-insights/internal/store"
 )
 
 // Compile-time proof of the two contracts. Both are asserted rather than relied
@@ -93,7 +94,40 @@ var (
 // the server, and the two must not share a message.
 var errNoOpenerForTerminate = errors.New("this process has no SQL opener: pg_terminate_backend cannot be issued (R4.5)")
 
-// activitySource is the adapter. It holds the three read dependencies and no
+// activityQueryIDs is the read activitySource needs to fill R4.7's fingerprint
+// field — the queryid → fingerprint join in `internal/store/queryid.go:97`.
+//
+// It is a one-method interface rather than a `*store.Store` field because that is
+// the shape this package already uses for a dependency a route may not have:
+// `internal/api/probe_presence.go:54-55`'s rule, quoted back at
+// `cmd/pgsi/activity_source.go:191-196` below, is that naming the dependency as a
+// func or a narrow interface "keeps the dependency a comment", which is what lets
+// the adapter's behaviour be tested without a database. Naming the store would
+// also over-promise — this adapter reads one table out of the twenty the store
+// exposes, and the interface says which one.
+//
+// nil means "this process has no store to ask", which is the memory-profile
+// answer; see storeQueryIDs and the field's own comment.
+type activityQueryIDs interface {
+	FingerprintByQueryIDs(ctx context.Context, namespace, cluster string, queryIDs []string) (map[string]string, error)
+}
+
+// storeQueryIDs adapts a *store.Store to activityQueryIDs.
+//
+// The nil check is not decoration. Assigning a nil *store.Store to an interface
+// field yields a non-nil interface holding a nil pointer, so a downstream
+// `s.queryIDs == nil` would be false and the call would dereference the nil
+// receiver — the typed-nil trap `cmd/pgsi/main.go:760` names for its own optional
+// dependencies. Converting here, in the one place that holds both the pointer and
+// the interface, is what lets the field's nilness mean "no store" and nothing else.
+func storeQueryIDs(s *store.Store) activityQueryIDs {
+	if s == nil {
+		return nil
+	}
+	return s
+}
+
+// activitySource is the adapter. It holds the four read dependencies and no
 // state, matching `probePresenceSource` (`internal/api/probe_presence.go:76`).
 type activitySource struct {
 	// activity is the collector whose rounds produce the rows. It is the
@@ -113,15 +147,23 @@ type activitySource struct {
 	// file's behaviour be tested without a cluster.
 	//
 	// It is called per request rather than snapshotted, which is the rule
-	// `cmd/pgsi/main.go:930` states for its own closure: "a cluster that appears
+	// `cmd/pgsi/main.go:942` states for its own closure: "a cluster that appears
 	// mid-round has to be resolvable by this route in the same round it becomes
 	// collectable".
 	targets func(namespace, cluster string) (collector.Target, bool)
+
+	// queryIDs answers R4.7's second half — the fingerprint that
+	// `internal/api/dto/sessions.go:201` carries, resolved from the queryids in
+	// the session set this same round produced. It is an interface rather than a
+	// *store.Store for the reason on the type declaration above, and nil on the
+	// memory store profile, where the adapter still answers the route and simply
+	// answers it with no links — the answer the field's omitempty exists to give.
+	queryIDs activityQueryIDs
 }
 
-// newActivitySource builds the adapter for the three arguments runServe already
+// newActivitySource builds the adapter for the four arguments runServe already
 // has in scope inside the discovery branch: the registry's activity collector,
-// the opener, and the fleet.
+// the opener, the fleet, and the store's queryid → fingerprint read.
 //
 // It takes the collector rather than the whole registry because the registry is
 // the set of ten and this source needs one of them; `cmd/pgsi/main.go`'s call
@@ -129,15 +171,22 @@ type activitySource struct {
 // the activity collector (the nil-opener shape `newRegistry`'s gate produces)
 // leaves both fields unassigned and each api accessor hands back its documented
 // empty source — which is the correct answer for a pooler-only process and the
-// same shape the seven store-backed source assignments at `cmd/pgsi/main.go:885`
+// same shape the seven store-backed source assignments at `cmd/pgsi/main.go:909`
 // give for their own memory-profile nils.
 func newActivitySource(
 	activity *collector.ActivityCollector,
 	opener collector.SQLOpener,
 	sqlCfg collector.SQLConfig,
 	targets func(namespace, cluster string) (collector.Target, bool),
+	queryIDs activityQueryIDs,
 ) *activitySource {
-	return &activitySource{activity: activity, opener: opener, sqlCfg: sqlCfg, targets: targets}
+	return &activitySource{
+		activity: activity,
+		opener:   opener,
+		sqlCfg:   sqlCfg,
+		targets:  targets,
+		queryIDs: queryIDs,
+	}
 }
 
 // targetResolver builds the (namespace, cluster) → collector.Target closure over a
@@ -146,7 +195,7 @@ func newActivitySource(
 // It exists as a function rather than an inline literal at the call site because
 // there are now two of these closures in the package and they must not drift:
 // `cmd/pgsi/main.go`'s extension-presence source gets one built over the same
-// `collectTargets(disc.Inventory(), apiBase, logSource)` call (`cmd/pgsi/main.go:930`), and this one
+// `collectTargets(disc.Inventory(), apiBase, logSource)` call (`cmd/pgsi/main.go:942`), and this one
 // serves the two session routes and R4.3's wait-events route. Two literals over
 // the same expression is where one gets updated and the other does not.
 //
@@ -174,7 +223,7 @@ func targetResolver(disc *discovery.Discoverer, apiBase string, logSource collec
 // (R2.7), which is the property the whole response depends on — the scorecard,
 // the top-50 list and the chains all have to be derived from the same set of rows
 // or the header can contradict the table beneath it, which is what
-// `internal/api/dto/sessions.go:162-172` exists to prevent.
+// `internal/api/dto/sessions.go:212-222` exists to prevent.
 //
 // An unknown (namespace, cluster) answers empty rather than erroring, and that is
 // the list-route rule, not a shortcut: `emptyActiveQueriesSource`
@@ -196,7 +245,7 @@ func (s *activitySource) ActiveQueries(ctx context.Context, namespace, cluster s
 		// emptyActiveQueriesSource returns — empty non-nil data, an initialised
 		// empty byState, an empty non-nil chains list — so the two sources cannot
 		// put two encodings of "nothing" on the wire.
-		return projectActiveQueries(nil), nil
+		return projectActiveQueries(nil, nil), nil
 	}
 
 	sessions, _, err := s.activity.CollectSessions(ctx, tgt)
@@ -207,7 +256,72 @@ func (s *activitySource) ActiveQueries(ctx context.Context, namespace, cluster s
 		// and meta, and none of them is "how many queries this took".
 		return dto.ActiveQueriesResponse{}, err
 	}
-	return projectActiveQueries(sessions), nil
+
+	// R4.7's join, before the projection. The rows carry queryids and the query
+	// detail is addressed by a fingerprint, so the map has to be in hand before a
+	// single row is built — `internal/api/dto/sessions.go:178-201` is why the two
+	// are not one value.
+	//
+	// A failed read fails the route. The alternative — project the rows and leave
+	// every fingerprint empty — is a legal body by the DTO's rules, because
+	// `fingerprint` is omitempty and empty means "no link"; but it is a legal body
+	// that lies in a way the PG13 case does not: the store was asked and did not
+	// answer, and a caller cannot tell that apart from a fleet with no queryids.
+	// The round's own failure is already fatal for the same reason at
+	// `cmd/pgsi/activity_source.go:351-354`, and one policy for "the data this
+	// response is made of could not be obtained" is cheaper than two.
+	fingerprints, err := s.resolveFingerprints(ctx, namespace, cluster, sessions)
+	if err != nil {
+		return dto.ActiveQueriesResponse{}, err
+	}
+	return projectActiveQueries(sessions, fingerprints), nil
+}
+
+// resolveFingerprints is R4.7's join for one request: the fingerprints of every
+// queryid in a session set, or nil when this process has no store to ask.
+//
+// The nil branch is the memory store profile. `cmd/pgsi/main.go:1263`'s openSink
+// returns a sinkBundle with a nil *store.Store there, storeQueryIDs turns that
+// into a nil interface, and the answer here is a nil map — which every projection
+// below indexes without a guard, because indexing a nil map is legal Go and yields
+// the zero value, which is the empty string, which is the DTO's "no link". So a
+// memory-profile process serves R4.1's table with no links rather than erroring,
+// and R4.7's "when the id is known" is what makes that an answer instead of a gap.
+func (s *activitySource) resolveFingerprints(
+	ctx context.Context,
+	namespace, cluster string,
+	sessions []collector.Session,
+) (map[string]string, error) {
+	if s.queryIDs == nil {
+		return nil, nil
+	}
+	return s.queryIDs.FingerprintByQueryIDs(ctx, namespace, cluster, queryIDsOf(sessions))
+}
+
+// queryIDsOf collects the distinct non-empty queryids from a session set.
+//
+// Distinct because a top-50 list is dominated by repeats — fifty backends running
+// a handful of statements is the normal shape of a busy instance, which is why
+// pg_stat_statements collapses them into one row in the first place — so the set
+// is a fraction of the list and the store's `IN (...)` gets the smaller
+// placeholder list. Non-empty because the empty string is PG13's "no query_id"
+// sentinel (`internal/store/schema.go:141-142`): the store filters it too, and
+// filtering here costs one comparison and keeps the sentinel out of the query
+// rather than relying on the store to do it.
+func queryIDsOf(sessions []collector.Session) []string {
+	seen := make(map[string]struct{}, len(sessions))
+	out := make([]string, 0, len(sessions))
+	for _, s := range sessions {
+		if s.QueryID == "" {
+			continue
+		}
+		if _, ok := seen[s.QueryID]; ok {
+			continue
+		}
+		seen[s.QueryID] = struct{}{}
+		out = append(out, s.QueryID)
+	}
+	return out
 }
 
 // WaitEvents is R4.3's live wait-event view: the body of
@@ -217,14 +331,14 @@ func (s *activitySource) ActiveQueries(ctx context.Context, namespace, cluster s
 // joined them. `collector.WaitEventRollup`
 // (`internal/collector/activity.go:690`) is a pure, tested
 // (`internal/collector/activity_test.go:655`), deterministic function over a
-// `[]collector.Session`, and `cmd/pgsi/activity_source.go:192` is the code that
+// `[]collector.Session`, and `cmd/pgsi/activity_source.go:355` is the code that
 // obtains exactly one of those slices per request. The DTO
 // (`internal/api/dto/wait_events.go:140`) is the response shape; this is the
 // producer, and without it the route answers an empty rollup no matter how many
 // backends are waiting — the same failure §5-D20 records for the session route,
 // where the wiring was the bug rather than the query.
 //
-// One round, not two, and not one per key. `cmd/pgsi/activity_source.go:176`
+// One round, not two, and not one per key. `cmd/pgsi/activity_source.go:339`
 // states the rule for the sibling route's three keys: the scorecard, the list and
 // the chains "all have to be derived from the same set of rows or the header can
 // contradict the table beneath it". A wait-events response makes the same class of
@@ -237,21 +351,25 @@ func (s *activitySource) ActiveQueries(ctx context.Context, namespace, cluster s
 //
 // An unknown (namespace, cluster) answers empty rather than erroring, for the
 // reason ActiveQueries's own docblock gives at
-// `cmd/pgsi/activity_source.go:180-186` — a cluster with no backends is a cluster
+// `cmd/pgsi/activity_source.go:343-349` — a cluster with no backends is a cluster
 // that exists — and a failed round errors for the reason at
-// `cmd/pgsi/activity_source.go:188-191`, which is neither "no sessions" nor "no
+// `cmd/pgsi/activity_source.go:351-354`, which is neither "no sessions" nor "no
 // such cluster".
 func (s *activitySource) WaitEvents(ctx context.Context, namespace, cluster string) (dto.WaitEventsResponse, error) {
 	tgt, ok := s.targets(namespace, cluster)
 	if !ok {
-		return projectWaitEvents(nil), nil
+		return projectWaitEvents(nil, nil), nil
 	}
 
 	sessions, _, err := s.activity.CollectSessions(ctx, tgt)
 	if err != nil {
 		return dto.WaitEventsResponse{}, err
 	}
-	return projectWaitEvents(sessions), nil
+	fingerprints, err := s.resolveFingerprints(ctx, namespace, cluster, sessions)
+	if err != nil {
+		return dto.WaitEventsResponse{}, err
+	}
+	return projectWaitEvents(sessions, fingerprints), nil
 }
 
 // TerminateSession implements api.TerminateSource by issuing
@@ -353,7 +471,7 @@ func (s *activitySource) TerminateSession(ctx context.Context, namespace, cluste
 // R4.1's response body.
 //
 // It is one function over the three keys rather than three call sites because the
-// three must come from one session set: `internal/api/dto/sessions.go:162-172`
+// three must come from one session set: `internal/api/dto/sessions.go:212-222`
 // documents that `scorecard.total` is the count *before* the top-50 cut
 // specifically so the header and the table cannot disagree, and a response
 // assembled from two different sets would break that with no field left to notice.
@@ -366,17 +484,17 @@ func (s *activitySource) TerminateSession(ctx context.Context, namespace, cluste
 // (`internal/api/active_queries.go:174`'s applyActions walks all four sites a row
 // appears in); a projection that set it would be a second answer, and the handler
 // would overwrite it anyway.
-func projectActiveQueries(sessions []collector.Session) dto.ActiveQueriesResponse {
+func projectActiveQueries(sessions []collector.Session, fingerprints map[string]string) dto.ActiveQueriesResponse {
 	return dto.ActiveQueriesResponse{
-		Data:           projectSessions(collector.TopSessions(sessions, 0)),
-		Scorecard:      projectScorecard(collector.Summarize(sessions)),
-		BlockingChains: projectChains(collector.BlockingChains(sessions)),
+		Data:           projectSessions(collector.TopSessions(sessions, 0), fingerprints),
+		Scorecard:      projectScorecard(collector.Summarize(sessions), fingerprints),
+		BlockingChains: projectChains(collector.BlockingChains(sessions), fingerprints),
 	}
 }
 
 // projectWaitEvents is the single place a collector session set becomes R4.3's
 // response body, and it is one function over the two payload keys for the reason
-// `cmd/pgsi/activity_source.go:369-375` is one over three: the cells and the rows
+// `cmd/pgsi/activity_source.go:611-617` is one over three: the cells and the rows
 // are two views of one read, and a body assembled from two reads would put a cell
 // beside rows it does not describe.
 //
@@ -389,10 +507,10 @@ func projectActiveQueries(sessions []collector.Session) dto.ActiveQueriesRespons
 // activity.go:801) while `buckets` counts every backend, so the count the rollup
 // was computed over is `len(sessions)` and the count `meta.total` carries is the
 // length of the cut. The handler overwrites `meta` and passes this through.
-func projectWaitEvents(sessions []collector.Session) dto.WaitEventsResponse {
+func projectWaitEvents(sessions []collector.Session, fingerprints map[string]string) dto.WaitEventsResponse {
 	return dto.WaitEventsResponse{
 		Buckets:        projectWaitEventBuckets(sessions),
-		Sessions:       projectSessions(collector.TopSessions(sessions, 0)),
+		Sessions:       projectSessions(collector.TopSessions(sessions, 0), fingerprints),
 		PreCutSessions: len(sessions),
 	}
 }
@@ -419,7 +537,7 @@ func projectWaitEvents(sessions []collector.Session) dto.WaitEventsResponse {
 // which is the same set its `Count` counts. Every cell the rollup emits has at
 // least one member by construction — it exists because a session was counted — so
 // the field is non-nil without a guard, which is what the dto's never-null rule
-// needs (`internal/api/dto/sessions.go:130-132`).
+// needs (`internal/api/dto/sessions.go:180-182`).
 func projectWaitEventBuckets(sessions []collector.Session) []dto.WaitEventBucketView {
 	rows := collector.WaitEventRollup(sessions)
 
@@ -455,12 +573,12 @@ func projectWaitEventBuckets(sessions []collector.Session) []dto.WaitEventBucket
 // The empty case returns an empty non-nil slice, never nil: dto's contract is that
 // its list fields are never null, because "`[]` and `null` would be two encodings
 // of one fact and the UI would have to handle both"
-// (`internal/api/dto/sessions.go:130-132`). `make([]dto.SessionView, 0, n)` gives
+// (`internal/api/dto/sessions.go:180-182`). `make([]dto.SessionView, 0, n)` gives
 // that for every n including zero.
-func projectSessions(sessions []collector.Session) []dto.SessionView {
+func projectSessions(sessions []collector.Session, fingerprints map[string]string) []dto.SessionView {
 	out := make([]dto.SessionView, 0, len(sessions))
 	for i := range sessions {
-		out = append(out, projectSession(sessions[i]))
+		out = append(out, projectSession(sessions[i], fingerprints))
 	}
 	return out
 }
@@ -469,13 +587,19 @@ func projectSessions(sessions []collector.Session) []dto.SessionView {
 // one dto.SessionView.
 //
 // "Field for field" is the dto's own words for the relationship
-// (`internal/api/dto/sessions.go:50`), and the two field lists are the same
-// nineteen members — so this function has no decisions in it, which is the point:
-// a projection with decisions in it is where a field gets dropped, and a dropped
-// field on this route is a missing column in R10.8's table.
-func projectSession(s collector.Session) dto.SessionView {
+// (`internal/api/dto/sessions.go:50`). The two lists are no longer the same
+// length — the dto has twenty-one members and collector.Session twenty — and the
+// extra one is `Fingerprint`, the only field here that is looked up rather than
+// copied. That is worth saying out loud, because the rest of this paragraph's
+// argument was that a projection with decisions in it is where a field gets
+// dropped, and a lookup is a decision: it can be wrong, it can be empty, and it
+// needs a scope. `internal/api/dto/sessions.go:178-201` is why the lookup exists
+// at all — a queryid is not a fingerprint and the detail route is addressed by the
+// fingerprint — and `internal/store/queryid.go:97` is where it is answered. Every
+// other field stays a copy with no logic in it.
+func projectSession(s collector.Session, fingerprints map[string]string) dto.SessionView {
 	// blockingPids is the one field that needs a guard rather than a copy. dto's
-	// never-null rule (`internal/api/dto/sessions.go:196-198`) covers it, and
+	// never-null rule (`internal/api/dto/sessions.go:246-248`) covers it, and
 	// collector.Session.BlockingPids is nil for the overwhelmingly common
 	// not-blocked session (parseBlockingPids returns nil for an empty array,
 	// `internal/collector/activity.go:710-713`), so a plain copy would put `null`
@@ -503,6 +627,7 @@ func projectSession(s collector.Session) dto.SessionView {
 		ClientPort:                 s.ClientPort,
 		BackendType:                s.BackendType,
 		QueryID:                    s.QueryID,
+		Fingerprint:                fingerprints[s.QueryID],
 		BlockingPids:               pids,
 		Action:                     s.Action,
 		SourceTime:                 s.SourceTime,
@@ -512,14 +637,14 @@ func projectSession(s collector.Session) dto.SessionView {
 // projectScorecard projects collector.Scorecard onto dto.ScorecardView.
 //
 // The two pointer fields keep their pointer-ness for the reason the dto gives
-// (`internal/api/dto/sessions.go:179-181`): "no such session exists" is a third
+// (`internal/api/dto/sessions.go:229-231`): "no such session exists" is a third
 // state besides every row, and a zero-valued SessionView would say "pid 0, 0
 // seconds" where the omission says the truth. Copying through a local and taking
 // its address is what keeps the projected copy independent of the collector's
 // slice — the handler later writes `action` through this pointer
 // (`internal/api/active_queries.go:180`), and aliasing the collector's own
 // element would let an API response mutate a collector value.
-func projectScorecard(sc collector.Scorecard) dto.ScorecardView {
+func projectScorecard(sc collector.Scorecard, fingerprints map[string]string) dto.ScorecardView {
 	v := dto.ScorecardView{ByState: sc.ByState, Total: sc.Total}
 	if v.ByState == nil {
 		// Summarize initialises it (`internal/collector/activity.go:608`), so this
@@ -527,11 +652,11 @@ func projectScorecard(sc collector.Scorecard) dto.ScorecardView {
 		v.ByState = map[string]int{}
 	}
 	if sc.LongestQuery != nil {
-		longest := projectSession(*sc.LongestQuery)
+		longest := projectSession(*sc.LongestQuery, fingerprints)
 		v.LongestQuery = &longest
 	}
 	if sc.LongestIdleInTransaction != nil {
-		idle := projectSession(*sc.LongestIdleInTransaction)
+		idle := projectSession(*sc.LongestIdleInTransaction, fingerprints)
 		v.LongestIdleInTransaction = &idle
 	}
 	return v
@@ -540,19 +665,19 @@ func projectScorecard(sc collector.Scorecard) dto.ScorecardView {
 // projectChains projects R4.4's chains onto their dto shape.
 //
 // `blockers` is built as an empty non-nil slice even when a chain has none, for
-// the never-null rule (`internal/api/dto/sessions.go:210-212`). The collector
+// the never-null rule (`internal/api/dto/sessions.go:260-262`). The collector
 // guarantees a chain always has at least one blocker
 // (`internal/collector/activity.go:728`), so the empty case is unreachable here
 // and still correct to handle.
-func projectChains(chains []collector.BlockingChain) []dto.BlockingChainView {
+func projectChains(chains []collector.BlockingChain, fingerprints map[string]string) []dto.BlockingChainView {
 	out := make([]dto.BlockingChainView, 0, len(chains))
 	for _, c := range chains {
 		blockers := make([]dto.SessionView, 0, len(c.Blockers))
 		for _, b := range c.Blockers {
-			blockers = append(blockers, projectSession(b))
+			blockers = append(blockers, projectSession(b, fingerprints))
 		}
 		out = append(out, dto.BlockingChainView{
-			Blocked:  projectSession(c.Blocked),
+			Blocked:  projectSession(c.Blocked, fingerprints),
 			Blockers: blockers,
 		})
 	}

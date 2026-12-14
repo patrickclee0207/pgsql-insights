@@ -142,10 +142,10 @@ it cites publishes a different set of metric names than the fixture it cites bes
   `internal/collector/naming.go:721` adds the `log_errors` export row and
   `internal/collector/naming_test.go:186` moves `wantDotless` 51→52 with it;
   `cmd/pgsi/main.go:193` adds the field, `cmd/pgsi/main.go:469` the flag and
-  `cmd/pgsi/main.go:1349` the `newRegistry` parameter; `cmd/pgsi/config.go:221` rows the flag in
+  `cmd/pgsi/main.go:1361` the `newRegistry` parameter; `cmd/pgsi/config.go:221` rows the flag in
   the settings table; `cmd/pgsi/targets.go:100` takes the value in `collectTargets` and
   `cmd/pgsi/targets.go:326`'s `podLogsURL` builds the S10 address;
-  `cmd/pgsi/activity_source.go:157`'s `targetResolver` threads the same set. The remaining four
+  `cmd/pgsi/activity_source.go:206`'s `targetResolver` threads the same set. The remaining four
   — `cmd/pgsi/main_test.go`, `cmd/pgsi/targets_test.go`, `cmd/pgsi/activity_source_test.go`,
   `cmd/pgsi/budget_test.go` — are call-site updates. The other twelve files are .md:
   `requirements.md`, `IMPLEMENTATION.md`, `docs/implementation/README.md`,

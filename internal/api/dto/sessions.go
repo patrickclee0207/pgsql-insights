@@ -120,10 +120,35 @@ type SessionView struct {
 	// query_id column) rather than a missing value — hence omitempty.
 	//
 	// Spelled `queryid`, not `queryId`, to match the one place this codebase
-	// already puts a query id on the wire: QueryView:169 and QuerySeries both use
-	// `queryid`, and a second spelling of the same concept in a second file is
+	// already puts a query id on the wire: `queries.go:168` and QuerySeries both
+	// use `queryid`, and a second spelling of the same concept in a second file is
 	// the second copy R16.8 exists to prevent.
 	QueryID string `json:"queryid,omitempty"`
+
+	// Fingerprint is the second half of R4.7 — "link it to the R3 query detail
+	// when the id is known" — and it is a separate field from QueryID because the
+	// two are not two spellings of one value. R3.4 rules the fingerprint the
+	// canonical key and the queryid informational, and the detail route
+	// (`queries.go:157`'s Fingerprint, served at
+	// `GET /api/v1/insights/queries/{fingerprint}`) is addressed by the 64-char
+	// hex digest, so a caller holding only `queryid` has an id it cannot use: no
+	// client-side formatting turns a bigint into a digest of a statement it never
+	// received. The field is what turns the id column from text into a link.
+	//
+	// Resolved by the store rather than by re-normalizing this row's own `query`
+	// text: pg_stat_activity truncates that text at track_activity_query_size,
+	// and `internal/store/schema.go:88-90` records that hashing the truncated form
+	// yields a different fingerprint from hashing the whole template — so a long
+	// query would get a digest the store has never heard of and the link would
+	// 404. The store's query_source table holds both halves on one row, which is
+	// the join R4.7's sentence is actually asking for.
+	//
+	// Empty means "no link", which is what makes R4.7's "when the id is known" an
+	// answer instead of a dead route: PG13 has no query_id column at all, and a
+	// PG14+ session can run a statement pg_stat_statements has not sampled yet.
+	// Hence omitempty, and hence the UI renders the cell as plain text rather than
+	// a link — the same no-destination shape QueryID:126 already gives on PG13.
+	Fingerprint string `json:"fingerprint,omitempty"`
 
 	// BlockingPids is R4.4's edge list for this row: the pids directly blocking
 	// it, from pg_catalog.pg_blocking_pids(pid). Empty means not blocked, and it

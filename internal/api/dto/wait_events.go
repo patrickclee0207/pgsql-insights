@@ -10,14 +10,14 @@
 // WHY A NAMED STRUCT AND NOT `Envelope[WaitEventBucketView]`. R8.4 states the
 // envelope once as `dto.Envelope[T]` (clusters.go:21 is its `Meta`), and the
 // reason this route is not the generic is the same one `ActiveQueriesResponse`
-// (sessions.go:236) gives for itself: the generic has exactly two keys — `data`
+// (sessions.go:286) gives for itself: the generic has exactly two keys — `data`
 // and `meta` — and R10.9's page needs two payload sections, the buckets and the
 // rows the buckets reference. Putting the sessions in `meta` is not an option
 // either: R8.4 reserves meta for paging and R10.22's partial-render contract, and
 // a per-route payload field in a shared meta is the second-copy mistake in the
 // other direction. So this is a named struct with the generic's two keys plus
 // R10.9's one, and the document will publish it as such — the third named body
-// that is not the generic, after sessions.go:236 and sessions.go:296.
+// that is not the generic, after sessions.go:286 and sessions.go:321.
 //
 // WHY THE FIELD LIST IS NOT INVENTED HERE. Every field is the projection of a
 // field on `collector.WaitEventCount` (internal/collector/activity.go:624), the
@@ -89,7 +89,7 @@ type WaitEventBucketView struct {
 	// value the bar's length and the tab's count column both render.
 	//
 	// It is carried rather than computed by the UI from `sessionPids` for the
-	// reason R4.1 carries ScorecardView.Total (sessions.go:162) beside its own
+	// reason R4.1 carries ScorecardView.Total (sessions.go:212) beside its own
 	// list: the collector counts over the whole session set while the list is
 	// capped at collector.MaxSessions (activity.go:111, R4.1's top-50), so a cell
 	// can legitimately report 12 and name 9 of them. A count the UI derived from
@@ -110,7 +110,7 @@ type WaitEventBucketView struct {
 	// `SessionView.Pid` (sessions.go:54) carries and R4.5's terminate route
 	// addresses.
 	//
-	// Pids rather than nested SessionViews, for the reason sessions.go:202 gives
+	// Pids rather than nested SessionViews, for the reason sessions.go:252 gives
 	// for BlockingChainView's shape in the opposite direction: a session appears
 	// in exactly one cell (a backend has one wait event at a time), so nesting the
 	// rows inside the cell would put each row in the response twice — once as a
@@ -133,7 +133,7 @@ type WaitEventBucketView struct {
 // the rows, so the rows appear once.
 //
 // The source returns this type with `meta` left zero and the handler fills it in,
-// which is the division sessions.go:231 documents for the active-queries route:
+// which is the division sessions.go:281 documents for the active-queries route:
 // `generatedAt` is a property of the response, not of the round that produced the
 // rows, and a source that stamped it would be answering "when was this page
 // served" from inside the data.

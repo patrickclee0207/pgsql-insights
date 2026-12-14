@@ -738,50 +738,6 @@ func runServe(args []string) int {
 			log.Error("collector registry", "error", err.Error())
 			return 2
 		}
-		// R4.1's session list and R4.5's terminate action, from the activity
-		// collector the registry above just built — §5-D20's fix.
-		//
-		// api.Config declares both fields (`internal/api/server.go:228`,
-		// `internal/api/server.go:244`) and A2 mounted both routes, but the
-		// construction at `cmd/pgsi/main.go:616` assigned six fields and neither of
-		// those two, so each route fell back to its empty default and answered a
-		// valid-but-empty payload. The reason no test, probe or page noticed is the
-		// one the row gives: an empty 200 looks like a quiet cluster.
-		//
-		// Registry.Get plus a type assertion, rather than a registry field or a
-		// constructor that returns ten collectors and one collector: the registry
-		// owns ten and the Config needs one. The assertion is also what makes the
-		// nil-opener shape correct — `newRegistry`'s gate registers pooler alone when
-		// the opener is nil, so `Get` misses, both fields stay nil, and each api
-		// accessor hands back its documented empty source. That is the answer for a
-		// process that cannot run the query, and it is not the same thing as
-		// assigning a source that cannot answer, which is the typed-nil class
-		// 2b63f1e documents for these fields.
-		//
-		// One value fills three fields. server.go:214-226 argues at length for
-		// separating the two *fields* it names — the routes "answer different questions
-		// from different data" and a deployment can serve one without the other — and
-		// that argument does not require two implementations. §5-D20's resolution names
-		// one source for both, and one value is what stops the list route and the
-		// action route disagreeing about which instance a pid lives on.
-		//
-		// R4.3's wait-events route is the third field that value now fills, and it
-		// joins for the same reason rather than a new one: activity_source.go's
-		// WaitEvents method derives its two payload keys from the same
-		// CollectSessions round ActiveQueries does, so a second source would be a
-		// second read of pg_stat_activity answering the same instant twice and letting
-		// the page's buckets and the list's rows disagree. "Both" in the paragraph
-		// above was written when there were two; the field list is now ActiveQueries,
-		// Terminate and WaitEvents, and the comment says so rather than keeping a
-		// count the block below contradicts.
-		if e, ok := reg.Get(collector.CollectorActivity); ok {
-			if ac, ok := e.Col.(*collector.ActivityCollector); ok {
-				src := newActivitySource(ac, opener, sqlCfg, targetResolver(disc, kc.RestConfig().Host, logSource))
-				cfg.ActiveQueries = src
-				cfg.Terminate = src
-				cfg.WaitEvents = src
-			}
-		}
 		// The sink comes from --store. The comment that used to sit here called
 		// the SQLite sink "A5's" and said selecting between the two was
 		// "R11.8's --store= flag, which serveFlags does not have yet" — this
@@ -827,6 +783,62 @@ func runServe(args []string) int {
 					log.Error("store close", "error", err.Error())
 				}
 			}()
+		}
+		// R4.1's session list and R4.5's terminate action, from the activity
+		// collector the registry above just built — §5-D20's fix.
+		//
+		// api.Config declares both fields (`internal/api/server.go:228`,
+		// `internal/api/server.go:244`) and A2 mounted both routes, but the
+		// construction at `cmd/pgsi/main.go:616` assigned six fields and neither of
+		// those two, so each route fell back to its empty default and answered a
+		// valid-but-empty payload. The reason no test, probe or page noticed is the
+		// one the row gives: an empty 200 looks like a quiet cluster.
+		//
+		// Registry.Get plus a type assertion, rather than a registry field or a
+		// constructor that returns ten collectors and one collector: the registry
+		// owns ten and the Config needs one. The assertion is also what makes the
+		// nil-opener shape correct — `newRegistry`'s gate registers pooler alone when
+		// the opener is nil, so `Get` misses, both fields stay nil, and each api
+		// accessor hands back its documented empty source. That is the answer for a
+		// process that cannot run the query, and it is not the same thing as
+		// assigning a source that cannot answer, which is the typed-nil class
+		// 2b63f1e documents for these fields.
+		//
+		// One value fills three fields. server.go:214-226 argues at length for
+		// separating the two *fields* it names — the routes "answer different questions
+		// from different data" and a deployment can serve one without the other — and
+		// that argument does not require two implementations. §5-D20's resolution names
+		// one source for both, and one value is what stops the list route and the
+		// action route disagreeing about which instance a pid lives on.
+		//
+		// R4.3's wait-events route is the third field that value now fills, and it
+		// joins for the same reason rather than a new one: activity_source.go's
+		// WaitEvents method derives its two payload keys from the same
+		// CollectSessions round ActiveQueries does, so a second source would be a
+		// second read of pg_stat_activity answering the same instant twice and letting
+		// the page's buckets and the list's rows disagree. "Both" in the paragraph
+		// above was written when there were two; the field list is now ActiveQueries,
+		// Terminate and WaitEvents, and the comment says so rather than keeping a
+		// count the block below contradicts.
+		//
+		// It moved. This block used to sit at the registry's own feet, immediately after
+		// the `if err != nil` above, and R4.7's fingerprint field is why it now sits here,
+		// after the sink is open: the constructor's fifth argument is
+		// `storeQueryIDs(bundle.store)` — the queryid → fingerprint read at
+		// `internal/store/queryid.go:97` — and `bundle` does not exist until the openSink
+		// call above, so the source has to be built after it. The alternative was a
+		// two-phase init (construct at the registry, assign the field at the bundle), which
+		// is the shape the paragraph above exists to argue against: a source that exists
+		// before its dependencies do is a source that can be used half-built, and the
+		// typed-nil class 2b63f1e documents for exactly these fields is what a half-built
+		// one produces.
+		if e, ok := reg.Get(collector.CollectorActivity); ok {
+			if ac, ok := e.Col.(*collector.ActivityCollector); ok {
+				src := newActivitySource(ac, opener, sqlCfg, targetResolver(disc, kc.RestConfig().Host, logSource), storeQueryIDs(bundle.store))
+				cfg.ActiveQueries = src
+				cfg.Terminate = src
+				cfg.WaitEvents = src
+			}
 		}
 		// The three R2.9 flags are read here, at the one place a Config is built for
 		// a real round. A flag declared and never passed is the failure R11.8's dump
@@ -1278,7 +1290,7 @@ func openStoreFile(path string, cfg store.Config) (sinkBundle, error) {
 		databases: st, users: st, clientAddresses: st, events: st, queryPlans: st,
 		// store is set here for the reason the field's docblock gives: it is the
 		// one member of the bundle that is the concrete *store.Store rather than a
-		// narrower interface over it, and runRetention's gate (main.go:966) reads
+		// narrower interface over it, and runRetention's gate (main.go:978) reads
 		// it. Omitting it left that gate false for both profiles, so the SQLite
 		// retention loop the comment above it announces never ran — the bug the
 		// gate was written to fix stayed live. sink_bundle_test.go is what caught

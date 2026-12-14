@@ -200,7 +200,7 @@ func TestActivitySourceActiveQueriesReturnsTheCollectorsRows(t *testing.T) {
 	}
 	src := newActivitySource(
 		collector.NewActivityCollector(opener, collector.SQLConfig{}),
-		opener, collector.SQLConfig{}, staticTargets(testPrimary),
+		opener, collector.SQLConfig{}, staticTargets(testPrimary), nil,
 	)
 
 	// The wired server: what `cmd/pgsi/main.go` now builds.
@@ -234,7 +234,7 @@ func TestActivitySourceActiveQueriesReturnsTheCollectorsRows(t *testing.T) {
 	// this test owns is the route: the pid that reaches the wire is the pid the
 	// collector read, and the header agrees with the table beneath it rather than
 	// contradicting it — dto's stated reason for putting `total` beside `data`
-	// (`internal/api/dto/sessions.go:189-192`).
+	// (`internal/api/dto/sessions.go:239-242`).
 	if got.Data[0].Pid != testPid {
 		t.Errorf("data[0].pid = %d, want %d", got.Data[0].Pid, testPid)
 	}
@@ -272,7 +272,7 @@ func TestActivitySourceActiveQueriesReturnsTheCollectorsRows(t *testing.T) {
 // rule (`internal/collector/activity.go:697`) and the chart's, enforced here in
 // the only place both keys are built. And the opener call count is asserted
 // because the method's whole claim is one read
-// (`cmd/pgsi/activity_source.go:176`): a WaitEvents that queried once per key
+// (`cmd/pgsi/activity_source.go:339`): a WaitEvents that queried once per key
 // would return a body whose cells and rows came from two different snapshots,
 // which is the failure the sibling projection exists to prevent.
 func TestActivitySourceWaitEventsRollsUpTheRowsItRead(t *testing.T) {
@@ -305,7 +305,7 @@ func TestActivitySourceWaitEventsRollsUpTheRowsItRead(t *testing.T) {
 	}
 	src := newActivitySource(
 		collector.NewActivityCollector(opener, collector.SQLConfig{}),
-		opener, collector.SQLConfig{}, staticTargets(testPrimary),
+		opener, collector.SQLConfig{}, staticTargets(testPrimary), nil,
 	)
 
 	got, err := src.WaitEvents(context.Background(), testPrimary.Namespace, testPrimary.Cluster)
@@ -373,7 +373,7 @@ func TestProjectSessionCopiesEveryField(t *testing.T) {
 	}
 
 	s := sessions[0]
-	v := projectSession(s)
+	v := projectSession(s, nil)
 
 	// Every comparison is (dto field, collector field) with no transformation,
 	// except Pid — which the collector parses from text and the dto types as an int,
@@ -411,7 +411,7 @@ func TestProjectSessionCopiesEveryField(t *testing.T) {
 
 	// blockingPids is the one field that is not a copy: the collector leaves it nil
 	// for an unblocked session (parseBlockingPids, `internal/collector/activity.go:710-713`)
-	// and dto's never-null rule (`internal/api/dto/sessions.go:196-198`) requires an
+	// and dto's never-null rule (`internal/api/dto/sessions.go:246-248`) requires an
 	// empty array, so the projection guards it. Asserting the guard separately is
 	// what stops the guard being read as dead code.
 	if s.BlockingPids != nil {
@@ -428,7 +428,7 @@ func TestProjectSessionCopiesEveryField(t *testing.T) {
 	// copies through a local and takes the local's address; taking the address of the
 	// collector's own element would let the handler's later write to `action`
 	// (active_queries.go:180) mutate a collector value.
-	sc := projectScorecard(collector.Summarize(sessions))
+	sc := projectScorecard(collector.Summarize(sessions), nil)
 	if sc.LongestQuery == nil {
 		t.Fatal("scorecard.longestQuery is nil, want the one active session")
 	}
@@ -467,7 +467,7 @@ func TestActivitySourceUnknownClusterAnswersEmpty(t *testing.T) {
 	// for any other cluster finds itself in.
 	src := newActivitySource(
 		collector.NewActivityCollector(opener, collector.SQLConfig{}),
-		opener, collector.SQLConfig{}, staticTargets(testPrimary),
+		opener, collector.SQLConfig{}, staticTargets(testPrimary), nil,
 	)
 
 	got, err := src.ActiveQueries(context.Background(), "other", "cluster")
@@ -520,6 +520,133 @@ func TestActivitySourceUnknownClusterAnswersEmpty(t *testing.T) {
 	// error the handler renders as 503.
 	if len(*opener.calls) != 0 {
 		t.Errorf("the opener was called %d times for an unknown cluster, want 0", len(*opener.calls))
+	}
+}
+
+// stubQueryIDs is a fake activityQueryIDs: a fixed answer, an optional error, and a
+// record of the calls it received. The record matters as much as the answer — the
+// test below checks the *scope* the adapter asked with, which is the half of
+// R4.7's join that no store test can see.
+type stubQueryIDs struct {
+	answers map[string]string
+	err     error
+
+	calls      int
+	gotNS      []string
+	gotCluster []string
+	gotIDs     [][]string
+}
+
+func (s *stubQueryIDs) FingerprintByQueryIDs(_ context.Context, namespace, cluster string, queryIDs []string) (map[string]string, error) {
+	s.calls++
+	s.gotNS = append(s.gotNS, namespace)
+	s.gotCluster = append(s.gotCluster, cluster)
+	s.gotIDs = append(s.gotIDs, queryIDs)
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.answers, nil
+}
+
+// TestActivitySourceFillsR47Fingerprint is the adapter half of R4.7's second
+// clause. `internal/store/queryid_test.go` proves the join answers; this proves the
+// adapter asks for it and puts the answer on the row.
+//
+// Two things here are not covered anywhere else. The first is the field itself:
+// before this commit the adapter had no way to fill
+// `internal/api/dto/sessions.go:201`, so R4.7's "link it to the R3 query detail"
+// had an id and no address. The second is the scope it asks with. The store scopes
+// the read to one (namespace, cluster) for the reason
+// `internal/store/queryid.go:30-38` gives — a fingerprint from another cluster
+// renders a detail page that answers not-found — and a scope is only testable at
+// the call site, because a store test cannot tell a caller that scoped correctly
+// from one that passed the wrong pair and got lucky.
+func TestActivitySourceFillsR47Fingerprint(t *testing.T) {
+	const wantFP = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+	opener := activityOpener{
+		rounds:     activityRounds{rows: map[string][]collector.Row{captureStatement(t, 16): {testSessionRow}}},
+		calls:      new([]collector.Target),
+		statements: new([]string),
+		ends:       new([]string),
+	}
+	ids := &stubQueryIDs{answers: map[string]string{"7254123589412358941": wantFP}}
+	src := newActivitySource(
+		collector.NewActivityCollector(opener, collector.SQLConfig{}),
+		opener, collector.SQLConfig{}, staticTargets(testPrimary), ids,
+	)
+
+	got, err := src.ActiveQueries(context.Background(), testPrimary.Namespace, testPrimary.Cluster)
+	if err != nil {
+		t.Fatalf("ActiveQueries: %v", err)
+	}
+	if len(got.Data) != 1 {
+		t.Fatalf("got %d rows, want 1", len(got.Data))
+	}
+	if got.Data[0].Fingerprint != wantFP {
+		t.Errorf("row %d fingerprint = %q, want %q (R4.7's link to the R3 detail)",
+			got.Data[0].Pid, got.Data[0].Fingerprint, wantFP)
+	}
+	if got.Data[0].QueryID != "7254123589412358941" {
+		t.Errorf("row %d queryid = %q, want the row's own query_id",
+			got.Data[0].Pid, got.Data[0].QueryID)
+	}
+
+	// The scorecard's copy of the same row. It is a second projection path
+	// (projectScorecard projects the collector's pointer fields independently of
+	// the row list), so it is a second place the field can be left empty.
+	if got.Scorecard.LongestQuery == nil {
+		t.Fatal("scorecard.longestQuery is nil, want the one active session")
+	}
+	if got.Scorecard.LongestQuery.Fingerprint != wantFP {
+		t.Errorf("scorecard.longestQuery fingerprint = %q, want %q",
+			got.Scorecard.LongestQuery.Fingerprint, wantFP)
+	}
+
+	// One call for the whole page, asked with the request's own pair.
+	if ids.calls != 1 {
+		t.Fatalf("resolver called %d times, want 1 (one page is one batched read, internal/store/queryid.go:40-46)", ids.calls)
+	}
+	if len(ids.gotNS) != 1 || ids.gotNS[0] != testPrimary.Namespace {
+		t.Errorf("resolver asked with namespace %v, want [%s]", ids.gotNS, testPrimary.Namespace)
+	}
+	if len(ids.gotCluster) != 1 || ids.gotCluster[0] != testPrimary.Cluster {
+		t.Errorf("resolver asked with cluster %v, want [%s]", ids.gotCluster, testPrimary.Cluster)
+	}
+	if len(ids.gotIDs) != 1 || len(ids.gotIDs[0]) != 1 || ids.gotIDs[0][0] != "7254123589412358941" {
+		t.Errorf("resolver asked for %v, want [[7254123589412358941]]", ids.gotIDs)
+	}
+}
+
+// TestActivitySourceFingerprintFailureIsFatal pins the policy ActiveQueries's own
+// comment states: a resolver that errors fails the route instead of returning rows
+// whose fingerprints are all empty.
+//
+// The alternative is legal by the DTO's rules — `fingerprint` is omitempty and
+// empty means "no link" — which is exactly why it needs a test. An empty
+// fingerprint is the correct answer on PG13 and a wrong one here, and the two are
+// indistinguishable on the wire, so the only way to pin "ask the store, and if the
+// store fails, say so" is to fail the store and check that the route says so.
+func TestActivitySourceFingerprintFailureIsFatal(t *testing.T) {
+	opener := activityOpener{
+		rounds:     activityRounds{rows: map[string][]collector.Row{captureStatement(t, 16): {testSessionRow}}},
+		calls:      new([]collector.Target),
+		statements: new([]string),
+		ends:       new([]string),
+	}
+	boom := errors.New("stub: store unavailable")
+	src := newActivitySource(
+		collector.NewActivityCollector(opener, collector.SQLConfig{}),
+		opener, collector.SQLConfig{}, staticTargets(testPrimary),
+		&stubQueryIDs{err: boom},
+	)
+
+	got, err := src.ActiveQueries(context.Background(), testPrimary.Namespace, testPrimary.Cluster)
+	if !errors.Is(err, boom) {
+		t.Fatalf("ActiveQueries err = %v, want it to wrap %v", err, boom)
+	}
+	if len(got.Data) != 0 {
+		t.Errorf("response carries %d rows alongside the error, want the zero value (the route's rule for every other failure)", len(got.Data))
 	}
 }
 
@@ -640,7 +767,7 @@ func TestActivitySourceTerminateTable(t *testing.T) {
 			// nil-opener case needs a stand-in for the collector's own opener:
 			// TerminateSession never calls it, but the constructor needs one.
 			ac := collector.NewActivityCollector(openerOrFake(tc.opener), collector.SQLConfig{})
-			src := newActivitySource(ac, tc.opener, collector.SQLConfig{}, tc.targets)
+			src := newActivitySource(ac, tc.opener, collector.SQLConfig{}, tc.targets, nil)
 
 			got, err := src.TerminateSession(context.Background(), testPrimary.Namespace, testPrimary.Cluster, testPid)
 
@@ -687,7 +814,7 @@ func TestActivitySourceTerminateStatementAndTransaction(t *testing.T) {
 	}
 	src := newActivitySource(
 		collector.NewActivityCollector(opener, collector.SQLConfig{}),
-		opener, collector.SQLConfig{}, staticTargets(testPrimary),
+		opener, collector.SQLConfig{}, staticTargets(testPrimary), nil,
 	)
 
 	if _, err := src.TerminateSession(context.Background(), testPrimary.Namespace, testPrimary.Cluster, testPid); err != nil {
@@ -719,7 +846,7 @@ func TestActivitySourceTerminateStatementAndTransaction(t *testing.T) {
 	}
 	failingSrc := newActivitySource(
 		collector.NewActivityCollector(failing, collector.SQLConfig{}),
-		failing, collector.SQLConfig{}, staticTargets(testPrimary),
+		failing, collector.SQLConfig{}, staticTargets(testPrimary), nil,
 	)
 	if _, err := failingSrc.TerminateSession(context.Background(), testPrimary.Namespace, testPrimary.Cluster, testPid); err == nil {
 		t.Fatal("TerminateSession with a failing statement = nil error, want one")
@@ -767,7 +894,7 @@ func TestRegistryYieldsTheActivitySource(t *testing.T) {
 		// Building the source from the registry's collector is the exact expression
 		// main.go runs, so this also proves the constructor's argument list still
 		// matches what the call site passes.
-		if newActivitySource(ac, fakeSQLOpener{}, collector.SQLConfig{}, staticTargets(testPrimary)) == nil {
+		if newActivitySource(ac, fakeSQLOpener{}, collector.SQLConfig{}, staticTargets(testPrimary), nil) == nil {
 			t.Error("newActivitySource returned nil, want the adapter")
 		}
 	})
