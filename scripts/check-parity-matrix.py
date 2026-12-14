@@ -1372,27 +1372,53 @@ def dequote(line):
 
 
 def check_id_cites(root):
-    # (checked, bad) -- bad is a named id whose cited line is another requirement's
-    # row. Two forms, both needing a requirement-table row on the end to compare
-    # against (a .go/.yml line has no id column, so .md targets only):
+    # (md_checked, code_checked, rows, md_bad, code_bad) -- bad is a named id whose cited
+    # line is another requirement's row. Two forms, both needing a requirement-table row on
+    # the end to compare against (a .go/.yml line has no id column, so .md targets only):
     #   1. adjacency -- "R16.5 (`19eb117:requirements.md:523`)": the id written next to the
     #      cite must be the requirement at that line.
     #   2. table row -- a row whose first cell is an id (or "R9.2 / R9.3") may only
     #      cite lines belonging to one of its own ids; this catches a row citing a
     #      neighbouring requirement without naming it, which form 1 misses.
-    checked = 0
+    #
+    # A3's S185: the file set was `.md` only, so the class the check exists to catch was
+    # invisible outside markdown. `cmd/pgsi/config.go:223` pairs R11.6 with
+    # `requirements.md:219`, which is R10.22's row -- the S55 shape, written in a .go file
+    # where the path tier counted the cite (PATH_CITE_EXTS at :235) and this check had the
+    # comparison but not the file set. The scan now walks PATH_CITE_EXTS and splits the
+    # result the way check_paths does below: .md pairs gate the build (md_bad), the rest is
+    # report-only (code_bad) -- the staged shape `unresolved` had before `ambiguous` was
+    # promoted (S117's fix), which is how a check gets proven against real data before it
+    # gets to fail a build. The delta honours PATH_SKIP_DIRS, mirroring path_citations; the
+    # .md arm keeps its pre-S185 selection exactly -- no skip, `endswith(".md")` -- so the
+    # gated numbers this commit ships are byte-identical to the ones it replaces.
+    counts = {"md": 0, "code": 0}
+    bads = {"md": [], "code": []}
     rows = 0
-    bad = []
     cache = {}
 
     def target(path):
         if path not in cache:
-            cache[path] = lines_of(root, path)
+            try:
+                cache[path] = lines_of(root, path)
+            except OSError:
+                # S119's rule, applied to the third reader of lines_of: a path that is
+                # cited but not on disk is check_paths' verdict, not ours -- the same
+                # answer the `n > len(tgt)` arm below gives. Without the try, the S185
+                # extension turned `web/src/pages/Alerts.tsx:6`'s
+                # `../../../requirements.md` (a relative path that resolves to nothing)
+                # into a traceback with exit 1, indistinguishable from a failed gate.
+                cache[path] = []
         return cache[path]
 
     for rel in tracked_files(root):
-        if not rel.endswith(".md"):
-            continue
+        is_md = rel.endswith(".md")
+        if not is_md:
+            # S185's report-only tier: the PATH_CITE_EXTS delta over the old .md set
+            if (pathlib.PurePosixPath(rel).suffix not in PATH_CITE_EXTS
+                    or rel.startswith(PATH_SKIP_DIRS)):
+                continue
+        side = "md" if is_md else "code"
         for i, line in enumerate(lines_of(root, rel), 1):
             line = dequote(line)
             # form 1: id adjacent to a cite
@@ -1400,13 +1426,13 @@ def check_id_cites(root):
                 idc = m.group("id")
                 path = m.group("p1") or m.group("p2")
                 n = int(m.group("n1") or m.group("n2"))
-                checked += 1
+                counts[side] += 1
                 tgt = target(path)
                 if n > len(tgt):
                     continue  # out-of-bounds is check_paths' verdict, not ours
                 r = IDCITE_ROW.match(tgt[n - 1])
                 if r and r.group(1) != idc:
-                    bad.append((rel, i, idc, path, n, r.group(1)))
+                    bads[side].append((rel, i, idc, path, n, r.group(1)))
             # form 2: a requirement row's own ids vs every .md cite in the row
             if not line.startswith("|"):
                 continue
@@ -1428,18 +1454,25 @@ def check_id_cites(root):
                     continue
                 r = IDCITE_ROW.match(tgt[n - 1])
                 if r and r.group(1) not in own:
-                    bad.append((rel, i, ",".join(sorted(own)), path, n, r.group(1)))
-    return checked, rows, bad
+                    bads[side].append((rel, i, ",".join(sorted(own)), path, n, r.group(1)))
+    return counts["md"], counts["code"], rows, bads["md"], bads["code"]
 
 width_tables, width_rows, width_bad = check_table_widths(root)
 print(f"table widths: {width_tables} tables \u00b7 {width_rows} rows \u00b7 "
       f"{len(width_bad)} mismatched \u00b7 {len(WIDTH_EXEMPT)} exempt")
 dump(width_bad, lambda rel, n, w, n2, first: f"  {rel}:{n}: {n2} cells under a {w}-cell header -- first cell {first!r}")
 
-idc_checked, idc_rows, idc_bad = check_id_cites(root)
+idc_checked, idc_code_checked, idc_rows, idc_bad, idc_code_bad = check_id_cites(root)
 print(f"id-vs-cite: {idc_checked} id+path:N adjacencies \u00b7 {idc_rows} requirement rows' "
       f"own cites \u00b7 {len(idc_bad)} naming a different requirement's row")
 dump(idc_bad, lambda rel, n, idc, path, ln, actual: f"  {rel}:{n}: names {idc} but {path}:{ln} is {actual}'s row")
+# A3's S185: the same comparison over the non-md half of PATH_CITE_EXTS (.go/.yml/.yaml/
+# .css/.tsx/.ts/.json/.sh). Report-only, and named in the gates line exactly as the non-md
+# path-citation tier is, so a nonzero count here cannot be left out of a commit message the
+# way S281 caught for the tier above it.
+print(f"  non-md id-vs-cite (report-only): {idc_code_checked} id+path:N adjacencies \u00b7 "
+      f"{len(idc_code_bad)} naming a different requirement's row")
+dump(idc_code_bad, lambda rel, n, idc, path, ln, actual: f"  {rel}:{n}: names {idc} but {path}:{ln} is {actual}'s row", cap=10)
 
 # ---------------------------------------------------------------------------
 # §3's phase table and §1's milestone table: the phase-level status, derived.
@@ -2309,6 +2342,8 @@ print(f"gates: rc={rc} (path citations {checked_path} resolved, {len(path_bad)} 
       f"{len(content_pairs)} content-exempt, {len(path_orphans)} orphan exemptions; "
       f"non-md path citations (report-only) {code_checked} checked, {len(code_bad)} wrong, "
       f"{len(code_amb)} ambiguous, {len(code_unres)} unresolvable; "
+      f"non-md id-vs-cite (report-only) {idc_code_checked} checked, "
+      f"{len(idc_code_bad)} wrong; "
       f"message tier {msg_scanned} messages, {msg_checked} cites, {len(msg_bad)} wrong, "
       f"{len(msg_unres)} unresolvable, {len(msg_amb)} ambiguous, {msg_ex} exempt, "
       f"{len(msg_orphans)} orphan exemptions; "
