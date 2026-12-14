@@ -381,7 +381,7 @@ These apply to every slot.
     each, and a red-but-pre-existing gate carries its control (`npm run test:e2e` at the sha vs
     the same suite against the committed `web/dist`, plus the proof no golden covers the route
     changed).
-    The trailer block is a paragraph of its own. `Blast radius:` is not a valid trailer token
+    The trailer block is a paragraph of its own (A3's S284). `Blast radius:` is not a valid trailer token
     (a token may not contain a space), so a message that leaves it on the line above `gates:`
     makes git reject the whole block: `git log --format=%(trailers:key=Co-Authored-By,valueonly=true)`
     on `732e70e` returns empty, and the same command on `e647d4f`, where a blank line separates
