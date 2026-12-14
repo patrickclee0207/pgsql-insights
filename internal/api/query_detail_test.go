@@ -22,9 +22,9 @@
 // The rest covers the four answers handleQueryDetail can give: 200 from a source
 // that has the row, 404 from one that does not (including through a wrapped
 // sentinel), 400 for each of the two parameter failures, and 503 for not-ready
-// and for a source that errors. The empty source answers two of those today and
-// a Phase 3 store answers all four, so the switch is tested at the width of the
-// switch, not the width of today's default.
+// and for a source that errors. The empty source answers two of them and the
+// Phase 3 store answers all four, so the switch is tested at the width of the
+// switch, not the width of the default this package still ships.
 //
 // There is no fixture-canonicality test here for the same reason queries_test.go
 // has none: dto/queries_test.go's TestQueriesFixtureIsCanonical already
@@ -261,8 +261,8 @@ func TestQueryDetailBodyCarriesTheListRow(t *testing.T) {
 }
 
 func TestQueryDetailEmptySourceIsNotFound(t *testing.T) {
-	// The default source's answer, which is every answer until Phase 3 assigns a
-	// store: 404, not 200-with-an-empty-object and not 503. The body must name the
+	// The default source's answer, which `cmd/pgsi/main.go:891` ended as the only
+	// one: 404, not 200-with-an-empty-object and not 503. The body must name the
 	// triple it looked for, because "no row for that fingerprint" without the
 	// fingerprint is an error a client cannot act on.
 	s := newQueryDetailServer(t, nil)

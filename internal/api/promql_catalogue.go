@@ -29,8 +29,8 @@
 //     spent a requirement preventing exactly that collision.
 //
 // PROVISIONAL, for the same reason and with the same caveat as the R9.11 rule
-// set: Phase 2's MetricHub does not exist yet, so most of these metric names are
-// ours rather than implemented. Where a name is already committed
+// set: Phase 2's MetricHub has since landed as `internal/metrics/metrics.go` and
+// renders R9.8's eight, so most of these names are still ours. Where a name is
 // (chart/templates/prometheusrule.yaml, R9.11) it is reused verbatim — the
 // rules and the catalogue cannot then disagree about what the exporter will
 // call execution time. Where R9.4/R9.5/R5.2 name a family with no committed
@@ -106,8 +106,8 @@ type CatalogueEntry struct {
 	// document's x-promql-catalogue.
 	Description string
 	// Implemented reports whether the metric already exists in the committed
-	// surface (the R9.11 rule set). false means the name is provisional and
-	// Phase 2's MetricHub must adopt it for this entry to answer anything.
+	// surface (the R9.11 rule set, and the collector's naming table for the
+	// system family). false means the name is provisional until it is minted.
 	Implemented bool
 }
 
@@ -217,7 +217,7 @@ func DefaultCatalogue() *Catalogue {
 
 	// R9.7's system family = the full R5.2 set. R5.2 names the families; the
 	// names below are derived from R9.2's prefix plus postgres_exporter's
-	// vocabulary, and are provisional until Phase 2's MetricHub ships them.
+	// vocabulary; the five in provisionalSystem below are the provisional half.
 	//
 	// pgsi_db_backends_by_wait_event is not a row here because A3 ruled the
 	// R4.3 rollup not a metric family (S50, implemented by A1's 9ff60c6 as
@@ -267,7 +267,7 @@ func DefaultCatalogue() *Catalogue {
 			ResultType:  ResultTypeVector,
 			Endpoint:    SystemMetricsPath,
 			Description: s.desc,
-			// Everything but the seven names in provisionalSystem is exported by
+			// Everything but the five names in provisionalSystem is exported by
 			// the collector now, so the loop's answer is the exception list, not
 			// the blanket false it carried while none of the set existed.
 			Implemented: !provisionalSystem[s.metric],

@@ -193,11 +193,11 @@ func (s *SamplePair) UnmarshalJSON(b []byte) error {
 
 // PromQLSource is where catalogue-mode series come from.
 //
-// Phase 2's MetricHub implements it. Until then NewPromQL installs an empty
-// source, which is what makes the pair shippable in Phase 5: the routes exist,
-// the catalogue is enumerated and tested, the response shape is fixed, and a
-// query that matches an entry answers with an empty result set instead of a
-// 500 about a store that does not exist yet. An empty result is the honest
+// The Phase 2 MetricHub was meant to implement it; it has since landed as
+// `internal/metrics/metrics.go` and does not — the hub renders R9.8's exposition,
+// a different surface — so NewPromQL still installs the empty source, which is
+// what makes the pair shippable: the routes exist, the catalogue is tested, and a
+// matching query answers empty rather than 500. An empty result is the honest
 // answer for a collector that has run no rounds; a 500 would be a lie about
 // *why* there is no data.
 type PromQLSource interface {

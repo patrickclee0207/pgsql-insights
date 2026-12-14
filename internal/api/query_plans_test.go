@@ -22,9 +22,9 @@
 // The rest covers the four answers handleQueryPlans can give: 200 from a source
 // that has samples, 404 from one that does not (including through a wrapped
 // sentinel), 400 for each of the two parameter failures, and 503 for not-ready
-// and for a source that errors. The empty source answers two of those today and
-// Phase 6b's capture answers all four, so the switch is tested at the width of
-// the switch, not the width of today's default.
+// and for a source that errors. The empty source answers two of them and
+// `store.Store` answers all four, so the switch is tested at the width of the
+// switch, not the width of the default this package still ships.
 //
 // There is no fixture-canonicality test here for the same reason
 // query_detail_test.go has none: dto/queries_test.go decodes

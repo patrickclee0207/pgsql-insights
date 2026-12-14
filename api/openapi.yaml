@@ -233,8 +233,8 @@ paths:
         #
         # Two 503 bodies in code, one response key in OpenAPI — the limitation
         # every entry above spells out: the readiness gate answers NotReady and
-        # a read that errors answers Unavailable. NotReady is the one reachable
-        # today, because the default source cannot error.
+        # a read that errors answers Unavailable. Both are reachable now that
+        # `cmd/pgsi/main.go:780` assigns `Config.ActiveQueries`.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -356,9 +356,9 @@ paths:
         '503':
           $ref: '#/components/responses/NotReady'
 
-        # One 503 body in code, as on every other authenticated route: the
-        # readiness gate's NotReady. The default source cannot error, so
-        # Unavailable is unreachable here for the same reason it is elsewhere.
+        # Two 503 bodies in code, one response key in OpenAPI, as on every other
+        # authenticated route: the readiness gate's NotReady and a source error's
+        # Unavailable. `cmd/pgsi/main.go:781` assigns the real source.
 
   /api/v1/insights/wait-events:
     get:
@@ -481,9 +481,9 @@ paths:
         #
         # Two 503 bodies in code, one response key in OpenAPI, the limitation
         # every entry above spells out: the readiness gate answers NotReady and
-        # a source that errors answers Unavailable. Both are reachable once
-        # cmd/pgsi assigns Config.WaitEvents; until then the default source
-        # cannot error, so NotReady is the only one.
+        # a source that errors answers Unavailable. Both are reachable now that
+        # `cmd/pgsi/main.go:782` assigns Config.WaitEvents; before it the default
+        # source could not error, so NotReady was the only one.
         '503':
           $ref: '#/components/responses/NotReady'
   /api/v1/clusters:
@@ -1568,11 +1568,11 @@ paths:
         (R16.8), so this entry describes a projection that already exists rather
         than authoring a third spelling of it.
 
-        Served today by an empty source — the interface-plus-empty-default shape
-        the series entry below documents, for the same reason: R3.2's rows come
-        from the Phase 3 query store and R14.7 forbids a documented route that
-        404s. The store replaces the default by assigning `Config.Queries`; the
-        handler, the path, the DTO and this entry do not change when it does.
+        Served by the Phase 3 query store, now assigned at
+        `cmd/pgsi/main.go:889`; before that the empty source the series entry
+        below documents stood in, for the reason R14.7 gives — a documented route
+        that 404s is a defect. The store replaced the default by assigning
+        `Config.Queries`, and the handler, path, DTO and this entry did not move.
 
         Sort keys are the eight column names plus `fingerprint`, `query`,
         `database`, `namespace`, `cluster` and `pgMajor` — every one of them a
@@ -1670,8 +1670,8 @@ paths:
         # Two 503 bodies in code, one response key in OpenAPI, exactly the
         # limitation the series entry below spells out: the readiness gate
         # answers NotReady and a store read that errors answers Unavailable, and
-        # a path item maps a status code to exactly one response. NotReady is the
-        # one reachable today, because the default source cannot error.
+        # a path item maps a status code to exactly one response. Both are
+        # reachable now that `cmd/pgsi/main.go:889` assigns the store.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -1703,13 +1703,13 @@ paths:
         route uses them as half of the key — one fact, two requirements, and a
         shared component could only carry one of the two.
 
-        Served today by a not-found source — the interface-plus-default shape the
-        entries above document, with the answer this route's shape allows: a list
-        with no store behind it can answer 200 with an empty page, an object
-        cannot, so every fingerprint answers 404 `NotFound` until Phase 3's store
-        is assigned to `Config.QueryDetail`. A 200 with a zero-value body would
-        render a page for a query that does not exist, and a 503 would claim the
-        store is unreadable when it is only empty.
+        Served by the Phase 3 store now assigned to `Config.QueryDetail` at
+        `cmd/pgsi/main.go:891`. Before it, the not-found source the entries above
+        document answered here: a list with no store behind it can answer 200
+        with an empty page, an object cannot, so every fingerprint answered 404
+        `NotFound`. A 200 with a zero-value body would render a page for a query
+        that does not exist, and a 503 would claim the store is unreadable when
+        it is only empty.
       x-status: implemented
       parameters:
         - name: fingerprint
@@ -1890,10 +1890,10 @@ paths:
         # Two 503 bodies in code, one response key in OpenAPI (a path item maps
         # a status code to exactly one response): the readiness gate, which
         # answers NotReady, and a series read that errors, which answers
-        # Unavailable. The ref names NotReady because that is the one reachable
-        # today — the default source cannot error — and Unavailable becomes the
-        # honest answer when Phase 3's store replaces it. R8.5 keeps the two
-        # codes apart precisely so "I have no answer yet" and "I asked and the
+        # Unavailable. The ref names NotReady — the reachable one while the empty
+        # default was the only source — and since `cmd/pgsi/main.go:890` assigned
+        # the Phase 3 store, Unavailable is reachable too. R8.5 keeps the two
+        # codes apart precisely so "I have no answer yet" and "I asked and the"
         # answer did not come" stay distinguishable; collapsing them here is
         # OpenAPI's limit, not the API's.
         '503':
@@ -1941,13 +1941,13 @@ paths:
         inline rather than `$ref`s because the shared Namespace and Cluster
         components say `required: false` and this route requires both.
 
-        Served today by a not-found source — the interface-plus-default shape
-        the entries above document — because R3.10's capture is Phase 6b's: every
-        fingerprint answers 404 `NotFound` until a store is assigned to
-        `Config.QueryPlans`. An empty `data` would be the honest answer for a
-        query row with no samples captured yet, and the default cannot tell that
-        row from one that does not exist; a real source can, and the two answers
-        are documented on `emptyQueryPlansSource`.
+        Served by the store now assigned to `Config.QueryPlans` at
+        `cmd/pgsi/main.go:913` — the capture R3.10 specifies has landed (A5's
+        `74c0cd7`). Before it the not-found source the entries above document
+        answered here. An empty `data` is the honest answer for a query row with
+        no samples captured yet, and the default could not tell that row from one
+        that does not exist; a real source can, and the two answers are
+        documented on `emptyQueryPlansSource`.
       x-status: implemented
       parameters:
         - name: fingerprint
@@ -1996,8 +1996,8 @@ paths:
         # Two 503 bodies in code, one response key in OpenAPI, exactly the
         # limitation the queries, series and detail entries above spell out:
         # the readiness gate answers NotReady and a store read that errors
-        # answers Unavailable. NotReady is the one reachable today, because the
-        # default source cannot error — its only answer is the 404 above.
+        # answers Unavailable. Both are reachable now that the store at
+        # `cmd/pgsi/main.go:913` replaced the default that could only 404.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -2037,12 +2037,12 @@ paths:
         rollup answers "which X accounts for the most load", so a
         cheapest-first first page answers it backwards.
 
-        Served by an empty source until cmd/pgsi assigns `Config.Tags`, the
+        `cmd/pgsi/main.go:892` assigns `Config.Tags` from the store, ending the
         interim the queries and active-queries entries document for the same
         reason (R14.7 forbids a documented route that 404s). The store's read
-        side already exists — internal/store/rollups.go's `Tags` — and now
-        asserts `api.TagsSource` at compile time, which is the one-line
-        assertion its own header pre-authorised for this commit.
+        side is internal/store/rollups.go's `Tags`, which asserts
+        `api.TagsSource` at compile time -- the one-line assertion its own header
+        pre-authorised for the commit that added it.
       x-status: implemented
       parameters:
         - $ref: '#/components/parameters/Namespace'
@@ -2131,8 +2131,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         # Two 503 bodies in code, one response key in OpenAPI, the limitation
         # every list entry above spells out: the readiness gate answers
-        # NotReady and a store read that errors answers Unavailable. NotReady
-        # is the one reachable today, because the empty source cannot error.
+        # NotReady and a store read that errors answers Unavailable.
+        # reachable now that `cmd/pgsi/main.go:892` assigns the field.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -2166,11 +2166,11 @@ paths:
         "which X accounts for the most load", so a cheapest-first first page
         answers it backwards.
 
-        Served by an empty source until cmd/pgsi assigns `Config.Databases`,
-        the interim the queries and active-queries entries document for the
-        same reason (R14.7 forbids a documented route that 404s). The store
-        method exists — internal/store/rollups.go:723 — and the api-side
-        interface is what lets cmd/pgsi wire it without a handler change.
+        `cmd/pgsi/main.go:902` assigns `Config.Databases` from the store,
+        ending the interim the queries and active-queries entries document for
+        the same reason (R14.7 forbids a documented route that 404s). The store
+        method is internal/store/rollups.go:723, and the api-side interface is
+        what let cmd/pgsi wire it without a handler change.
       x-status: implemented
       parameters:
         - $ref: '#/components/parameters/Namespace'
@@ -2268,8 +2268,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         # Two 503 bodies in code, one response key in OpenAPI, the limitation
         # every list entry above spells out: the readiness gate answers
-        # NotReady and a store read that errors answers Unavailable. NotReady
-        # is the one reachable today, because the empty source cannot error.
+        # NotReady and a store read that errors answers Unavailable.
+        # reachable now that `cmd/pgsi/main.go:902` assigns the field.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -2301,10 +2301,10 @@ paths:
         load columns and `lockWaitMs` — for the reason the tags entry gives for
         exhaustiveness on its own route. Default is `-loadByTotalTime`.
 
-        Served by an empty source until cmd/pgsi assigns `Config.Users`, the
-        interim the queries and active-queries entries document for the same
-        reason (R14.7 forbids a documented route that 404s). The store method
-        exists — internal/store/rollups.go:740.
+        `cmd/pgsi/main.go:903` assigns `Config.Users` from the store, ending
+        the interim the queries and active-queries entries document for the same
+        reason (R14.7 forbids a documented route that 404s). The store method is
+        internal/store/rollups.go:740, as that sentence predicted.
       x-status: implemented
       parameters:
         - $ref: '#/components/parameters/Namespace'
@@ -2392,8 +2392,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         # Two 503 bodies in code, one response key in OpenAPI, the limitation
         # every list entry above spells out: the readiness gate answers
-        # NotReady and a store read that errors answers Unavailable. NotReady
-        # is the one reachable today, because the empty source cannot error.
+        # NotReady and a store read that errors answers Unavailable.
+        # reachable now that `cmd/pgsi/main.go:903` assigns the field.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -2428,10 +2428,10 @@ paths:
         eight load columns and `lockWaitMs` — for the reason the tags entry
         gives for exhaustiveness on its own route. Default is `-loadByTotalTime`.
 
-        Served by an empty source until cmd/pgsi assigns
-        `Config.ClientAddresses`, the interim the queries and active-queries
-        entries document for the same reason (R14.7 forbids a documented route
-        that 404s). The store method exists — internal/store/rollups.go:760.
+        `cmd/pgsi/main.go:904` assigns `Config.ClientAddresses` from the store,
+        ending the interim the queries and active-queries entries document for
+        the same reason (R14.7 forbids a documented route that 404s). The store
+        method is internal/store/rollups.go:760, as that line predicted.
       x-status: implemented
       parameters:
         - $ref: '#/components/parameters/Namespace'
@@ -2499,8 +2499,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         # Two 503 bodies in code, one response key in OpenAPI, the limitation
         # every list entry above spells out: the readiness gate answers
-        # NotReady and a store read that errors answers Unavailable. NotReady
-        # is the one reachable today, because the empty source cannot error.
+        # NotReady and a store read that errors answers Unavailable.
+        # reachable now that `cmd/pgsi/main.go:904` assigns the field.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -2536,10 +2536,10 @@ paths:
         configured, `metrics.k8s.io` when only that exists,
         degraded-with-a-note when neither does, "Never render a blank chart
         without saying why" — and that is the source's contract, not this
-        handler's (internal/api/system.go:17-24 gives the division). Served by
-        an empty source until cmd/pgsi assigns `Config.System`, the interim
-        every earlier list entry documents (R14.7 forbids a documented route
-        that 404s).
+        handler's (internal/api/system.go:17-24 gives the division).
+        `cmd/pgsi/main.go:620` now assigns `Config.System` with the sourced
+        system reader, ending the interim every earlier list entry documents
+        (R14.7 forbids a documented route that 404s).
 
         Sort keys are all three of the DTO's json tags — `group`, `promql`,
         `value` (dto/system.go:171-173) — and the default is `group` ASCENDING,
@@ -2627,8 +2627,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         # Two 503 bodies in code, one response key in OpenAPI, the limitation
         # every list entry above spells out: the readiness gate answers
-        # NotReady and a store read that errors answers Unavailable. NotReady
-        # is the one reachable today, because the empty source cannot error.
+        # NotReady and a store read that errors answers Unavailable.
+        # reachable now that `cmd/pgsi/main.go:620` assigns `Config.System`.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -2688,11 +2688,11 @@ paths:
         R8.10's paging rules govern list routes, and this is not one
         (internal/api/system_metric.go:228-235).
 
-        Served by `emptySystemMetricSource` (internal/api/system_metric.go:159,
-        zero series) until cmd/pgsi assigns `Config.SystemMetric`. R5.3's S7 →
-        `metrics.k8s.io` → degraded-with-a-note chain is that side's work, and
-        the interface is deliberately the read and not the strategy, so the
-        handler never learns which tier answered.
+        `cmd/pgsi/main.go:620` assigns `Config.SystemMetric` as well, so the
+        emptySystemMetricSource at internal/api/system_metric.go:159 is no
+        longer what answers here. R5.3's S7 -> `metrics.k8s.io` ->
+        degraded-with-a-note chain is that side's work, and the interface is
+        deliberately the read and not the strategy, so the handler cannot tell.
       x-status: implemented
       parameters:
         - name: metric
@@ -2785,8 +2785,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         # Two 503 bodies in code, one response key in OpenAPI, the limitation
         # every list entry above spells out: the readiness gate answers
-        # NotReady and a read that errors answers Unavailable. NotReady is the
-        # one reachable today, because the empty source cannot error.
+        # NotReady and a read that errors answers Unavailable. Both are
+        # reachable now that `cmd/pgsi/main.go:620` assigns the field.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -2827,11 +2827,11 @@ paths:
         happened" backwards. The identity tiebreaker is the whole row here, and
         events.go's header gives the reason (no id on the type) and what that costs.
 
-        Served by an empty source until cmd/pgsi assigns `Config.Events`, the
-        interim every query-store route documents (R14.7 forbids a documented
-        route that 404s). The store method exists now -- 987e8cc's
+        `cmd/pgsi/main.go:908` assigns `Config.Events`, ending the interim
+        every query-store route documents (R14.7 forbids a documented route
+        that 404s). The store method is 987e8cc's
         `func (s *Store) Events` (internal/store/events.go:195, asserted at
-        internal/store/events.go:97) -- and the api-side interface is what lets
+        internal/store/events.go:97) -- and the api-side interface is what let
         cmd/pgsi wire it without a handler change. The producer side exists: the
         S11 watch and EventPublisher at `internal/collector/collector.go:495-496`.
       x-status: implemented
@@ -2897,8 +2897,8 @@ paths:
         # Two 503 bodies in code, one response key in OpenAPI, the limitation
         # every list entry above spells out: the readiness gate answers NotReady
         # and a store read that errors answers Unavailable. Both are reachable here
-        # once a store is assigned; until then the empty source cannot error, so
-        # NotReady is the only one.
+        # now that `cmd/pgsi/main.go:908` assigns `Config.Events`; before it the
+        # empty source could not error, so NotReady was the only one.
         '503':
           $ref: '#/components/responses/NotReady'
 

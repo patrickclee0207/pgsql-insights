@@ -165,11 +165,11 @@ type Config struct {
 	// per interface is what lets it — the reason QueryDetail and QueryPlans are
 	// separate fields too.
 	//
-	// Nothing assigns it yet. The remaining half is a producer that turns the
-	// collector's published samples into `dto.ExtensionPresenceView` rows, and
-	// until it exists every process answers the field empty exactly as it did
-	// before the seam existed; wiring cmd/pgsi's assignment is A1's call to make
-	// from their side, not a constraint this field places on their file.
+	// `cmd/pgsi/main.go:928` assigns it — `api.NewProbePresenceSource(pr, …)`, the
+	// producer that turns the collector's published samples into
+	// `dto.ExtensionPresenceView` rows. The field used to be the seam with nothing
+	// on the other side of it, and wiring cmd/pgsi's assignment was described as
+	// A1's call to make from their side, not a constraint this field places there.
 	ExtensionPresence ExtensionPresenceSource
 
 	// QueryDetail is R10.7's query detail (GET /api/v1/insights/queries/
@@ -180,8 +180,8 @@ type Config struct {
 	//
 	// It is a separate field from Queries because R8.2 has two routes here and
 	// QueryDetailSource is a separate interface, so a store can serve the list
-	// before the detail (and A5's Phase 3 store, which is being written now,
-	// assigns whichever of the two it has implemented without stubbing the other).
+	// before the detail (and A5's Phase 3 store, now assigned at
+	// `cmd/pgsi/main.go:891`, assigns both without either route being stubbed).
 	QueryDetail QueryDetailSource
 
 	// QueryPlans is R3.10's plan samples (GET /api/v1/insights/queries/

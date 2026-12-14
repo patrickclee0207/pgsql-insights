@@ -12,15 +12,15 @@
 //
 // # Why this route exists before its store does
 //
-// R3.2's rows come from the Phase 3 query store, which is not built yet. The
-// answer is the one series.go set for the identical problem: an interface
-// (QueryListSource), an empty default (emptyQuerySource), and a Config field
-// that falls back to it (server.go's `Queries`). That shape is what keeps R14.7
-// honest — "every documented route works" cannot be satisfied by a handler that
-// waits for data, because the document already lists the path and a path in
-// `paths` that 404s is a defect. The route is servable now and A5's store
-// replaces the default by assigning one field; nothing in the handler, the
-// path, the DTO or the document changes when it does.
+// R3.2's rows come from the Phase 3 query store, and `cmd/pgsi/main.go:889`
+// assigns it. The answer to the ordering problem was the one series.go set for
+// the identical problem: an interface (QueryListSource), an empty default
+// (emptyQuerySource), and a Config field that falls back to it (server.go's
+// `Queries`). That shape is what keeps R14.7 honest — "every documented route
+// works" cannot be satisfied by a handler that waits for data, because the
+// document already lists the path and a path in `paths` that 404s is a defect.
+// The store landed by assigning that one field, exactly as written: the handler,
+// the path, the DTO and the document did not change when it did.
 //
 // The alternative this file does not take is returning an empty page from a
 // handler with no source at all and no way to install one: that ships a route

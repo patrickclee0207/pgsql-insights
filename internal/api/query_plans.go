@@ -100,9 +100,9 @@ var ErrQueryPlansNotFound = errors.New("no query row for that fingerprint")
 // reason those two are separate from each other: R8.2's routes are separate, so a
 // store can serve one before the others, and merging them would force a store to
 // stub the routes it has not written in order to ship the one it has. R3.10's
-// capture is Phase 6b's, so this is the route whose real implementation is
-// furthest away — which is an argument for the interface existing now, so that
-// landing the capture is assigning a field rather than adding a route.
+// capture has since landed — `cmd/pgsi/main.go:913` assigns it (A5's `74c0cd7`) —
+// which is the argument above cashed: landing the capture was assigning a field,
+// not adding a route, and nothing in this file changed when it did.
 //
 // The method returns the samples rather than the envelope, which is what
 // QueryList and QuerySeries both do and for the reason queries.go states: a
