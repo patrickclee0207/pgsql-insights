@@ -7,7 +7,7 @@ import (
 // TestMetricFamilyVocabulary is the check the Go side has in place of the TS
 // union's exhaustiveness.
 //
-// `web/src/pages/SystemInsights.tsx:148` gets its guarantee from tsc: the
+// `web/src/pages/SystemInsights.tsx:149` gets its guarantee from tsc: the
 // `Record<MetricFamilyKey, "R5.3" | "R5.2">` cannot omit a member of the union
 // or name one outside it, which is the mechanism A3's S151 asked for (a card
 // naming a group that resolves to the wrong number). A Go `map[string]string`

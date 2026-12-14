@@ -38,6 +38,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ClientConfig } from "../api/client";
 import { FIXTURE_CLUSTERS, FIXTURE_GENERATED_AT } from "../api/fixtures";
 import type { Envelope, FleetRow, InstanceView, SystemGroupView } from "../api/types";
+import { pgsiMetricsSystem } from "../components/ChartToolbar";
 import { formatNumber, formatTimestamp, NULL_VALUE } from "../lib/format";
 import { DEFAULT_STATE, type UrlState } from "../state/urlState";
 import {
@@ -49,8 +50,7 @@ import {
   SUMMARY_CARDS,
   summaryCardValue,
   SystemInsightsPage,
-  TOOLBAR,
-  ZOOM_NOTE,
+  defaultChartWindow,
   type SummaryCard,
   type SystemInsightsPageProps,
 } from "./SystemInsights";
@@ -304,37 +304,75 @@ describe("R5.2 and R5.3's metric groups", () => {
 /* ── 4. R5.6's toolbar and R5.7's selector ─────────────────────────────────── */
 
 describe("R5.6's chart toolbar", () => {
-  it("renders the three export buttons disabled, each naming what it needs", () => {
-    const { container } = renderPage();
-    const buttons = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('[data-panel="system-chart"] .card-actions button'),
-    );
-    expect(buttons).toHaveLength(TOOLBAR.length);
-    for (const button of buttons) {
-      expect(button.disabled).toBe(true);
-      // A control that is inert without saying why is R10.12's failure mode in
-      // button form; the title names the field that would enable it.
-      expect(button.getAttribute("title")).toMatch(/disabled, needs /);
-    }
-  });
+  // The controls themselves — their labels, their disabled reasons, the CSV they
+  // build, the link they make — are `ChartToolbar.test.tsx`'s. What is tested here
+  // is the wiring: that the chart card renders one per chart, titled with the
+  // group, and feeds it the fields the requirement names (the group's label, the
+  // row's PromQL, the card's window).
 
-  it("enables them once the group has a series, and drops the reason", () => {
+  it("renders one toolbar inside the chart card, titled with the group", () => {
     const { container } = renderPage({ fixtureOverride: FULL });
-    const buttons = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('[data-panel="system-chart"] .card-actions button'),
-    );
-    for (const [i, button] of buttons.entries()) {
-      expect(button.disabled).toBe(false);
-      expect(button.getAttribute("title")).toBe(TOOLBAR[i]?.label);
-    }
+    const card = container.querySelector('[data-panel="system-chart"]');
+    const title = card?.querySelector("h2#si-chart-title")?.textContent ?? "";
+    // The card's `aria-labelledby` points at the heading the toolbar renders, so
+    // the heading has to keep the id the section names.
+    expect(title.length).toBeGreaterThan(0);
+    const toolbar = card?.querySelector('[data-role="chart-toolbar"]');
+    expect(toolbar?.getAttribute("aria-label")).toBe(`${title} chart toolbar`);
+    // R5.6's four controls, and the count is the requirement's: "per chart, not
+    // per page" means the card has its own set, not the page's. Three are buttons
+    // and one is a link, so the element count and the control count differ here —
+    // the earlier page-level toolbar had three buttons and a sentence.
+    expect(toolbar?.querySelectorAll("button, a").length).toBe(4);
+    expect(toolbar?.querySelector('[data-role="zoom"]')).not.toBeNull();
+    expect(toolbar?.querySelector('[data-role="download-png"]')).not.toBeNull();
+    expect(toolbar?.querySelector('[data-role="download-csv"]')).not.toBeNull();
+    expect(toolbar?.querySelector('[data-role="deep-link"]')).not.toBeNull();
   });
 
-  it("states the zoom gesture in prose, since it is not a button", () => {
+  it("links out with the row's own PromQL over the window the card holds", () => {
+    const { container } = renderPage({ fixtureOverride: FULL });
+    const card = container.querySelector('[data-panel="system-chart"]');
+    const groupKey = card?.getAttribute("data-group") ?? "";
+    const row = FULL.data.find((v) => v.group === groupKey);
+    const link = card?.querySelector('[data-role="deep-link"]');
+    // R10.10's ruling: this route is the R5.6 toolbar's external-link target, and
+    // the page builds it from `SystemGroupView.promql` — the query the number came
+    // from, not a page-level URL.
+    expect(link?.tagName).toBe("A");
+    expect(link?.getAttribute("href")).toBe(
+      pgsiMetricsSystem(row?.promql ?? "", defaultChartWindow(FULL.meta.generatedAt)),
+    );
+  });
+
+  it("disables the controls the payload cannot power, each naming what it needs", () => {
+    const { container } = renderPage({ fixtureOverride: FULL });
+    const card = container.querySelector('[data-panel="system-chart"]');
+    // The plot and the series rows are Phase 7's, so PNG and CSV are inert here —
+    // and R10.12's rule is that an inert control names the field it is missing
+    // rather than sitting there doing nothing.
+    for (const role of ["download-png", "download-csv"]) {
+      const button = card?.querySelector<HTMLButtonElement>(`button[data-role="${role}"]`);
+      expect(button?.disabled).toBe(true);
+      expect(button?.getAttribute("title")).toMatch(/disabled, needs /);
+    }
+    // The zoom is enabled because the card holds a window to change, and the
+    // status line under the plot states the gesture in prose (R5.6's first
+    // control is a gesture, so it has a sentence as well as a button).
+    expect(card?.querySelector<HTMLButtonElement>("button[data-role='zoom']")?.disabled).toBe(false);
+    expect(card?.querySelector("[data-role='zoom-status']")?.textContent).toContain(
+      "Drag-to-zoom is a gesture on the plot",
+    );
+  });
+
+  it("disables the link too when the group has no row, so there is no PromQL", () => {
     const { container } = renderPage();
-    // R5.6 names four controls and only three are buttons; the fourth is a
-    // gesture on a plot that does not exist yet.
-    expect(screen.getByText(ZOOM_NOTE)).toBeInTheDocument();
-    expect(container.querySelectorAll('[data-panel="system-chart"] .card-actions button')).toHaveLength(3);
+    // The other half of R10.12's pair: with no row there is no query to link with,
+    // and the control says that instead of linking to an empty expression.
+    const link = container.querySelector('[data-panel="system-chart"] [data-role="deep-link"]');
+    expect(link?.tagName).toBe("SPAN");
+    expect(link?.getAttribute("aria-disabled")).toBe("true");
+    expect(link?.getAttribute("title")).toMatch(/disabled, needs /);
   });
 });
 

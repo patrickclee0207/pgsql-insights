@@ -60,7 +60,7 @@
  * is stated per slot and shipped in the parts that exist today:
  *
  *   - **hover**: every card here derives its `title` from the same table that
- *     renders its visible text (`SUMMARY_CARDS`, `METRIC_GROUPS`, `TOOLBAR`) —
+ *     renders its visible text (`SUMMARY_CARDS`, `METRIC_GROUPS`) —
  *     never a second string, the rule
  *     `web/src/components/ResourceLoadPanel.tsx:157-161` states for its own
  *     tooltip. The plots' crosshair-plus-all-series tooltip arrives with the
@@ -85,6 +85,7 @@ import { FIXTURE_CLUSTERS, FIXTURE_GENERATED_AT } from "../api/fixtures";
 import type { Envelope, FleetRow, SystemGroupView } from "../api/types";
 import { buildPath, type PageProps } from "../routes";
 import { formatNumber, formatTimestamp, NULL_VALUE } from "../lib/format";
+import { ChartToolbar, type TimeWindow } from "../components/ChartToolbar";
 import { LoadSourcePending } from "../components/LoadBars";
 import {
   copyFor,
@@ -333,37 +334,13 @@ export const FULL_SYSTEM_ENVELOPE: Envelope<SystemGroupView> = {
   },
 };
 
-/** R5.6's per-chart toolbar, in the requirement's order.
- *
- *  R5.6's sentence names four things and only three of them are buttons:
- *  "drag-to-zoom a time range, **Download PNG**, **Download CSV**, and 'View in
- *  Prometheus/Grafana' deep link built from the panel's PromQL. Cloud SQL offers
- *  exactly these three; we match them per chart, not per page." Drag-to-zoom is a
- *  gesture on the plot, so it has no button and the chart card states it in prose
- *  (`ZOOM_NOTE`); the three exports are buttons, and R10.10's parenthetical —
- *  "(zoom / PNG / CSV / external link)" — is the same four.
- *
- *  All three are `disabled` while the group has no series, and each one's `title`
- *  names the field that would enable it. A control that is inert without saying
- *  why is R10.12's failure mode in button form; a control that names its own
- *  missing input is the same argument the panel one up the page makes in prose. */
-export const TOOLBAR: readonly { label: string; needs: string }[] = [
-  {
-    label: "Download PNG",
-    needs: "a rendered plot — the export is an image of the chart",
-  },
-  {
-    label: "Download CSV",
-    needs: "the series rows — R5.6's CSV is the plotted data",
-  },
-  {
-    label: "View in Prometheus/Grafana",
-    needs: "the panel's PromQL, which `SystemGroupView.promql` will carry",
-  },
-];
-
-/** R5.6's first control, which is a gesture and so cannot be a button. */
-export const ZOOM_NOTE = "Drag-to-zoom is a gesture on the plot; there is no plot yet.";
+/* R5.6's per-chart toolbar used to be a list here: three disabled buttons and a
+ * sentence for the fourth control, because the page had no plot to hang them on.
+ * It is `web/src/components/ChartToolbar.tsx` now, and `GroupChart` at the bottom
+ * of this file renders one per chart — "we match them per chart, not per page".
+ * The requirement's four controls, their disabled reasons, and the wording of
+ * each one's `title` all moved with it; R10.10's parenthetical "(zoom / PNG / CSV
+ * / external link)" is the same four this component renders. */
 
 /** R5.7's cap, from its sentence: "Compare up to 5 instances on one chart
  *  (Cloud SQL parity)". */
@@ -663,6 +640,26 @@ function MetricTabs({
 
 /* ── the selected group's chart slot, with its R5.6 toolbar ─────────────────── */
 
+/** The range a chart shows before anyone zooms: the hour ending at the payload's
+ *  own `meta.generatedAt`.
+ *
+ *  R5.6's toolbar needs a window to narrow, and the only timestamp this page has
+ *  is the envelope's — so the window is derived from it rather than invented as
+ *  "the last hour", which against a fixture dated 2023 would be a window the data
+ *  is not in. An unparseable `generatedAt` yields the epoch, which
+ *  `formatTimestamp` renders as a date and not as a guess. */
+export function defaultChartWindow(generatedAt: string): TimeWindow {
+  const ms = Date.parse(generatedAt);
+  const end = Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+  return { start: end - 3600, end };
+}
+
+/** R5.6's chart card for the selected group: the heading, the toolbar, the note,
+ *  the plot frame and the zoom status line — all of them `ChartToolbar`'s.
+ *
+ *  The card keeps its own `<section>` because the `data-panel`/`data-group`/
+ *  `data-state` attributes and the `aria-labelledby` are this page's contract with
+ *  its own tests; everything inside the section is the component's. */
 function GroupChart({
   group,
   system,
@@ -672,6 +669,12 @@ function GroupChart({
 }): ReactElement {
   const row = system === null ? undefined : system.data.find((v) => v.group === group.key);
   const hasSeries = row !== undefined;
+  // The range lives here and not in the toolbar: the toolbar asks for a new one
+  // when the user drags, and this card decides whether to take it. Seeded from
+  // the payload's own generated-at (see `defaultChartWindow`).
+  const [window_, setWindow] = useState<TimeWindow>(() =>
+    defaultChartWindow(system?.meta.generatedAt ?? FIXTURE_GENERATED_AT),
+  );
 
   return (
     <section
@@ -681,38 +684,22 @@ function GroupChart({
       data-state={hasSeries ? "ready" : "unavailable"}
       aria-labelledby="si-chart-title"
     >
-      <div className="card-head">
-        <h2 className="card-title" id="si-chart-title">
-          {group.label}
-        </h2>
-        <div className="card-actions">
-          {TOOLBAR.map((control) => (
-            <button
-              key={control.label}
-              type="button"
-              className="btn btn-xs"
-              disabled={!hasSeries}
-              title={hasSeries ? control.label : `${control.label}: disabled, needs ${control.needs}.`}
-            >
-              {control.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <p className="card-note">
-        {group.measures} · {group.source}
-      </p>
-
-      <div className="chart-frame">
-        <p className="chart-empty">
-          {hasSeries
+      <ChartToolbar
+        titleId="si-chart-title"
+        title={group.label}
+        // R5.6's link source. `SystemGroupView.promql` is the query the number
+        // came from; with no row there is no query, and the control says so
+        // rather than linking to an empty expression.
+        promql={row?.promql ?? ""}
+        window={window_}
+        onWindowChange={setWindow}
+        note={`${group.measures} · ${group.source}`}
+        emptyNote={
+          hasSeries
             ? `The ${group.label.toLowerCase()} chart is Phase 7's to draw; the slot is named here.`
-            : `No ${group.label.toLowerCase()} series has been fetched — web/src/api/client.ts has no fetcher for ${group.source}'s family yet, so the frame carries a sentence instead of a plot (R10.13).`}
-        </p>
-      </div>
-
-      <p className="card-note">{ZOOM_NOTE}</p>
+            : `No ${group.label.toLowerCase()} series has been fetched — web/src/api/client.ts has no fetcher for ${group.source}'s family yet, so the frame carries a sentence instead of a plot (R10.13).`
+        }
+      />
     </section>
   );
 }

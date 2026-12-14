@@ -2105,3 +2105,31 @@ kbd {
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
+
+/* --- R5.6's chart toolbar ------------------------------------------------- */
+
+/* The two rules the toolbar needs that its markup cannot get from the element
+   tag. `.card-actions` gives the cluster its flex row and gap, and a real
+   `<button>` sizes itself; the deep link is an `<a>`, and `.btn` declares no
+   `display`, so an anchor stays inline and its vertical padding stops sizing
+   the box — the button and the link in one toolbar would render at two
+   different heights. Inline-flex is what a button is, spelled for the anchor. */
+.chart-toolbar .btn {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The drag-to-zoom selection band. It takes the chart's own two chrome tokens
+   — the gridline as the fill between the handles, the baseline as the handle
+   edge — so the selection belongs to the plot it selects and the file gains no
+   new colour value. `pointer-events: none` because the band is drawn under a
+   drag that is still moving: a band that captures the pointer stops being a
+   selection and starts being an obstacle. */
+.chart-selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--gridline);
+  border-inline: 1px solid var(--baseline);
+  pointer-events: none;
+}
