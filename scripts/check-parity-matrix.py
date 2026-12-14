@@ -627,7 +627,7 @@ def grade_cite(kind, path, s, e, head, target, vs, claims=()):
         return f"{path}:{s}-{e} — end precedes start"
     if not vs:
         return f"{path}: no readable version"
-    for v in vs:
+    for v in vs[:1]:                           # A3's S275: grade the current copy only
         if e > len(v):
             why = f"{path}:{s}-{e} — {target} has {len(v)} lines"
         elif not v[s - 1].strip():             # A3's S118: a blank line cannot be what a cite names
