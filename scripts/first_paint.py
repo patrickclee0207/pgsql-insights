@@ -11,7 +11,7 @@ R13.3 (requirements.md:268) restates the same number as its own second clause �
 "first UI paint **< 1.5 s** (R10.14)" — and `scripts/latency-check.py`, the
 artifact for R13.3's *first* clause, cannot answer it either: it times HTTP
 round-trips with urllib and opens no browser, so it produces no paint entry. Its
-`--json` block for the clause (`scripts/latency-check.py:624-629`) used to say
+`--json` block for the clause (`scripts/latency-check.py:646-651`) used to say
 `measured: false` and explain why; it now says `measured: true` with
 `by: scripts/first_paint.py`, which is this file.
 
@@ -24,7 +24,7 @@ document, not an endpoint. The module is imported anyway, for the four things it
 is the only copy of: `open_port_forward` (the Service-forwarding recipe
 `Makefile:356`'s `verify` uses), `probe_live`/`fixture_values` (live-first,
 fixture-second values for the path parameters routes.ts spells `:ns`/`:name`),
-`percentile` — whose docblock at `scripts/latency-check.py:406-418` records the
+`percentile` — whose docblock at `scripts/latency-check.py:428-440` records the
 `-(-pct // 100 * n)` bug that made the first version report `p50 == p95` on
 every row, a bug worth keeping in one file rather than two — and the two
 document parsers `--check-table` needs (`documented_paths`, `planned_paths`), so
@@ -302,7 +302,7 @@ def browser_url(base: str, route: UIRoute, values: dict[str, dict[str, str]]) ->
     `:ns` and `:name` come from the clusters row. Query Detail is the exception:
     its path names a cluster *and* a fingerprint, and taking the pair from two
     collections yields a combination that exists in neither fixture — the exact
-    mistake `scripts/latency-check.py:334-337` records on the API side
+    mistake `scripts/latency-check.py:356-359` records on the API side
     ("pairing a queries fingerprint with a clusters name produced a
     namespace/cluster pair that exists in neither fixture, and a URL like that
     measures a 404"). The queries row carries namespace, cluster and fingerprint

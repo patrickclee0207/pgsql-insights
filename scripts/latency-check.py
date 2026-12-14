@@ -291,6 +291,27 @@ ENDPOINTS: list[Endpoint] = [
         "namespace={namespace}&cluster={name}",
         "clusters",
     ),
+    # R5.9's events timeline — the route R8.2's catalogue lists and
+    # `internal/api/events.go:92` names with `EventsPath`, the last of the twenty
+    # to get a handler. No params: `internal/api/events.go:141` states the route
+    # takes all eight shared parameters with none inlined as required, so a
+    # fleet-wide request merging every cluster's events is a real answer and the
+    # row needs no param source.
+    Endpoint("GET /api/v1/events", "R8.2", "cached"),
+    # R4.3's wait-event rollup — `internal/api/wait_events.go:1`'s own header, and
+    # the path `api/openapi.yaml:363` files under `paths`. Its source is
+    # `cmd/pgsi/activity_source.go:244`'s WaitEvents, which runs the same live
+    # `CollectSessions` round as the active-queries row above rather than reading a
+    # stored rollup, so this row's latency is a PG round plus the projection — the
+    # same caveat the row above records for its own route, and R9.1's plane rule
+    # still puts the answer on the API side.
+    Endpoint(
+        "GET /api/v1/insights/wait-events",
+        "R8.2",
+        "cached",
+        "namespace={namespace}&cluster={name}",
+        "clusters",
+    ),
     # --- proxy: R8.3's PromQL pair ------------------------------------------
     # The PromQL is `pgsi_up`, the R9.2 up-ness gauge this product exports for
     # itself: it is the one query guaranteed to have a result, so the timing
@@ -310,10 +331,11 @@ ENDPOINTS: list[Endpoint] = [
     Endpoint("GET /debug/pprof/profile", "R8.7", "infra"),
     Endpoint("GET /debug/pprof/symbol", "R8.7", "infra"),
     Endpoint("GET /debug/pprof/trace", "R8.7", "infra"),
-    # R8.2 names /insights/wait-events and /insights/recommendations, and
-    # `api/x-planned-paths.yaml` still files them as planned: no handler is
-    # registered, so there is no route to measure and no row here. The
-    # openapi_gen_test.go `want` list agrees — neither path is in it.
+    # R8.2's two remaining insights routes split in two: /insights/wait-events has
+    # a handler now (`internal/api/wait_events.go:86`'s const, row above), while
+    # `api/x-planned-paths.yaml:166` still files /insights/recommendations as
+    # planned, so that one has no route to measure and no row here. The
+    # openapi_gen_test.go `want` list agrees — the first is in it, the second is not.
 ]
 
 
