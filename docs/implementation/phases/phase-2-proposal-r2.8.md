@@ -67,7 +67,7 @@ carry the role form A3's ruling makes primary whenever a dedicated credential is
 | `<>` or `IS DISTINCT FROM` for the application_name filter | `IS DISTINCT FROM` | 0.86 | `application_name` is nullable, and a comparison against `NULL` evaluates to `NULL`, so `application_name <> 'pgsi-collector'` drops every session that never set a name — background workers and any session the operator did not name — which is a wider exclusion than "exclude *our own* sessions". The test asserts the operator's own name is excluded and that no plain `<>`/`!=` form appears, so the choice is pinned rather than implied. |
 | Where SQL-string quoting lives | `internal/collector/sql.go`'s new `quoteSQLLiteral` | 0.84 | Both callers build their `WHERE` through this file's `QuerySpec`, and `ValidateProjection` validates a spec's `Where` but never quotes it, so a role named `o'brien` would otherwise reach the query as `<> 'o'brien'` and fail at parse time. Putting it in each collector instead would be two copies of the same escape rule. |
 | Does this change R13.1's round-trip count | no | 0.88 | §4-D20 counts queries issued, and this change alters a `WHERE` string on queries the collectors already issue — no new `Begin`, no extra query. `cmd/pgsi/budget_test.go`'s measured 23 (A1, `194aaa9`) is unchanged because `TestSQLConfigThreadsToTheOpener` counts `Begin`s per `Desc.ViewGroups`, and neither edit adds a view group or a transaction. |
-| Which of the five files are mine | `statements.go` and `statements_test.go` are A5's; `sql.go`, `activity.go`, `activity_test.go` are A1's | 0.95 | `docs/agents.md:75` gives A5 `internal/query/`, `internal/store/` and the `pg_stat_statements` collector; the other three belong to `docs/agents.md:58`. They are staged by pathspec and named in the commit message, per the shared-tree rule. |
+| Which of the five files are mine | `statements.go` and `statements_test.go` are A5's; `sql.go`, `activity.go`, `activity_test.go` are A1's | 0.95 | `docs/agents.md:62` gives A5 `internal/query/`, `internal/store/` and the `pg_stat_statements` collector; the other three belong to `docs/agents.md:58`. They are staged by pathspec and named in the commit message, per the shared-tree rule. |
 
 ## 4. Questions for you
 
@@ -103,7 +103,7 @@ rather than left to be discovered.
 
 ## 6. Plan
 
-- **Owner:** `A5` (`docs/agents.md:75`); `internal/collector/sql.go`, `activity.go` and
+- **Owner:** `A5` (`docs/agents.md:62`); `internal/collector/sql.go`, `activity.go` and
   `activity_test.go` are A1-owned (`docs/agents.md:58`) and are staged by pathspec with that
   disclosure in the commit message
 - **Files:** `internal/collector/sql.go` (`quoteSQLLiteral`), `internal/collector/activity.go`
