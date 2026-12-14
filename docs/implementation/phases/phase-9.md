@@ -71,7 +71,7 @@ whole difference between this section and `docs/implementation/phases/phase-8.md
 A1's self-assessment filed in the reviewer's slot and its own first paragraph says so; the entry
 here is the reviewer's, written after the review ran, in the commit that carries the review's
 findings. That ordering — review, then entry, then the commit carrying both — is the policy
-`docs/agents.md:125` records as this slot's own observed failure mode when it is inverted, and this
+`docs/agents.md:137` records as this slot's own observed failure mode when it is inverted, and this
 phase is the first of A4's three where the entry and the review are not the same artifact.
 
 **Scope, as a file list rather than as "Phase 9 reviewed."** The docs artifacts the phase's own

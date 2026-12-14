@@ -55,7 +55,7 @@ names, restricted to what A1's pathspec can land: `internal/collector/pooler.go`
 `internal/collector/pooler_clients.go`, `internal/collector/bloat.go`, `internal/collector/events.go`
 (with `pooler_test.go`, `bloat_test.go`, `events_test.go`), `internal/api/dto/clusters.go`,
 `internal/api/dto/events.go`, and `cmd/pgsi/main.go`'s `newRegistry()`. Not in scope and not
-claimed: `internal/store`'s missing `Events` method (A5's file — reported, not edited), every `web/`
+claimed: `internal/store`'s `Events` method (A5's file, `internal/store/events.go:195` — `func (s *Store) Events`, landed in `987e8cc` after this entry was written; `A3's S298`), every `web/`
 artifact (A4's and A6's halves), and R7.1 and R7.3, which v0.2.0 moved out of this phase to Post-0.1.
 
 **What was checked, and with which instrument.**
