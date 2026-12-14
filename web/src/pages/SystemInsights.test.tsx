@@ -247,14 +247,14 @@ describe("R5.1's summary cards", () => {
     expect(cpuTile.querySelector(".stat-value")?.textContent).toBe(`${NULL_VALUE}R5.3`);
     expect(cpuTile.querySelector(".pending-marker")?.textContent).toBe("R5.3");
 
-    // Log errors has no group at all, so once a payload exists it has no value
-    // to read: R5.1's `not configured` answer belongs to the no-payload case.
-    // R10.4's marker still names the pending source — R5.10, per `cardSource`.
+    // A3's S274 (`docs/reviews/finding-index.md:394`): the answer comes from the flag,
+    // not the payload — R5.1's [A] clause with R5.10's default `off` answers
+    // `not configured` either way, and a value leaves no room for R10.4's marker.
     const logErrors = SUMMARY_CARDS.find((c) => c.key === "logErrors") as SummaryCard;
-    expect(summaryCardValue(logErrors, osOnly)).toBe(NULL_VALUE);
+    expect(summaryCardValue(logErrors, osOnly)).toBe("not configured");
     const tile = tileFor(container, logErrors.label) as Element;
-    expect(tile.querySelector(".stat-value")?.textContent).toBe(`${NULL_VALUE}R5.10`);
-    expect(tile.querySelector(".pending-marker")?.textContent).toBe("R5.10");
+    expect(tile.querySelector(".stat-value")?.textContent).toBe("not configured");
+    expect(tile.querySelector(".pending-marker")).toBeNull();
   });
 });
 

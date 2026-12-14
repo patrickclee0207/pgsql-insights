@@ -283,9 +283,9 @@ export function summaryCardValue(
   card: SummaryCard,
   system: Envelope<SystemGroupView> | null,
 ): string {
-  if (system === null) {
-    return card.key === "logErrors" ? "not configured" : NULL_VALUE;
-  }
+  // A3's S274 (`docs/reviews/finding-index.md:394`) — the flag decides this card.
+  if (card.key === "logErrors") return "not configured";
+  if (system === null) return NULL_VALUE;
   if (card.group === null) return NULL_VALUE;
   const row = system.data.find((v) => v.group === card.group);
   return formatNumber(row === undefined ? null : row.value);
