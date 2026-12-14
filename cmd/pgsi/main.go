@@ -1267,6 +1267,15 @@ func openStoreFile(path string, cfg store.Config) (sinkBundle, error) {
 		sink: st, storeSize: st, perQuery: st, tagMetrics: st,
 		queries: st, series: st, detail: st, tags: st,
 		databases: st, users: st, clientAddresses: st, events: st,
+		// store is set here for the reason the field's docblock gives: it is the
+		// one member of the bundle that is the concrete *store.Store rather than a
+		// narrower interface over it, and runRetention's gate (main.go:956) reads
+		// it. Omitting it left that gate false for both profiles, so the SQLite
+		// retention loop the comment above it announces never ran — the bug the
+		// gate was written to fix stayed live. sink_bundle_test.go is what caught
+		// it: TestOpenSinkProfiles only checks the twelve interface fields, and
+		// every one of those passed while store was nil.
+		store: st,
 		close: st.Close,
 	}, nil
 }
