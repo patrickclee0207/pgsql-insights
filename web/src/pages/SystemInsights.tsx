@@ -447,6 +447,8 @@ export function SystemInsightsPage(props: SystemInsightsPageProps): ReactElement
 
       <SummaryCards system={system} />
 
+      <ReplicationSection cluster={cluster} />
+
       <MetricTabs groupKey={group.key} onSelect={setGroupKey} />
 
       <GroupChart group={group} system={system} />
@@ -763,6 +765,272 @@ function CompareSelector({
         across scrapes. The selection is page state: R10.16&apos;s URL grammar has no
         slot for it.
       </p>
+    </section>
+  );
+}
+
+/* ── R5.5's replication section ─────────────────────────────────────────────── */
+
+/* R5.5 (requirements.md:129) leaves two things unspelled, and both answers are
+ * visible in the DOM, so they are stated here rather than discovered in a diff.
+ *
+ * 1. WHAT "EMPTY" RENDERS AS. The sentence's own words are "an empty replication
+ *    section with an explanation (not a broken chart)", which rules out the two
+ *    readings it does not name: the section is not *absent* on a single-instance
+ *    cluster — the sentence says it renders — and it does not render the lone
+ *    instance as a one-node topology, because a topology is a set of replication
+ *    relationships and this cluster has none. The card is always present, its
+ *    table is empty, and the sentence beside it says why empty is the correct
+ *    answer rather than a missing one. That is R10.12's rule for this exact input
+ *    (requirements.md:209 names "a single-instance cluster" as one of the four
+ *    states the reference environment guarantees) and R10.13's
+ *    (requirements.md:210) is the same rule on the other axis: "no chart renders
+ *    as a blank box without a one-line explanation". R10.5
+ *    (requirements.md:202) is the row that puts this card on the page at all —
+ *    "Plus the R5.1 summary cards, a replication topology view sourced from S4
+ *    (R5.5), and instance chips with roles" — and the card sits where that
+ *    sentence puts it, between the summary cards and the rest of R10.10's body.
+ *
+ * 2. WHERE `replicationInfo[]` COMES FROM. Not from the contract.
+ *    `web/src/api/types.ts` mirrors `internal/api/dto/*.go` field-for-field
+ *    (R16.8) and has no replication type in it: the only string in the file
+ *    containing the word is `replicationTLSSecret` (`web/src/api/types.ts:250`),
+ *    a certificate secret name. The Go side says the same outright —
+ *    `internal/collector/replication.go:140` — "there is no replicationInfo
+ *    reader in the tree to declare". So the prop below is optional, the page
+ *    passes nothing, and the entry type is declared here rather than in
+ *    `web/src/api/types.ts`. That is the interim-type rule requirements.md:207
+ *    prescribes for exactly this hole — "declare the type in the component from
+ *    the requirement's own sentence, mark it the standing ask on A2, and move it
+ *    to `web/src/api/types.ts` when the Go DTO does" — with
+ *    `web/src/components/ResourceLoadPanel.tsx:59-64` as the shipped precedent.
+ *    Inventing the shape in `types.ts` ahead of the Go DTO is the class R16.8
+ *    mints rows from, so the type lives here and moves when the DTO does.
+ *
+ *    What the contract does carry is the topology's *shape*: `instances`
+ *    (`web/src/api/types.ts:377`), `currentPrimary` (`web/src/api/types.ts:385`)
+ *    and `instanceList` (`web/src/api/types.ts:400`), each pod carrying its own
+ *    `role` (`web/src/api/types.ts:205`, the `InstanceRole` union at
+ *    `web/src/api/types.ts:198`). So the section renders the topology from S1 and
+ *    names S4 as the missing source of the streaming columns, instead of
+ *    rendering replica relationships the API has never returned.
+ *
+ * The measured shape of "empty", from the captured S4 documents. The
+ * two-instance cluster's document has 27 keys and names `replicationInfo`
+ * (`testdata/pg-status/ai-api-gateway__rev-proxy-pg-2__8000.json:1`) — the "27
+ * verified fields" R5.5's sentence counts. The captured document for the cluster
+ * that sentence names, cookbook, has 24, and the three it lacks are
+ * `replicationInfo`, `replicationSlotsInfo` and `lastFailedWAL`. So on a
+ * single-instance cluster "empty" is not an empty array on the wire, it is the
+ * key's absence — Go's `omitempty` on a nil slice — and a reader looking only at
+ * that field cannot tell "no replicas" from "not collected". Which is why the
+ * explanation is built from the cluster's instance count and not from the
+ * array's presence: the count is what makes a cluster single-instance, and the
+ * array's absence is the consequence being reported, not the diagnosis.
+ */
+
+/** One entry of S4's `replicationInfo[]`, the array R5.5 names as the topology's
+ *  source.
+ *
+ *  The field set and their spellings come from the captured document itself, not
+ *  from a guess: eleven fields, all of them strings. `applicationName` and
+ *  `state` are the two the section joins on and renders, so they are required;
+ *  the nine after them are `omitempty` strings on the Go side, where an empty
+ *  value is absent from the document rather than `""`, which is why they are
+ *  optional here — the same reason `currentPrimary` (`web/src/api/types.ts:385`)
+ *  is `string | undefined` and not `string`.
+ *
+ *  This is the interim type, declared in the component and not in
+ *  `web/src/api/types.ts`, for the reason in the block above. */
+export interface ReplicationInfoEntry {
+  /** The replica's `application_name`, which for a CNPG cluster is its pod name
+   *  (`rev-proxy-pg-1`) — the value that joins an entry to an instance row. */
+  applicationName: string;
+  /** PG's own streaming vocabulary (`streaming`, `startup`, `catchup`, `backup`,
+   *  `stopping`, `quorumcatchup`). `string`, not a union: a PG release can add a
+   *  member and the mirror's job is to render the unfamiliar answer, not to
+   *  refuse to compile it. */
+  state: string;
+  receivedLsn?: string;
+  writeLsn?: string;
+  flushLsn?: string;
+  replayLsn?: string;
+  /** PG's `HH:MM:SS[.uuuuuu]` duration strings, passed through. R10.21's rule
+   *  governs instants and their zone; a lag is a duration, so there is no zone to
+   *  render and no `formatTimestamp` call to make. */
+  writeLag?: string;
+  flushLag?: string;
+  replayLag?: string;
+  /** `async` | `quorum` | `sync` | `potential`, same reasoning as `state`. */
+  syncState?: string;
+  syncPriority?: string;
+}
+
+/** The three shapes R5.5's sentence covers. `single-instance` is the one it
+ *  names; `topology` is the one it names for every other cluster;
+ *  `no-instances` is the residue — a cluster whose pod list is empty has no
+ *  replication either, and rendering an empty table for it would be the blank box
+ *  R10.13 forbids. */
+export type ReplicationLayout = "no-instances" | "single-instance" | "topology";
+
+/** One pod's place in the topology, plus the S4 entry that describes its
+ *  streaming state when the payload carries one. */
+export interface ReplicationRow {
+  /** The pod name — R9.3's identity triple's third element. */
+  pod: string;
+  /** `InstanceView.role` (`web/src/api/types.ts:205`) verbatim. `""` when the pod
+   *  has no role yet — freeidp-pg-2's state while it is Pending — which is a
+   *  third answer besides the union's three and renders as the null glyph rather
+   *  than being invented as a replica. */
+  role: string;
+  /** The `replicationInfo[]` entry whose `applicationName` is this pod. Absent
+   *  whenever the payload carries no S4 data, which today is always. */
+  streaming?: ReplicationInfoEntry;
+}
+
+/** What the section renders: the shape, the rows, and the sentence. */
+export interface ReplicationView {
+  layout: ReplicationLayout;
+  /** The pods the table lists. Empty for the two degenerate layouts — that
+   *  emptiness is the requirement's deliverable, not a render that went missing. */
+  rows: ReplicationRow[];
+  /** The one-line explanation R10.13 requires beside an empty render, and the
+   *  source R10.12 requires beside a populated one. One string, both jobs. */
+  note: string;
+}
+
+/** The section's content for a cluster, derived rather than stored so the page
+ *  and its test read the same answer — the pattern `summaryCardValue`
+ *  (`web/src/pages/SystemInsights.tsx:283`) and `compareOptions`
+ *  (`web/src/pages/SystemInsights.tsx:362`) set for the page's other two cards.
+ *
+ *  The pod list decides the layout and `spec.instances` only confirms it: a CR
+ *  that claims two instances and lists one renders as a topology carrying the
+ *  mismatch, not as single-instance, because "single-instance" is a claim about
+ *  the cluster and those two counts are the only evidence the contract offers for
+ *  it. Agreement is what licenses the empty table. */
+export function replicationView(
+  cluster: FleetRow,
+  replicationInfo: readonly ReplicationInfoEntry[] = [],
+): ReplicationView {
+  const pods = cluster.instanceList;
+  const byPod = new Map(replicationInfo.map((e) => [e.applicationName, e]));
+
+  if (pods.length === 0) {
+    const claim =
+      cluster.instances > 0 ? ` while spec.instances says ${cluster.instances}` : "";
+    return {
+      layout: "no-instances",
+      rows: [],
+      note: `${cluster.name} reports no instances${claim}, so there is no replication to render and none to infer.`,
+    };
+  }
+
+  if (pods.length === 1 && cluster.instances === 1) {
+    // R5.5's named case. The table is empty and the sentence is the content.
+    return {
+      layout: "single-instance",
+      rows: [],
+      note:
+        `${cluster.name} runs one instance (${pods[0]?.name ?? "unnamed"}) and has no replicas, ` +
+        "so its replication set is empty by shape: a single-instance cluster has nothing to " +
+        "stream to. The section is empty because there is nothing in it, not because the read failed.",
+    };
+  }
+
+  // Primary first, then payload order — the ordering rule `compareOptions`
+  // (`web/src/pages/SystemInsights.tsx:362`) already applies to R5.7's selector,
+  // reused so the two cards never disagree about which instance leads.
+  const primary = cluster.currentPrimary;
+  const ordered =
+    primary !== undefined && pods.some((p) => p.name === primary)
+      ? [
+          ...pods.filter((p) => p.name === primary),
+          ...pods.filter((p) => p.name !== primary),
+        ]
+      : [...pods];
+
+  const rows: ReplicationRow[] = ordered.map((p) => ({
+    pod: p.name,
+    role: p.role ?? "",
+    streaming: byPod.get(p.name),
+  }));
+
+  const mismatch =
+    cluster.instances !== pods.length
+      ? ` spec.instances says ${cluster.instances} and the pod list has ${pods.length}.`
+      : "";
+  const source =
+    replicationInfo.length > 0
+      ? "Streaming columns from S4's replicationInfo[]; the instance list itself is S1's."
+      : "Streaming columns are empty: S4's replicationInfo[] is R5.5's preferred source and has no DTO yet, so this topology is S1's instance list and roles only.";
+  return { layout: "topology", rows, note: `${source}${mismatch}` };
+}
+
+/** R5.5's card. Present on every render of a cluster whatever the cluster's
+ *  shape — see the block above for why "absent" is the answer the requirement
+ *  rules out. The markup is the page's own card shell (`card` / `card-head` /
+ *  `card-title` / `card-meta` / `card-note`) and `table.data`
+ *  (`web/src/styles/base.css:222`), so the section adds no rule to the
+ *  stylesheet and no colour to the palette. */
+function ReplicationSection({
+  cluster,
+  replicationInfo,
+}: {
+  cluster: FleetRow;
+  replicationInfo?: readonly ReplicationInfoEntry[];
+}): ReactElement {
+  const view = replicationView(cluster, replicationInfo);
+  return (
+    <section
+      className="card"
+      data-panel="system-replication"
+      data-layout={view.layout}
+      aria-labelledby="si-replication-title"
+    >
+      <div className="card-head">
+        <h2 className="card-title" id="si-replication-title">
+          Replication
+        </h2>
+        {/* The count of replication relationships, not of pods: the
+            single-instance cluster's answer is 0, and printing the 0 is what
+            makes "empty" visible instead of merely implied. */}
+        <span className="card-meta num">{view.rows.length}</span>
+      </div>
+
+      {view.rows.length > 0 && (
+        <div className="table-wrap">
+          <table className="data">
+            <caption>{`${cluster.namespace}/${cluster.name}`}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Instance</th>
+                <th scope="col">Role</th>
+                <th scope="col">Streaming state</th>
+                <th scope="col">Sync mode</th>
+                <th scope="col">Replay lag</th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.rows.map((row) => (
+                <tr key={row.pod}>
+                  <td>{row.pod}</td>
+                  {/* An unassigned role renders as the null glyph
+                      (`web/src/lib/format.ts:93`), never as a guessed one: the
+                      contract says this pod has no role, and `—` is the only
+                      cell that says so without inventing one. */}
+                  <td>{row.role === "" ? NULL_VALUE : row.role}</td>
+                  <td>{row.streaming?.state ?? NULL_VALUE}</td>
+                  <td>{row.streaming?.syncState ?? NULL_VALUE}</td>
+                  <td className="num">{row.streaming?.replayLag ?? NULL_VALUE}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <p className="card-note">{view.note}</p>
     </section>
   );
 }

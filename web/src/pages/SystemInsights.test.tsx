@@ -47,10 +47,12 @@ import {
   FULL_SYSTEM_ENVELOPE,
   METRIC_FAMILIES,
   METRIC_GROUPS,
+  replicationView,
   SUMMARY_CARDS,
   summaryCardValue,
   SystemInsightsPage,
   defaultChartWindow,
+  type ReplicationInfoEntry,
   type SummaryCard,
   type SystemInsightsPageProps,
 } from "./SystemInsights";
@@ -415,7 +417,157 @@ describe("R5.7's compare selector", () => {
   });
 });
 
-/* ── 5. the no-cluster URL ─────────────────────────────────────────────────── */
+/* ── 5. R5.5's replication section ─────────────────────────────────────────── */
+
+describe("R5.5's replication section", () => {
+  // The single-instance cluster R5.5's own sentence names — "the `cookbook`
+  // cluster is exactly this case" — read out of the fixture rather than rebuilt,
+  // so the row under test is the one the page renders for that URL.
+  const COOKBOOK = FIXTURE_CLUSTERS.find((c) => c.name === "cookbook-pg") as FleetRow;
+  // The streaming entry the fixture's DTO has no field for. Every value is copied
+  // from the captured S4 document for the cluster under test, so the join is
+  // tested against the payload's real spelling and not a plausible one.
+  const REPLICA_ENTRY: ReplicationInfoEntry = {
+    applicationName: "rev-proxy-pg-1",
+    state: "streaming",
+    receivedLsn: "3A/FD017550",
+    writeLsn: "3A/FD017550",
+    flushLsn: "3A/FD017550",
+    replayLsn: "3A/FD017550",
+    writeLag: "00:00:00.001467",
+    flushLag: "00:00:00.003898",
+    replayLag: "00:00:00.003943",
+    syncState: "quorum",
+    syncPriority: "1",
+  };
+
+  /** The card, its layout, its rows and its sentence, in one read — so each test
+   *  asserts the four things a caller can see rather than re-deriving the DOM. */
+  function section(container: HTMLElement) {
+    const card = container.querySelector('[data-panel="system-replication"]');
+    return {
+      card,
+      layout: card?.getAttribute("data-layout"),
+      rows: Array.from(card?.querySelectorAll("tbody tr") ?? []),
+      note: card?.querySelector(".card-note")?.textContent ?? "",
+    };
+  }
+
+  it("is present on the single-instance cluster, which is the whole requirement", () => {
+    // Existence before content: of the three readings the docblock weighs, the one
+    // a `return null` would ship is "absent", and it is the one the requirement's
+    // wording rules out. A page that renders nothing here passes every other test
+    // in this file.
+    const { container } = renderPage({
+      state: {
+        ...DEFAULT_STATE,
+        page: "system",
+        cluster: `${COOKBOOK.namespace}/${COOKBOOK.name}`,
+      },
+      fixtureOverride: FULL,
+    });
+    expect(container.querySelector('[data-panel="system-replication"]')).not.toBeNull();
+  });
+
+  it("renders that cluster as an empty table whose note says why it is empty", () => {
+    const { container } = renderPage({
+      state: {
+        ...DEFAULT_STATE,
+        page: "system",
+        cluster: `${COOKBOOK.namespace}/${COOKBOOK.name}`,
+      },
+      fixtureOverride: FULL,
+    });
+    const { card, layout, rows, note } = section(container);
+    expect(layout).toBe("single-instance");
+    expect(rows).toHaveLength(0);
+    // The sentence is the deliverable, not a caption. It has to name the pod, say
+    // the set is empty by shape, and say the read did not fail — the third of
+    // those is what distinguishes "no replicas" from "not collected", which the
+    // wire itself cannot: on this cluster the S4 key is absent, not empty.
+    expect(note).toContain("cookbook-pg-1");
+    expect(note).toMatch(/no replicas/);
+    expect(note).toMatch(/not because the read failed/);
+    // The card prints its own zero. Hiding the count would make the empty table
+    // read as a card that forgot to fill in.
+    expect(card?.querySelector(".card-meta")?.textContent).toBe("0");
+  });
+
+  it("renders a two-instance cluster's topology with the primary first", () => {
+    const { container } = renderPage({ fixtureOverride: FULL });
+    const { rows } = section(container);
+    const pods = rows.map((r) => r.querySelector("td")?.textContent);
+    // The fixture lists the replica first, so this order is the page's and not the
+    // payload's — the same rule `compareOptions` applies to R5.7's selector, so
+    // the two cards cannot disagree about which instance leads.
+    expect(pods[0]).toBe(CLUSTER.currentPrimary);
+    expect([...pods].sort()).toEqual(CLUSTER.instanceList.map((i) => i.name).sort());
+  });
+
+  it("leaves the streaming columns null and names the source that is missing", () => {
+    const { container } = renderPage({ fixtureOverride: FULL });
+    const { rows, note } = section(container);
+    const cells = Array.from(rows[0]?.querySelectorAll("td") ?? []).map((c) => c.textContent);
+    expect(cells).toHaveLength(5);
+    // Instance and Role come from the contract; the three after them come from S4,
+    // which has no DTO yet, so they render the null glyph and the note says which
+    // source is absent rather than leaving three blank cells unexplained.
+    expect(cells.slice(2)).toEqual([NULL_VALUE, NULL_VALUE, NULL_VALUE]);
+    expect(note).toContain("S4's replicationInfo[]");
+  });
+
+  it("joins a replicationInfo entry to its pod on applicationName", () => {
+    const view = replicationView(CLUSTER, [REPLICA_ENTRY]);
+    const replica = view.rows.find((r) => r.pod === "rev-proxy-pg-1");
+    expect(replica?.streaming?.state).toBe("streaming");
+    expect(replica?.streaming?.replayLag).toBe("00:00:00.003943");
+    // The join is by name, not by position: the primary is not itself a replica,
+    // so it gets no entry, and an entry naming a pod the cluster does not have
+    // would attach to nothing rather than to the row above it.
+    expect(view.rows.find((r) => r.pod === "rev-proxy-pg-2")?.streaming).toBeUndefined();
+    expect(view.note).toBe(
+      "Streaming columns from S4's replicationInfo[]; the instance list itself is S1's.",
+    );
+  });
+
+  it("renders an unassigned role as the null glyph, never as an invented replica", () => {
+    // freeidp-pg-2 has no `role` while it is Pending. The contract's answer is
+    // "not yet known", and the honest cell is the one that says so — defaulting it
+    // to `replica` would invent a topology member the API never named.
+    const { container } = renderPage({
+      state: { ...DEFAULT_STATE, page: "system", cluster: "freeidp/freeidp-pg" },
+      fixtureOverride: FULL,
+    });
+    const { rows } = section(container);
+    const cell = rows
+      .find((r) => r.querySelector("td")?.textContent === "freeidp-pg-2")
+      ?.querySelectorAll("td")[1];
+    expect(cell?.textContent).toBe(NULL_VALUE);
+  });
+
+  it("gives a cluster with no instances its own layout, not a blank table", () => {
+    // R10.12's fourth state has no card of its own on this route, so the section
+    // covers it here: a pod list with nothing in it has no replication either, and
+    // the sentence reports which of the two counts is missing rather than
+    // rendering an empty table and letting the reader guess.
+    const view = replicationView({ ...CLUSTER, instances: 0, instanceList: [] });
+    expect(view.layout).toBe("no-instances");
+    expect(view.rows).toEqual([]);
+    expect(view.note).toContain("reports no instances");
+  });
+
+  it("keeps a count mismatch a topology and puts the mismatch in the note", () => {
+    // "single-instance" is a claim about the cluster, and the two counts are the
+    // only evidence the contract offers for it. A CR that says three and lists two
+    // has not made the claim, so the section renders the topology it can see and
+    // reports the disagreement instead of picking a layout from one number.
+    const view = replicationView({ ...CLUSTER, instances: 3 });
+    expect(view.layout).toBe("topology");
+    expect(view.note).toContain("spec.instances says 3 and the pod list has 2");
+  });
+});
+
+/* ── 6. the no-cluster URL ─────────────────────────────────────────────────── */
 
 describe("a URL with no cluster", () => {
   it("renders the NoCluster card and offers the way back", () => {
