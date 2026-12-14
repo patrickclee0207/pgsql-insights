@@ -52,7 +52,7 @@ came out of it is [`docs/agents.md`](../../agents.md) §5.1 (`ecd89c7`), restate
 ### Phase 1a (A1)
 
 Run 2026-11-22 on the arm64 dev machine, go 1.26.0, no cgo. Scope is spec §7.2's Phase 1a row:
-R1.1–R1.9, R1.9b, R1.10, R1.11, R8.1, R8.7, R12.1–R12.3, R13.7, R13.8. Full text at
+R1.1–R1.9, R1.9b, R1.10, R1.11, R8.1, R8.7, R12.1–R12.3, R13.7, R13.8, R16.8 (`A3's S288`: the id `4db861f` added to the row's Req IDs cell and this sentence never inherited it). Full text at
 `1b11199:IMPLEMENTATION.md` §3.5; the short version:
 
 - **Build, vet, lint (R11.11)** — `go build ./...` and `go vet ./...` clean; `make lint` runs the
