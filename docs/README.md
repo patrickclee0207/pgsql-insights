@@ -44,6 +44,7 @@ separately, so the directory holds exactly what the row asks for and nothing ext
 | [`implementation/`](implementation/) | The decomposed [`../IMPLEMENTATION.md`](../IMPLEMENTATION.md) — R14.1's shell with R14.2's detail: the per-phase files, the §4 decisions log, the §5 deviations ledger and the conventions file |
 | [`licenses/`](licenses/) | R15.3's third-party license audit — 4 files, listed below; regenerated in CI |
 | [`runbooks/README.md`](runbooks/README.md) | The runbook directory's own index, which explains why there are two sets of runbooks and how the naming scheme works |
+| [`research/industry-landscape.md`](research/industry-landscape.md) | Research brief on the open-source competitive field (pghero, pganalyze, pgwatch, PMM, pg_activity, pgbadger, the operators' own dashboards, StackGres) scored against `pgsi`'s requirements, added 2026-12-14 |
 | [`README.md`](README.md) | This file |
 
 ## Every file in `docs/`
