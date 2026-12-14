@@ -42,7 +42,7 @@ TAG      ?= dev
 
 .PHONY: all build test cover vet lint lint-go openapi openapi-check tidy-check web test-web typecheck-web palette-check \
        helm-lint helm-package render render-check kustomize rules-check image image-size push-local licenses \
-       licenses-check licenses-selftest deploy verify latency-check test-integration clean help
+       licenses-check licenses-selftest deploy verify latency-check first-paint-check test-integration clean help
 
 all: build
 
@@ -406,3 +406,21 @@ latency-check:
 test-integration:
 	go vet -tags integration ./...
 	go test -tags integration -count=1 ./...
+
+## first-paint-check: R10.14's half — first contentful paint against the 1.5 s budget.
+# The Makefile half of R11.11's rule for the second R13.3 artifact, stated the way
+# `latency-check:` (:381) states it for the first: CI may not run a command the
+# Makefile lacks, so scripts/first_paint.py gets a target before anything can cite
+# it. It is deliberately not a `lint` dependency and not a ci.yml step — the
+# measurement needs a running server and no ci.yml job has a cluster, which is the
+# same standing `deploy` (:350), `verify` (:356) and `latency-check` (:389) have.
+# PGSI_PAINT_SAMPLES overrides the 5-load default the way PGSI_SAMPLES overrides
+# the 30 at :390; the script opens and tears down its own port-forward, mirroring
+# `verify` rather than duplicating its recipe. Its dependency is the `playwright`
+# python package plus a chromium build — web/package.json's `@playwright/test` is
+# the visual suite's runner and does not provide the `playwright` import the script
+# uses, so a machine without it gets a named failure, not a skipped gate. Appended
+# at EOF on purpose, the rule Makefile:374-376 states for its own half: the highest
+# cited line in this file is :406, so an insertion below it moves none of them.
+first-paint-check:
+	python3 scripts/first_paint.py --namespace $(NS) --samples $${PGSI_PAINT_SAMPLES:-5}

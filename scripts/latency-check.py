@@ -489,25 +489,18 @@ def open_port_forward(namespace: str) -> tuple[subprocess.Popen, str]:
     return proc, f"http://127.0.0.1:{port}"
 
 
-def check_table() -> int:
-    """Compare ENDPOINTS against the routes the api package registers.
+def documented_paths(path: str = "api/openapi.yaml") -> set[str]:
+    """Every path in the document's `paths:` block — the routes that exist.
 
-    `internal/api/openapi_gen_test.go`'s TestRouteTable pins the registered set;
-    this reads the same source of truth the generator does — RouteTable's output,
-    via the committed `api/openapi.yaml` paths plus the method-qualified forms —
-    and reports any registered route missing from ENDPOINTS. Report-only: the
-    table is authored content, so a new route without a row is a gap to fix, not
-    a reason to fail someone else's build today.
+    Extracted from `check_table()` so the parse has one home. `scripts/first_paint.py`
+    measures UI routes and needs the same answer to cross-check their backing API
+    routes (R14.7), and a second regex over this yaml would be a second answer to
+    "what is documented" — which is the failure R14.7 exists to prevent. The inline
+    `import re` this code used to carry is dropped; `re` is imported at :73.
     """
-    try:
-        with open("api/openapi.yaml", encoding="utf-8") as fh:
-            text = fh.read()
-    except OSError as exc:
-        print(f"check-table: cannot read api/openapi.yaml: {exc}", file=sys.stderr)
-        return 1
-    import re
-
-    documented = set()
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    paths: set[str] = set()
     in_paths = False
     for line in text.splitlines():
         if line.startswith("paths:"):
@@ -518,7 +511,55 @@ def check_table() -> int:
                 break
             m = re.match(r"^  (/[^\s:]+):", line)
             if m:
-                documented.add(m.group(1))
+                paths.add(m.group(1))
+    return paths
+
+
+def planned_paths(path: str = "api/openapi.yaml") -> set[str]:
+    """Every path under `x-planned-paths:` — documented routes that are not in code.
+
+    The two blocks are disjoint on purpose: `api/openapi.yaml:3230-3233` states the
+    rule ("a planned path that is implemented is a second name for a route that
+    exists, and R14.7 counts one"), so a caller asking "is this route known?" needs
+    both sets and must not merge them into one. The block is a map of requirement
+    keys to path lists — `r8.2-catalogue:` (`api/x-planned-paths.yaml:165`) is the
+    only requirement key with entries today — so its items are list entries at any
+    indent under the key, unlike `paths:`'s exactly-two-space mapping keys.
+    """
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    planned: set[str] = set()
+    in_planned = False
+    for line in text.splitlines():
+        if line.startswith("x-planned-paths:"):
+            in_planned = True
+            continue
+        if in_planned:
+            if line and not line.startswith(" "):
+                break
+            m = re.match(r"^\s+- (/[^\s#]+)", line)
+            if m:
+                planned.add(m.group(1))
+    return planned
+
+
+def check_table() -> int:
+    """Compare ENDPOINTS against the routes the api package registers.
+
+    `internal/api/openapi_gen_test.go`'s TestRouteTable pins the registered set;
+    this reads the same source of truth the generator does — RouteTable's output,
+    via the committed `api/openapi.yaml` paths plus the method-qualified forms —
+    and reports any registered route missing from ENDPOINTS. Report-only: the
+    table is authored content, so a new route without a row is a gap to fix, not
+    a reason to fail someone else's build today. The parse itself is now
+    `documented_paths()`, shared with `scripts/first_paint.py` so the two
+    `--check-table` modes cannot disagree about what the document says.
+    """
+    try:
+        documented = documented_paths()
+    except OSError as exc:
+        print(f"check-table: cannot read api/openapi.yaml: {exc}", file=sys.stderr)
+        return 1
     tabled = {ep.route.split(" ", 1)[1] for ep in ENDPOINTS}
     missing = sorted(documented - tabled)
     extra = sorted(tabled - documented)
@@ -573,12 +614,18 @@ def main() -> int:
                 "samples_requested": args.samples,
                 "endpoints": rows,
                 "failures": [r["route"] for r in failures],
-                # R13.3's second clause, stated rather than silently dropped.
+                # R13.3's second clause, stated rather than silently dropped. It
+                # used to read `measured: false` with a `why` explaining that no
+                # artifact produced a paint entry; that gap closed in the commit
+                # that added scripts/first_paint.py, and this block now points at
+                # it instead of describing it. `measured` is about the clause, not
+                # about this script — this one still times HTTP round-trips and
+                # produces no paint entry of its own, which is what `by` is for.
                 "r10_14_first_paint": {
                     "limit_s": 1.5,
-                    "measured": False,
-                    "why": "needs a browser paint entry; web/e2e/fleet.spec.ts "
-                           "asserts rendered state and reads no performance entry",
+                    "measured": True,
+                    "by": "scripts/first_paint.py",
+                    "gated_route": "/",
                 },
             },
             sys.stdout,
@@ -628,10 +675,10 @@ def main() -> int:
     print(f"pass    all {len(gated)} cached endpoints within {p50_limit}/{p95_limit} ms")
     print()
     print("R13.3's other clause — first UI paint < 1.5 s (R10.14) — is not measured "
-          "here: it needs a browser paint entry, and web/e2e/fleet.spec.ts asserts "
-          "rendered state without reading a performance entry. `--json` carries that "
-          "as r10_14_first_paint.measured=false so the gap stays visible in the "
-          "machine-readable output too.")
+          "here either: this script times HTTP round-trips and reads no performance "
+          "entry. Its artifact is scripts/first_paint.py, which opens a browser and "
+          "gates the FCP of `/` against the same 1.5 s; `--json` points at it as "
+          "r10_14_first_paint.measured=true with `by` naming that file.")
     return 0
 
 
