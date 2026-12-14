@@ -69,7 +69,7 @@ const SCREENS: readonly Screen[] = [
   // theme — not the page's.
   screen("queries", "/c/freeidp/freeidp-pg/queries", "fleet"),
   // R10.7's page. The fingerprint is the fixture's own, imported rather than
-  // retyped: `web/src/api/client.ts:387` (`fetchQueryDetail`) answers every
+  // retyped: `web/src/api/client.ts:408` (`fetchQueryDetail`) answers every
   // fingerprint on the fixture arm with `FIXTURE_QUERY_DETAIL`, so a stale copy
   // of the string here would still render — the URL would name one query and the
   // page would show another, which is a screenshot of a state nobody asked for.
