@@ -7,7 +7,7 @@
 //
 // api/events.go:47-51 promised this file by name: "When A5 writes store.Events,
 // the `var _ api.EventsSource = (*Store)(nil)` assertion goes in with it
-// (detail.go:76 and rollups.go:54 are the two precedents), and until then the
+// (detail.go:74 and rollups.go:54 are the two precedents), and until then the
 // interface has no implementation outside this package's own test stub — which is
 // the honest state, not a gap this file can close." The stub is
 // emptyEventsSource at api/events.go:234, whose Events answers `nil, nil`, and

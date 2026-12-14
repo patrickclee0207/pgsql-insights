@@ -56,7 +56,7 @@ func TestNewRegistryShapes(t *testing.T) {
 	// Shape 1's set: the two collectors that need no opener. k8s-events joins
 	// pooler here because NewEventsCollector takes an EventsFetch, not an
 	// SQLOpener (internal/collector/events.go:154), and kc.GetDirect is its
-	// production implementation exactly as main.go:1262-1264 promises for the S5
+	// production implementation exactly as main.go:1280-1282 promises for the S5
 	// one — so it belongs to this shape, and the delta between the two shapes is
 	// still "what needs an opener".
 	wantNoOpener := []string{collector.CollectorK8sEvents, collector.CollectorPooler}

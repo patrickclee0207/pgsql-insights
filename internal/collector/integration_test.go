@@ -22,7 +22,7 @@
 // for internal/api. The external package is also the honest vantage here: the test
 // reaches the collectors through their exported constructors and reaches the
 // server through another package's exported opener, which is the way cmd/pgsi does
-// it (cmd/pgsi/main.go:1324-1333).
+// it (cmd/pgsi/main.go:1342-1351).
 //
 // What this file deliberately does not contain is artifact (1), the harness.
 // requirements.md:306 offers "testcontainers or a kind-hosted CNPG" and go.mod
@@ -300,7 +300,7 @@ type integrationCollector struct {
 
 // matrixSQLCollectors builds the nine matrix-backed SQL collectors on one opener.
 //
-// The set is nine of the ten builds at cmd/pgsi/main.go:1324-1333. The tenth,
+// The set is nine of the ten builds at cmd/pgsi/main.go:1342-1351. The tenth,
 // pooler-clients, is excluded and the reason is its query:
 // pooler_clients.go:63's showClientsQuery is `SHOW CLIENTS`, which
 // pooler_clients.go:47-49 documents as "a literal and not a Project() result" —
@@ -313,7 +313,7 @@ type integrationCollector struct {
 // rather than dropping it silently.
 //
 // The statement collector is built without its plan sampler
-// (statements.go:927's WithPlanSampler, which cmd/pgsi/main.go:1332 does add):
+// (statements.go:927's WithPlanSampler, which cmd/pgsi/main.go:1350 does add):
 // statements.go:926 states that a collector built without one "captures no plans
 // and issues no extra queries", so the round here is the SQL the requirement asks
 // about and nothing else.

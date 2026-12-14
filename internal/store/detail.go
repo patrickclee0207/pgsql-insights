@@ -55,7 +55,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -433,6 +432,12 @@ func (s *Store) detailSources(
 // Its five string parameters are detailPlansSQL's five placeholders in order — the
 // route's three plus the pair's datname and usename — rather than a struct, because
 // the only struct that spells that set is the one the caller already built.
+//
+// The scan and the field mapping are query_plans.go's planSampleRow, which is the
+// same move topn.go's queryListRow made for the list rows (see the header there):
+// this function had the seven columns declared inline and the seven-field literal,
+// and a second copy of a column list drifts with a runtime "no such column" rather
+// than a compile error.
 func (s *Store) detailPlans(ctx context.Context, namespace, cluster, fingerprint, datname, usename string) ([]dto.PlanSampleView, error) {
 	rows, err := s.db.QueryContext(ctx, detailPlansSQL,
 		fingerprint, namespace, cluster, datname, usename, detailHistoryLimit)
@@ -443,30 +448,11 @@ func (s *Store) detailPlans(ctx context.Context, namespace, cluster, fingerprint
 
 	out := []dto.PlanSampleView{}
 	for rows.Next() {
-		var (
-			capturedAt           int64
-			method, availability string
-			sqlText              string
-			planHash, message    string
-			planJSON             []byte
-		)
-		if err := rows.Scan(&capturedAt, &method, &availability, &sqlText, &planJSON, &planHash, &message); err != nil {
+		var r planSampleRow
+		if err := rows.Scan(r.scanArgs()...); err != nil {
 			return nil, fmt.Errorf("store: detail plans scan: %w", err)
 		}
-		// plan_json is the nullable column: an unavailable plan (R3.10's (c),
-		// insufficient table privileges) has a row with no plan bytes, and
-		// json.RawMessage of a nil []byte marshals to nothing under omitempty —
-		// which is exactly dto's rule ("Omitted when there is no plan, which is
-		// R3.10's (c)").
-		out = append(out, dto.PlanSampleView{
-			CapturedAt:   timeFromUnix(capturedAt),
-			Method:       method,
-			Availability: availability,
-			SQL:          sqlText,
-			PlanJSON:     json.RawMessage(planJSON),
-			PlanHash:     planHash,
-			Message:      message,
-		})
+		out = append(out, r.view())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: detail plans rows: %w", err)

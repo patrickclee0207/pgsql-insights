@@ -8,7 +8,7 @@ package main
 // constructors. What it checks is that each field is non-nil and of the right
 // type — and two different *store.Store values satisfy every one of those
 // assertions. That is the exact failure sinkBundle's own docblock names
-// (cmd/pgsi/main.go:1115-1118: "a process that fills them with three different
+// (cmd/pgsi/main.go:1125-1128: "a process that fills them with three different
 // objects reports the size of one store while serving queries from another"), so
 // the property the type exists to enforce was the property no test checked.
 // TestSinkBundleFieldsResolveToOneStore compares each field against the bundle's
@@ -97,7 +97,7 @@ func TestSinkBundleFieldsResolveToOneStore(t *testing.T) {
 	sameValue(t, "perQuery", b.perQuery, metrics.PerQueryFamily(st))
 	sameValue(t, "tagMetrics", b.tagMetrics, metrics.TagFamily(st))
 
-	// The eight read-side views. These are the fields whose absence made a
+	// The nine read-side views. These are the fields whose absence made a
 	// SQLite-backed process answer documented routes with api's empty sources
 	// while holding the rows it serves.
 	sameValue(t, "queries", b.queries, api.QueryListSource(st))
@@ -108,6 +108,7 @@ func TestSinkBundleFieldsResolveToOneStore(t *testing.T) {
 	sameValue(t, "users", b.users, api.UsersSource(st))
 	sameValue(t, "clientAddresses", b.clientAddresses, api.ClientAddressesSource(st))
 	sameValue(t, "events", b.events, api.EventsSource(st))
+	sameValue(t, "queryPlans", b.queryPlans, api.QueryPlansSource(st))
 }
 
 // TestPerQueryMetricsFieldFeedsTheHub covers the assignment at

@@ -45,7 +45,7 @@
 // Config.Events one line at a time without a handler change — the field is read at
 // request time by eventsSource(), so assigning a store after New takes effect
 // without rebuilding the server. When A5 writes store.Events, the
-// `var _ api.EventsSource = (*Store)(nil)` assertion goes in with it (detail.go:76
+// `var _ api.EventsSource = (*Store)(nil)` assertion goes in with it (detail.go:74
 // and rollups.go:54 are the two precedents), and until then the interface has no
 // implementation outside this package's own test stub — which is the honest state,
 // not a gap this file can close.

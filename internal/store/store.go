@@ -650,6 +650,25 @@ var ErrUnknownFingerprint = fmt.Errorf("store: unknown fingerprint: %w", api.Err
 // A3's S35; the split costs one var and makes both messages true.
 var ErrMalformedFingerprint = errors.New("store: malformed fingerprint")
 
+// ErrQueryPlansNotFound is the plans route's not-found value, and the reason it
+// is a third var rather than a use of ErrUnknownFingerprint above.
+//
+// The two wrap different api sentinels — ErrUnknownFingerprint wraps
+// api.ErrQueryDetailNotFound (store.go:640), this one wraps
+// api.ErrQueryPlansNotFound (api/query_plans.go:95) — and the handler matches on
+// the api name, not the store's. api/query_plans.go:192 is `case
+// errors.Is(err, ErrQueryPlansNotFound)`; a store error that wrapped the detail
+// sentinel instead would fall through to the `case err != nil` at :195 and answer
+// 503 Unavailable to a 404 question. That is A3's S35 failure mode — a not-found
+// the handler cannot see, priced as a service error — reproduced one route over,
+// and it costs one var to avoid.
+//
+// It is also the value the nil receiver answers with, so that a server configured
+// with a typed-nil store keeps returning exactly what
+// emptyQueryPlansSource at api/query_plans.go:133 returned before this method
+// existed.
+var ErrQueryPlansNotFound = fmt.Errorf("store: unknown fingerprint: %w", api.ErrQueryPlansNotFound)
+
 // whereBuilder assembles the WHERE clause every read path in this package
 // shares.
 //

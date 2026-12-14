@@ -22,7 +22,7 @@
 // for exactly this shape in the present tense — "the projection from a fleet
 // entry to a collector.Target lives in cmd/pgsi (targets.go's ...)" — and
 // `NewProbePresenceSource`'s second parameter is the same target-resolver func
-// this file's `targets` field is. `cmd/pgsi/main.go:921` builds that closure for
+// this file's `targets` field is. `cmd/pgsi/main.go:931` builds that closure for
 // the extension-presence route; `newActivitySource` below is given an equivalent
 // one for these two routes.
 //
@@ -113,7 +113,7 @@ type activitySource struct {
 	// file's behaviour be tested without a cluster.
 	//
 	// It is called per request rather than snapshotted, which is the rule
-	// `cmd/pgsi/main.go:920` states for its own closure: "a cluster that appears
+	// `cmd/pgsi/main.go:930` states for its own closure: "a cluster that appears
 	// mid-round has to be resolvable by this route in the same round it becomes
 	// collectable".
 	targets func(namespace, cluster string) (collector.Target, bool)
@@ -146,7 +146,7 @@ func newActivitySource(
 // It exists as a function rather than an inline literal at the call site because
 // there are now two of these closures in the package and they must not drift:
 // `cmd/pgsi/main.go`'s extension-presence source gets one built over the same
-// `collectTargets(disc.Inventory(), apiBase, logSource)` call (`cmd/pgsi/main.go:920`), and this one
+// `collectTargets(disc.Inventory(), apiBase, logSource)` call (`cmd/pgsi/main.go:930`), and this one
 // serves the two session routes and R4.3's wait-events route. Two literals over
 // the same expression is where one gets updated and the other does not.
 //

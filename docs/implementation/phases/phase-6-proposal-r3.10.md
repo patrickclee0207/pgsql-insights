@@ -104,7 +104,7 @@ needs; `NULL` is the only type-compatible, plan-neutral argument. Nothing in eit
 setter, and a `rowWithPlan` helper; the capture call is inserted between the last view query and
 the `COMMIT`, and the round's `RoundTrips` grows by the sampler's own count. A collector built
 without a sampler — every deployment built before this file existed, including
-`cmd/pgsi/main.go:1378` — still issues exactly its two view queries and leaves every row's
+`cmd/pgsi/main.go:1396` — still issues exactly its two view queries and leaves every row's
 `Plan` nil, which `TestStatementsWithoutASamplerIssueNoPlanQueries` pins.
 
 Scored `5/6` on `spec-implement ship rubric` (`noul ship` not run — no NPU; A5's own P(yes) `0.90`).
