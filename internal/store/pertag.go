@@ -38,7 +38,7 @@
 // cardinality.md:18 gives the per-tag row's Labels cell as `…,tag_hash`, and the
 // `…` there is the R9.3 set the other rows spell out in full: namespace, cluster,
 // pod, instance_role. The table has two of the four. dimension_rollup's PK is
-// (kind, namespace, cluster, dim_hash, bucket_kind, bucket) — schema.go:473, the
+// (kind, namespace, cluster, dim_hash, bucket_kind, bucket) — schema.go:476, the
 // `dimensionTable` const running from :439 — and the rollup is a per-cluster
 // aggregate folded across pods: a minute's load for one
 // tag in one cluster is one row, with no column to say which pod's statements
@@ -65,7 +65,7 @@
 // deltas with a retention window, where the sum falls as the oldest buckets age
 // out). That fix is available for R9.5 because pg_stat_statements itself is
 // cumulative. There is no equivalent at the tag level: the store has eight tables
-// (schema.go:76-491) and `dimension_rollup` is the only one that holds tags — there
+// (schema.go:79-494) and `dimension_rollup` is the only one that holds tags — there
 // is no `dimension_source`.
 //
 // So the value this family exports is the retention window's total, not the
@@ -120,7 +120,7 @@ var _ metrics.TagFamily = (*Store)(nil)
 // /metrics has no page.
 //
 // bucket_kind = 'minute' is the guard both existing reads carry (rollups.go:507 and
-// :679). schema.go:209 says 'minute' is the only kind anything writes today and the
+// :679). schema.go:212 says 'minute' is the only kind anything writes today and the
 // column exists for the kinds §4's ruling (b) has not defined yet, so the predicate
 // costs nothing now and stops a future hour-kind row from double-counting every
 // series in this family.

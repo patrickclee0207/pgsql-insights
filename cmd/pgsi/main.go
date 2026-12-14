@@ -237,7 +237,7 @@ type serveFlags struct {
 	store *string
 
 	// R3.13's two write-side flags (`requirements.md:320`), which the store has
-	// had since Phase 3 and the CLI has not: internal/store/store.go:149 and
+	// had since Phase 3 and the CLI has not: internal/store/store.go:183 and
 	// :164 declare RecordClientAddress and ApplicationTagSource on Config, and
 	// openStoreFile is now the caller that fills them from these two pointers
 	// rather than leaving both at their zero values on every SQLite open. A bool
@@ -478,7 +478,7 @@ func newServeFlags(pre prescan) *serveFlags {
 	// chart spells the same key's value set as `sqlite | memory`
 	// (chart/values.yaml:64, still a commented Phase 2+ key under config.extra).
 	// Both spellings are accepted here, plus a bare path, because
-	// internal/store/store.go:422's isMemory already recognises ":memory:",
+	// internal/store/store.go:479's isMemory already recognises ":memory:",
 	// "memory", "mem" and "" as one profile and treats any other string as a
 	// filename; a flag that rejected a value its own store accepts would be a
 	// second answer to "what did we configure". The default is memory, which is
@@ -1103,7 +1103,7 @@ const defaultStoreFile = "/var/lib/pgsi/store.db"
 // The value is the daily cadence retention.go's own eviction-pass argument assumes:
 // "The expire pass therefore does not VACUUM (a daily rewrite of a 1 GiB file to
 // make room the next insert would reuse anyway is cost without a consumer)"
-// (internal/store/retention.go:62). That sentence prices one VACUUM a day, so
+// (internal/store/retention.go:69). That sentence prices one VACUUM a day, so
 // running the pass that contains the VACUUM more often than daily would be paying
 // more often than the file's own reasoning says to. The expire half is four DELETEs
 // and an orphan pass and would tolerate an hourly cadence; the eviction half
@@ -1217,7 +1217,7 @@ type sinkBundle struct {
 //     verbatim, and this arm is what honours that. One consequence is worth
 //     naming: --store=:memory: lands here rather than in the MemSink arm, so it
 //     opens a SQLite database in RAM instead of the ring buffers — which is what
-//     internal/store/store.go:422's isMemory does with that string, and the
+//     internal/store/store.go:479's isMemory does with that string, and the
 //     reason this switch recognises the profile *name* and lets the store
 //     interpret every other spelling of it.
 //

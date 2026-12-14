@@ -102,7 +102,7 @@ func TestOpenFile(t *testing.T) {
 	}
 	// A file store keeps a pool: §3.4:223's "many-reader" half needs more than
 	// one connection, unlike the memory profile.
-	// The literal, not DefaultFileConns: store.go:309 sets the pool *from* that
+	// The literal, not DefaultFileConns: store.go:343 sets the pool *from* that
 	// constant, so the constant ends up on both sides of the comparison and
 	// 4 -> 5 passes (measured: DefaultFileConns = 5 left the package green).
 	if got := s.DB().Stats().MaxOpenConnections; got != 4 {
@@ -113,7 +113,7 @@ func TestOpenFile(t *testing.T) {
 	if got := s.cfg.PlanRetention; got != 7*24*time.Hour {
 		t.Errorf("PlanRetention = %v, want %v", got, 7*24*time.Hour)
 	}
-	// 1<<30, not DefaultMaxFileBytes: store.go:406 assigns that constant to
+	// 1<<30, not DefaultMaxFileBytes: store.go:463 assigns that constant to
 	// cfg.MaxBytes when the config leaves it zero, so the constant is on both
 	// sides here too (measured: 1<<29 left the package green). The literal is
 	// the §3.4:222 value the message cites.

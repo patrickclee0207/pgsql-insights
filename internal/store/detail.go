@@ -85,7 +85,7 @@ var _ api.QueryDetailSource = (*Store)(nil)
 // they are talking about.
 //
 // The JOIN to query is not optional and cannot drop a row: query_source.fingerprint
-// carries REFERENCES query(fingerprint) (schema.go:114, and since A3's S30 the two
+// carries REFERENCES query(fingerprint) (schema.go:117, and since A3's S30 the two
 // plan tables do too), so every source row has its query row. It is what fills
 // QueryView.Query with the stored display_text rather than a re-normalized copy —
 // schema.go documents why the two are not the same string.

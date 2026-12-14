@@ -19,6 +19,13 @@
 //	                  age with the store's own window, the way MemSink's buckets
 //	                  age with its ring
 //	event_current       expires at RetentionWindow() — the collector.EventPublisher rows
+//	system_sample       expires at SystemRetentionWindow() — R5.8's 30 d of system
+//	                  minutes, at the *system* window and not the statement one:
+//	                  requirements.md:348 gives R3.14 and R5.8 two defaults in one
+//	                  config row (7 d / 30 d), so purging these at 7 d would delete
+//	                  23 days of the history R5.8:132 promises to serve
+//	system_series       expires at SystemRetentionWindow() via last_seen — the
+//	                  inventory rows whose newest minute has aged out (see step 6)
 //	latency_sample      expires at RetentionWindow() — R3.9's sampled durations
 //	                  age with the statement window: §3.4 names two knobs
 //	                  (statementSnapshots, plans) and R3.9's histogram has no
@@ -105,6 +112,14 @@ type PurgeReport struct {
 	// (latency.go explains why the table stores durations and not bucket counts).
 	LatencySamplesDeleted int
 
+	// SystemSamplesDeleted and SystemSeriesDeleted are R5.8's two system tables,
+	// counted apart for the same reason RollupsDeleted and EvictedRollups are:
+	// they answer two different questions. The first is "how many minutes fell out
+	// of the 30 d window"; the second is "how many series stopped having any",
+	// which is a count of instances that disappeared, not of data that aged.
+	SystemSamplesDeleted int
+	SystemSeriesDeleted  int
+
 	QueriesDeleted int
 
 	// BytesBefore and BytesAfter are the SQLite file's size (os.Stat) around the
@@ -123,6 +138,13 @@ type PurgeReport struct {
 	// Window is the retention window the expire pass used, so a report from a
 	// week ago can be read without knowing what the store was configured with.
 	Window time.Duration
+
+	// SystemWindow is R5.8's window, reported beside Window because the expire
+	// pass now runs two of them (see step 6) and a report that names only the
+	// statement window would misdescribe the system-series counts above it — the
+	// two numbers come from two cutoffs, and after this commit the report has to
+	// say which is which.
+	SystemWindow time.Duration
 }
 
 // Purge deletes what R3.4's retention set says has expired, and enforces
@@ -135,6 +157,7 @@ type PurgeReport struct {
 func (s *Store) Purge(ctx context.Context) (PurgeReport, error) {
 	var report PurgeReport
 	report.Window = s.RetentionWindow()
+	report.SystemWindow = s.SystemRetentionWindow()
 
 	// The window's start, in the same integer the bucket columns store. Every
 	// expiry predicate below compares a stored timestamp to this one, so the
@@ -217,7 +240,38 @@ func (s *Store) Purge(ctx context.Context) (PurgeReport, error) {
 	}
 	report.LatencySamplesDeleted = rowsAffected(n)
 
-	// 6. Orphaned fingerprints. See the file doc for why this is the reverse of
+	// 6. R5.8's system series, at the *system* window.
+	//
+	// Two deletes and two cutoffs, and the second cutoff is the point. Everything
+	// above this line expires at `cutoff`, derived from RetentionWindow() — the
+	// 7 d statement window. These two expire at systemCutoff, from
+	// SystemRetentionWindow(): requirements.md:348 rows R3.14 and R5.8 against one
+	// config row with two defaults (7 d and 30 d), so a single cutoff cannot serve
+	// both and using the statement one here would delete 23 days of the history
+	// R5.8:132 promises to serve.
+	//
+	// Samples first, then the series. The order is what keeps the FK-less pair
+	// honest (schema.go's systemSampleTable documents why there is no FK): a
+	// sample at bucket >= systemCutoff belongs to a series with last_seen >=
+	// bucket >= systemCutoff, so deleting the aged samples cannot orphan a
+	// surviving one, and the series pass then removes exactly the rows whose newest
+	// minute fell out of the window — the instances that stopped being reported.
+	systemCutoff := unix(s.now().Add(-s.SystemRetentionWindow()))
+	n, err = s.db.ExecContext(ctx,
+		`DELETE FROM system_sample WHERE bucket < ?`, systemCutoff)
+	if err != nil {
+		return report, fmt.Errorf("store: purge system samples: %w", err)
+	}
+	report.SystemSamplesDeleted = rowsAffected(n)
+
+	n, err = s.db.ExecContext(ctx,
+		`DELETE FROM system_series WHERE last_seen < ?`, systemCutoff)
+	if err != nil {
+		return report, fmt.Errorf("store: purge system series: %w", err)
+	}
+	report.SystemSeriesDeleted = rowsAffected(n)
+
+	// 7. Orphaned fingerprints. See the file doc for why this is the reverse of
 	//    what ON DELETE CASCADE does, and why query_source is not purged.
 	//
 	// The query_source reference is windowed (A3's S46). Unwindowed it was a
@@ -253,7 +307,7 @@ func (s *Store) Purge(ctx context.Context) (PurgeReport, error) {
 	}
 	report.QueriesDeleted = rowsAffected(n)
 
-	// 6. The byte cap. Only a file store has one to enforce (the memory profile's
+	// 8. The byte cap. Only a file store has one to enforce (the memory profile's
 	//    ceiling is A1's, in collector.MemSink), and only an over-capacity store
 	//    pays for the VACUUM that makes the cap enforceable at all.
 	if !s.IsMemory() && before > s.cfg.MaxBytes {

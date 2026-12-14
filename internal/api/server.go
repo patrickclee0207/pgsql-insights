@@ -424,7 +424,7 @@ type Config struct {
 	// is the interface, so naming the interface here names what the call site takes
 	// — and there are two implementations to plan for, collector.MemSink
 	// (collector/sink.go:174, asserted at metrics/store.go:59) and *store.Store
-	// (internal/store/retention.go:346, since f634142), which no single concrete
+	// (internal/store/retention.go:400, since f634142), which no single concrete
 	// field could hold.
 	//
 	// It has no default in New, and that is the field's only content beyond the

@@ -665,7 +665,7 @@ func TestTags(t *testing.T) {
 // TestR313WriteGate covers the two write gates R3.13 names — --record-client-address
 // and --application-tag-source — through the write path rather than by calling
 // Config.filterRows directly, so the test covers the wiring in
-// PutDimensionRollups (store.go:220 is the predicate) and not only the predicate.
+// PutDimensionRollups (store.go:254 is the predicate) and not only the predicate.
 //
 // Each case writes one row of every kind and counts what the table kept, which
 // makes the row count a statement about kinds: five kinds in, N kinds out.

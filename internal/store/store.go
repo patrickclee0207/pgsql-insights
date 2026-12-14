@@ -95,6 +95,33 @@ const (
 	// R3.10's plan samples and R3.11's plan-change events are kept for.
 	DefaultPlanRetention = 7 * 24 * time.Hour
 
+	// DefaultSystemRetention is the 30 days R5.8:132 retains system metrics for:
+	// "Retain and serve 30 days of system metrics (from Prometheus when
+	// configured, from the store otherwise) with a 1-minute auto-refresh".
+	//
+	// It is a second knob and not a widening of DefaultStatementRetention, and
+	// requirements.md:348 is why in one table row: `| Retention (7 d EE / 30 d
+	// EEP) | instance disk | store retention config | R3.14, R5.8 | 3 (R3.14), 7
+	// (R5.8) |` — one config row, two requirement ids, two different defaults.
+	// R3.14:105's is 7 d ("7 d is Enterprise's number and fits a 1 Gi PVC; 30 d is
+	// one config change", requirements.md:568) and R5.8's is 30 d, so a single
+	// duration cannot answer both requirements at once and the store has two.
+	// RetentionWindow() answers the statement question and SystemRetentionWindow()
+	// the system one; each caller names which history it is asking about.
+	DefaultSystemRetention = 30 * 24 * time.Hour
+
+	// SystemRefreshInterval is R5.8:132's "1-minute auto-refresh" — the width of
+	// the bucket every system_sample row is stored at, and the cadence the R5.6
+	// chart's refresh matches.
+	//
+	// A const and not a Config field because R5.8 states it as part of the
+	// retention contract ("matching Cloud SQL's stated retention and refresh")
+	// rather than as a setting, and because the value is not only a cadence: it is
+	// the bucket, and the bucket is what makes the store's points comparable with
+	// the Prometheus tier's and with R8.11's query series (dto/system_series.go).
+	// A configurable bucket width would let a deployment make that sentence false.
+	SystemRefreshInterval = time.Minute
+
 	// DefaultMaxFileBytes is `retention.maxBytes: 1Gi` (§3.4:222) — the PVC
 	// ceiling from R11.15, and the number §3.4:218's "a single 1 Gi PVC gives
 	// 7–30 days of history" promise is measured against.
@@ -136,6 +163,13 @@ type Config struct {
 
 	// PlanRetention is `retention.plans`. Zero means DefaultPlanRetention.
 	PlanRetention time.Duration
+
+	// SystemRetention is R5.8:132's 30 d for the system series — a separate field
+	// because R3.14 and R5.8 share one config row in requirements.md:348 with two
+	// different defaults, which one duration cannot hold (see
+	// DefaultSystemRetention). Zero means DefaultSystemRetention for a file store
+	// and MemoryWindow for an in-memory one, the rule StatementRetention follows.
+	SystemRetention time.Duration
 
 	// MaxBytes is `retention.maxBytes`. Zero means DefaultMaxFileBytes.
 	// Purge evicts the oldest rollup rows once the store exceeds it (§3.4:222's
@@ -367,6 +401,19 @@ func (s *Store) RetentionWindow() time.Duration {
 	return s.cfg.StatementRetention
 }
 
+// SystemRetentionWindow is R5.8:132's 30 d as configured — the window the system
+// series age at, which is deliberately not RetentionWindow()'s answer.
+//
+// The two accessors exist because the two requirements name two numbers for two
+// bodies of data and requirements.md:348 rows them together (see
+// DefaultSystemRetention). A caller that asks the wrong one gets a wrong window
+// silently: Purge on the system tables at 7 d would delete 23 days of the history
+// R5.8 promises, and the query tables at 30 d would grow the statement store to
+// four times the size §3.4:218's 1 Gi PVC sentence assumes.
+func (s *Store) SystemRetentionWindow() time.Duration {
+	return s.cfg.SystemRetention
+}
+
 // IsMemory reports whether this is §3.4:219's --store=memory profile.
 func (s *Store) IsMemory() bool { return s.cfg.isMemory() }
 
@@ -401,6 +448,16 @@ func (cfg Config) withDefaults() Config {
 	}
 	if cfg.PlanRetention == 0 {
 		cfg.PlanRetention = DefaultPlanRetention
+	}
+	if cfg.SystemRetention == 0 {
+		// Same profile rule as StatementRetention above: §3.4:219's memory profile
+		// is a 24 h ring, so R5.8's 30 d is the file profile's number and the
+		// memory profile keeps its own window.
+		if cfg.isMemory() {
+			cfg.SystemRetention = MemoryWindow
+		} else {
+			cfg.SystemRetention = DefaultSystemRetention
+		}
 	}
 	if cfg.MaxBytes == 0 {
 		cfg.MaxBytes = DefaultMaxFileBytes

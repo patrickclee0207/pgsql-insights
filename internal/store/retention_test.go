@@ -496,7 +496,7 @@ func TestEvictKeepsTheNewestDay(t *testing.T) {
 // suite. Two rows one day apart separate the two uses: with a 86400 s step the
 // threshold does not break and the delete removes exactly the older row; with
 // 86401 s the threshold breaks on the first pass and nothing is evicted. The value
-// is the day granularity R3.14's own question is asked at, which retention.go:79's
+// is the day granularity R3.14's own question is asked at, which retention.go:86's
 // docblock cites.
 func TestEvictDayStepIsOneDay(t *testing.T) {
 	ctx := context.Background()
