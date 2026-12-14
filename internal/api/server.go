@@ -186,12 +186,12 @@ type Config struct {
 
 	// QueryPlans is R3.10's plan samples (GET /api/v1/insights/queries/
 	// {fingerprint}/plans, implemented in query_plans.go). Nil selects the
-	// not-found source, so the route answers 404 for every fingerprint — the rule
-	// QueryDetail follows for keyed routes, and the one Queries does not: a list
-	// with no store behind it can answer 200 with an empty page, a question that
-	// names a row cannot. R3.10's capture is Phase 6b's, so this field stays nil
-	// until then, and the route is registered anyway because the document lists it
-	// and R14.7 forbids a documented route that 404s for the wrong reason.
+	// not-found source, so a nil field answers 404 — the rule QueryDetail follows
+	// for keyed routes and the one Queries does not: a list with no store behind
+	// it can answer 200 with an empty page, a question that names a row cannot.
+	// The route is registered because R14.7 requires a documented route to answer,
+	// and since `cmd/pgsi/main.go:913` assigned it (A5's `74c0cd7`) it does: 200
+	// with `data: []` for a zero-sample row, 404 only for an unseen triple.
 	//
 	// It is a separate field from QueryDetail because R8.2 counts the two routes
 	// separately and QueryPlansSource is a separate interface — the manifest's own
