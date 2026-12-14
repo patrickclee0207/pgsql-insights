@@ -8,7 +8,7 @@
  * file's alone is the `userName` pair the page header exists to keep honest:
  *
  * 1. **the row's identity field is `userName`, and `user` does not exist.**
- *    `api/types.ts:935`'s `UserView` has `userName`; `client.ts:780`'s
+ *    `api/types.ts:945`'s `UserView` has `userName`; `client.ts:780`'s
  *    `UsersParams` has `userName`; `client.ts:790`'s docblock is one long
  *    warning that `user` is the *other* vocabulary's spelling (Postgres says
  *    `rolname`) and that "a caller that passes `{ user: "app" }` to this route
@@ -144,7 +144,7 @@ describe("UsersPage — the table (R10.3's eighth page)", () => {
       ).toBe(true);
     }
     // `UserView` is `LoadColumns`' eight + `userName` + `lockWaitMs`
-    // (`api/types.ts:935`), so ten is the number the DTO says and the number a
+    // (`api/types.ts:945`), so ten is the number the DTO says and the number a
     // rename or a new field turns into a failing assertion here.
     expect(USER_COLUMNS).toHaveLength(10);
     expect(new Set(USER_COLUMNS.map((c) => c.key)).size).toBe(10);
@@ -314,7 +314,7 @@ describe("UsersPage — R10.12's named states", () => {
     // `copyFor` composes the sentence from the response rather than using
     // `USERS_COPY.partial`'s fixed body, and the noun is the page's own — the
     // sentence counts users, not the clusters the fleet's copy counts. The
-    // singular/plural pair comes from `envelope.ts:1222`'s `USER_NOUN`, so
+    // singular/plural pair comes from `envelope.ts:1232`'s `USER_NOUN`, so
     // "5 users" here is also the assertion that the page passed a noun at all.
     const { container } = renderPage({
       fixtureOverride: {

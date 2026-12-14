@@ -1373,8 +1373,9 @@ describe("parseSessionView", () => {
 
   it("parses every row the contract fixture ships, and returns them unchanged", () => {
     // All three rows, not one: they differ in the way that matters. The third
-    // (pid 41304) has no `queryid` — the struct's one omitempty field — and its
-    // `transactionDurationSeconds` is an int where the other two are floats.
+    // (pid 41304) has no `queryid` — one of the struct's two omitempty fields —
+    // and its `transactionDurationSeconds` is an int where the other two are
+    // floats.
     expect(rows).toHaveLength(3);
     for (const r of rows) expect(parseSessionView(r)).toEqual(r);
   });
@@ -1408,6 +1409,18 @@ describe("parseSessionView", () => {
     // extra key, which is why the fixture's spelling is the one asserted.
     expect(() => parseSessionView({ ...row, queryid: 1458305871 })).toThrow(
       /pid 41288: field "queryid" is number, expected string/,
+    );
+  });
+
+  it("accepts fingerprint absent and rejects it typed as a number", () => {
+    // R4.7's second half. All three fixture rows omit it — the Go side emits it
+    // only when the store resolved one — so absence is the shape the loop above
+    // already covers and this pins the type when present. The number form is
+    // `queryid`'s; a fingerprint is a 64-char hex digest, so a number here is
+    // the two fields collapsed back into one, which is the defect 7531f5e's
+    // separate Go field exists to prevent.
+    expect(() => parseSessionView({ ...row, fingerprint: 7104938274 })).toThrow(
+      /pid 41288: field "fingerprint" is number, expected string/,
     );
   });
 
@@ -1625,7 +1638,7 @@ describe("parseDatabaseView", () => {
 
   it("parses every row the contract fixture ships, and returns them unchanged", () => {
     // All six. The three dimensions.go fixtures are the only place these rows
-    // exist on the TS side, and `web/src/api/types.ts:924`'s annotation on the fixture was,
+    // exist on the TS side, and `web/src/api/types.ts:934`'s annotation on the fixture was,
     // until this parser existed, the only check any of them got.
     expect(rows).toHaveLength(6);
     for (const r of rows) expect(parseDatabaseView(r)).toEqual(r);
@@ -2058,7 +2071,7 @@ describe("parsePlanSampleView", () => {
 
   it("rejects the row with `method` or `availability` dropped, naming it by capturedAt", () => {
     // The two remaining fields with no `omitempty` in the Go struct
-    // (web/src/api/envelope.ts:1380-1382). Dropping them from the *available*
+    // (web/src/api/envelope.ts:1390-1392). Dropping them from the *available*
     // row — the one with all seven keys — is the case that matters: a parser that
     // validated only the fields the second row happens to fill passes the test
     // above and fails here, which is R10.22's "the case the requirement names, not
@@ -2075,7 +2088,7 @@ describe("parsePlanSampleView", () => {
 
   it("gives a row with no `capturedAt` the address-less message", () => {
     // Every other message in the parser interpolates `where`
-    // (web/src/api/envelope.ts:1369), which is the capturedAt value, so the field
+    // (web/src/api/envelope.ts:1379), which is the capturedAt value, so the field
     // that supplies the address is checked first and its own failure cannot use
     // it: `plan sample: field "capturedAt" is …`, the noun with no address. A
     // timestamp typed as a number is the same shape — the parser type-checks it
@@ -2092,7 +2105,7 @@ describe("parsePlanSampleView", () => {
 
   it("type-checks the four optional fields without requiring them", () => {
     // `sql`, `plan`, `planHash` and `message` all carry `omitempty`
-    // (web/src/api/envelope.ts:1387-1404), so an absent one is legal — the second
+    // (web/src/api/envelope.ts:1397-1414), so an absent one is legal — the second
     // fixture row proves it by having no plan and no planHash — and a present one
     // must still be the type the contract gives it. `plan` is the one field whose
     // type is not a string, and its check rejects the bare array Postgres's own
@@ -2309,7 +2322,7 @@ describe("the fixture payload", () => {
  * `Envelope<Row>`). Neither half reaches the request line: `efdabb3` shipped
  * `terminateSession` building `/api/v1/sessions/48213?...` for a route the
  * contract publishes as `/api/v1/sessions/{pid}/terminate`, and the suite was
- * green because `web/src/api/client.test.ts:1414` asserted the same suffix-less string the
+ * green because `web/src/api/client.test.ts:1427` asserted the same suffix-less string the
  * fetcher built — a fixture pins the body, and the bug was in the URL. A6 found
  * it from the page three commits later; `9790fda` fixed it.
  *

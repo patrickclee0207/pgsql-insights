@@ -354,7 +354,7 @@ describe("ClientAddressesPage — R10.12's named states", () => {
     // `copyFor` composes the sentence from the response rather than using
     // `CLIENT_ADDRESSES_COPY.partial`'s fixed body, and the noun is the page's
     // own — the sentence counts addresses, not the clusters the fleet's copy
-    // counts. The noun comes from `web/src/api/envelope.ts:1515-1518`'s `CLIENT_ADDRESS_NOUN`
+    // counts. The noun comes from `web/src/api/envelope.ts:1525-1528`'s `CLIENT_ADDRESS_NOUN`
     // (`{one: "client address", many: "client addresses"}`), so "3 client
     // addresses" here is also the assertion that the page passed a noun at all.
     const { container } = renderPage({

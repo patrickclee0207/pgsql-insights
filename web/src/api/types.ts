@@ -831,6 +831,16 @@ export interface SessionView {
   backendType: string;
   /** `queryid`, not `queryId`; omitempty, hence optional here. */
   queryid?: string;
+  /** R4.7's second half: the field that turns the `queryid` cell from text into
+   *  a link. Not a second spelling of `queryid` — R3.4 rules the fingerprint the
+   *  canonical key and the queryid informational, and the detail route is
+   *  addressed by the 64-char digest, so a row holding only a `queryid` has an
+   *  id no client can put in a URL. The server resolves it from the store rather
+   *  than re-normalizing this row's `query` text (sessions.go: PG truncates that
+   *  at track_activity_query_size, so hashing it yields a digest the store may
+   *  never have seen). omitempty, hence optional here; absent means "no link",
+   *  and the cell renders the id as plain text. */
+  fingerprint?: string;
   /** Never null on the wire (no omitempty): a Go nil slice marshals `null`,
    *  and `parseSessionView` rejects that exactly as `parseEnvelope` rejects
    *  `"data": null`. */

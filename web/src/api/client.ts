@@ -369,7 +369,7 @@ export async function fetchQueries(
     // The one query fixture the contract has, and the params are ignored on this
     // arm exactly as `fetchFleet` ignores them when serving a fleet fixture:
     // R10.12's named states are fleet-side, so there is no named set to choose
-    // between here. The two arms reach `QueryResponse` (web/src/api/types.ts:1049) by
+    // between here. The two arms reach `QueryResponse` (web/src/api/types.ts:1059) by
     // different functions — this one returns the `FIXTURE_QUERIES` constant, which
     // fixtures.ts builds with `toQueriesResponse(apiQueriesJson,
     // apiQueriesJson.pgStatStatements)`, and the http arm parses with
@@ -711,7 +711,7 @@ export async function terminateSession(
  *  The first of three dimensions.go fetchers, and the last published list route
  *  to get one. The route has had a Go handler since `0147824`, a document entry
  *  since the r8.2-catalogue listed it, and `x-status: implemented` since the
- *  entry moved up to `paths`; `web/src/api/types.ts:924`
+ *  entry moved up to `paths`; `web/src/api/types.ts:934`
  *  has the row type and `web/src/api/fixtures.ts:152` the fixture — and until this commit
  *  nothing in this file returned one, so the Databases page had nothing
  *  contract-shaped to call. That is the gap `fetchTags:526` documents for its own
@@ -994,7 +994,7 @@ export type EventsParams = {
  *  with no parsing, which is the arm's general property that `fetchQueries:362`
  *  documents: the constant is the imported JSON, so the fixture arm cannot
  *  disagree with the wire shape while the http arm can. The http arm runs
- *  `parseEnvelope(json, parseEventView)` (`web/src/api/envelope.ts:1285`), which
+ *  `parseEnvelope(json, parseEventView)` (`web/src/api/envelope.ts:1295`), which
  *  is the shortest row parser in that file for the reason its own docblock gives:
  *  `dto.EventView` has no `omitempty` anywhere, so there is no
  *  `requireIfPresent` to call and an absent `subject` is a contract break rather
@@ -1048,7 +1048,7 @@ export type QueryPlansParams = {
  *  `prepare_execute` sample with a plan and one
  *  `unavailable (insufficient table privileges)` `explain` sample with a message
  *  and no plan, which is R3.10's (c) pair. The http arm parses with
- *  `parsePlanSampleView` (`web/src/api/envelope.ts:1355`) rather than casting,
+ *  `parsePlanSampleView` (`web/src/api/envelope.ts:1365`) rather than casting,
  *  for the reason the file header gives. */
 export async function fetchQueryPlans(
   cfg: ClientConfig,

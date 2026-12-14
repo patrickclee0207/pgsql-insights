@@ -360,7 +360,7 @@ export const FIXTURE_UNAVAILABLE: FleetResponse =
  *  (`internal/api/promql.go:98`) without updating this object and the typecheck
  *  fails; hand `client.test.ts` a malformed one and `parsePromQLQueryResponse`
  *  throws. `value` stays the string `"0.4182"` rather than a number for the
- *  reason `types.ts:1178-1186` gives: Prometheus renders sample values as
+ *  reason `types.ts:1188-1196` gives: Prometheus renders sample values as
  *  strings and a float loses the distinction between `"1.5"` and
  *  `"1.5000000000000002"`. */
 export const FIXTURE_METRICS_QUERY: PromQLQueryResponse = {
@@ -382,7 +382,7 @@ export const FIXTURE_METRICS_QUERY: PromQLQueryResponse = {
 
 /** The pgbouncer label set every pooler series carries: the pooler's own
  *  identity plus the two pool dimensions R6.1 keys the `pools_*` families by
- *  (`database`, `user` — `types.ts:1163-1165` lists them).
+ *  (`database`, `user` — `types.ts:1173-1175` lists them).
  *
  *  The pair is the fixture's own, and it has to be: `PoolerView`
  *  (`testdata/api/poolers.json`) describes the *pooler* — its mode, its
@@ -426,7 +426,7 @@ function poolerSeries(name: string, end: number, values: readonly string[]): Pro
  *  *charts*, and a chart needs a range, so this fixture is the range form of the
  *  same shape: `resultType: matrix`, and each series carries `values` instead of
  *  `value` — the pairing `TestPromQLSeriesMarshalsPerResultType` pins on the Go
- *  side and `types.ts:1167-1173` mirrors.
+ *  side and `types.ts:1177-1183` mirrors.
  *
  *  Nine series, and the nine are not a free choice: they are the four
  *  `pgbouncer_pools_*` families the route's own `x-promql-catalogue` lists at
@@ -494,7 +494,7 @@ function promqlVector(labels: Record<string, string>, at: number, value: string)
 
 /** The empty answer — a rule whose `expr` matched nothing.
  *
- *  `types.ts:1123-1129` is unusually explicit that this is not `null`: a
+ *  `types.ts:1133-1139` is unusually explicit that this is not `null`: a
  *  successful query that matched nothing answers with `resultType` plus an empty
  *  result array, and `null` means "not an answer". R10.26's inactive state is
  *  the empty array, and its unavailable state is the null. */
@@ -547,7 +547,7 @@ const ALERT_INACTIVE: readonly string[] = [
 ];
 
 /** The one rule with no answer at all: `promqlResult: null`, which
- *  `types.ts:1123-1129` reserves for "not an answer" (an ErrorBody is what the
+ *  `types.ts:1133-1139` reserves for "not an answer" (an ErrorBody is what the
  *  route really returns in that case, and `parseErrorBody` is what parses it).
  *  R10.12's unavailable state, per row. */
 const ALERT_UNAVAILABLE: readonly string[] = ["PGSIAPILatencyHigh"];

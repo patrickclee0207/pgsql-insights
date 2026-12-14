@@ -113,7 +113,7 @@ describe("EVENT_CLASSES / tokenForClass / labelForClass", () => {
   it("pairs the six classes with slots 1-6 in the order the Go const block lists them", () => {
     // The pairing is the requirement's content, so it is asserted as a table
     // rather than as a length. `internal/collector/sink.go:160-178` declares the
-    // six in this order and `web/src/api/types.ts:1022`'s `EventView.class`
+    // six in this order and `web/src/api/types.ts:1032`'s `EventView.class`
     // docblock repeats the same list; `tokens.css:36-38` ("Assign in order 1→8")
     // is the rule the token column obeys. A page that assigned hues by count —
     // `--series-1` to whichever class has the most rows — would keep every other
@@ -155,7 +155,7 @@ describe("EVENT_CLASSES / tokenForClass / labelForClass", () => {
   });
 
   it("returns null and the raw string for a class outside the six", () => {
-    // `web/src/api/types.ts:1031` types the field as `string`, not as the Go
+    // `web/src/api/types.ts:1041` types the field as `string`, not as the Go
     // enum, so the renderer needs an answer for a value
     // `internal/collector/sink.go:184`'s
     // `ValidEventClass` would have rejected.
@@ -456,7 +456,7 @@ describe("EventsTimelinePage — the header", () => {
   });
 
   it("renders the cluster itself for an event whose subject is empty", () => {
-    // `web/src/api/types.ts:1044` says an empty `subject` means the cluster,
+    // `web/src/api/types.ts:1054` says an empty `subject` means the cluster,
     // which is an answer and not a missing one — the fixture's phase-transition
     // row is exactly that case (`web/src/api/fixtures.ts:205`).
     const { container } = renderPage();

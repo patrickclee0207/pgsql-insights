@@ -77,11 +77,11 @@
  * ── the rest ────────────────────────────────────────────────────────────────
  *
  * R10.21's stamp is `meta.generatedAt`, labelled, with the absolute UTC on hover —
- * the payload's field, not a per-row one, which is what `web/src/api/types.ts:1011`
+ * the payload's field, not a per-row one, which is what `web/src/api/types.ts:1021`
  * says the envelope's `generatedAt` is for.
  *
  * R10.22's banner comes from `copyFor` (`web/src/components/StatePanel.tsx:912`)
- * with `EVENT_NOUN` (`web/src/api/envelope.ts:1533`), the noun `c1acd9e` left out
+ * with `EVENT_NOUN` (`web/src/api/envelope.ts:1543`), the noun `c1acd9e` left out
  * of the `*_NOUN` list while it added the payload the banner counts.
  *
  * The derivation lives *here*, not in `StatePanel.tsx`: `web/src/components/**` is
@@ -119,7 +119,7 @@ import { clusterPairFrom, windowFrom } from "../components/RollupTable";
  *
  *  The set is closed: `internal/collector/sink.go:184`'s `ValidEventClass`
  *  rejects anything else, so a response cannot carry a seventh value
- *  `web/src/api/types.ts:1028` types the field as `string` rather than a union,
+ *  `web/src/api/types.ts:1038` types the field as `string` rather than a union,
  *  so the renderer still needs an answer for one it does not know. That answer is
  *  `tokenForClass`'s `null`, and `EventRow` falls back to `--series-other`
  *  (`tokens.css:47`, the slot the palette reserves for series 9+) rather than
@@ -127,7 +127,7 @@ import { clusterPairFrom, windowFrom } from "../components/RollupTable";
  *  that fails to render hides the bug. */
 export interface EventClassEntry {
   /** The wire value, spelled identically in Go, on the wire and in the
-   *  document's `enum:` (`web/src/api/types.ts:1011`'s docblock is the record). */
+   *  document's `enum:` (`web/src/api/types.ts:1021`'s docblock is the record). */
   readonly class: string;
   /** R5.9's own words for it (requirements.md:133 lists the five), so the UI and
    *  the requirement never hold two names for one class — R16.8 again. */
@@ -416,7 +416,7 @@ function EventRow({ row }: { row: EventView }): ReactElement {
         {labelForClass(row.class)}
       </span>
       <span className="event-reason">{row.reason}</span>
-      {/* `subject` empty means the cluster itself (`web/src/api/types.ts:1011`'s
+      {/* `subject` empty means the cluster itself (`web/src/api/types.ts:1021`'s
           docblock), which is a real answer and not a missing one — so it renders
           as the cluster, not as an empty cell. */}
       <span className="event-subject">{row.subject === "" ? "cluster" : row.subject}</span>

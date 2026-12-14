@@ -233,7 +233,7 @@ export interface QueriesPageProps extends PageProps<QueryResponse> {
   /** R3.1's per-database `pg_stat_statements` presence, for R10.27's
    *  not-installed screen.
    *
-   *  It is on the payload now — `web/src/api/types.ts:1089` declares
+   *  It is on the payload now — `web/src/api/types.ts:1099` declares
    *  `pgStatStatements: ExtensionPresenceView[]` (A4's `79d4c4f`), so the
    *  sentence that opened here, "Not on `QueryResponse` today, and not on
    *  `PageProps`", is stale and deleted rather than reworded; the paragraph

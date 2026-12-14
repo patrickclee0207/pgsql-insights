@@ -3,7 +3,7 @@
  * R3.7 (`requirements.md` §3, "the by-database / by-user / by-client-address
  * rollups") produces three payloads that differ in exactly one field and are
  * otherwise the same type: `DatabaseView`, `UserView` and `ClientAddressView`
- * (`api/types.ts:930`, `:941`, `:954`) each `extends LoadColumns` and add one
+ * (`api/types.ts:940`, `:951`, `:964`) each `extends LoadColumns` and add one
  * string — `database`, `userName`, `clientAddress` — plus `lockWaitMs`. Three
  * pages that render one column set and nine formatted numbers, so the column
  * set, the formatting rules and the windowed table go here and the three pages
@@ -169,7 +169,7 @@ export interface RollupTableProps<T extends RollupRow> {
    *  `routes.test.tsx`'s `R10_3_TITLES` entry. */
   title: string;
   /** The subject noun, for the `N databases` count line. Same `BannerNoun`
-   *  `api/envelope.ts:1208` uses for R10.22's banner, because "1 database" and
+   *  `api/envelope.ts:1218` uses for R10.22's banner, because "1 database" and
    *  "9 databases" are not derivable from one string there either. */
   noun: BannerNoun;
   rows: readonly T[];

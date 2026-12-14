@@ -244,7 +244,7 @@ export function SessionStatusChip({ status, blocked = false, size = 10 }: Sessio
  * a cluster", `requirements.md:223`) plus the two answers a rule can give that
  * the requirement does not name: a rule whose `expr` matched nothing is
  * `inactive`, and a rule with no answer at all (`promqlResult: null`,
- * `web/src/api/types.ts:1123-1129`) is `unavailable`. Both are R10.12\'s states
+ * `web/src/api/types.ts:1133-1139`) is `unavailable`. Both are R10.12\'s states
  * applied per row instead of per panel.
  *
  * The colours are Alertmanager\'s own three, drawn from the reserved status

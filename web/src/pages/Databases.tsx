@@ -13,7 +13,7 @@
  *
  * ── what the row is, and the one field that makes it a rollup ───────────────
  *
- * `api/types.ts:924`'s `DatabaseView` is `LoadColumns` plus `database`
+ * `api/types.ts:934`'s `DatabaseView` is `LoadColumns` plus `database`
  * (`datname`) plus `lockWaitMs`. The eight `LoadColumns` fields are the same
  * eight every R3.7 aggregate carries; `lockWaitMs` is the field R3.2 withholds
  * per query and grants on the aggregate — `dto.QueryView` has no source for it

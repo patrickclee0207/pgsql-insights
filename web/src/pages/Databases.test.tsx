@@ -150,7 +150,7 @@ describe("DatabasesPage — the table (R10.3's seventh page)", () => {
       ).toBe(true);
     }
     // And the column list is the type's field list: `DatabaseView` is
-    // `LoadColumns`' eight + `database` + `lockWaitMs` (`api/types.ts:924`), so
+    // `LoadColumns`' eight + `database` + `lockWaitMs` (`api/types.ts:934`), so
     // ten is the number the DTO says and the number a rename can break.
     expect(DATABASE_COLUMNS).toHaveLength(10);
     expect(new Set(DATABASE_COLUMNS.map((c) => c.key)).size).toBe(10);

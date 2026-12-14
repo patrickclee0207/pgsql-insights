@@ -361,7 +361,7 @@ export function deriveDatabasesPanelState(input: DatabasesPanelInput): PanelStat
  *
  *  `Envelope<UserView>`, `client.ts:790`'s `fetchUsers` return type. The row's
  *  identity field is `userName` and this is the third place in the product that
- *  spells it that way — `types.ts:935`, `client.ts:779`'s route docblock, here —
+ *  spells it that way — `types.ts:945`, `client.ts:779`'s route docblock, here —
  *  which is the point of `client.ts:771-773`'s note that `user` is the *other*
  *  vocabulary's spelling of the same idea. */
 export interface UsersPanelInput {
@@ -729,7 +729,7 @@ export const TAGS_COPY: Record<Exclude<PanelState, "ready">, PanelCopy> = {
  *  `partial`'s fixed body is what renders, not R10.22's composed one: `copyFor`
  *  composes only when a `BannerSource` is passed, and the page passes none —
  *  there is no payload to count metrics in yet. When the DTO lands, the noun
- *  question is A4's (`web/src/api/envelope.ts:1029`'s `BannerNoun` set has no
+ *  question is A4's (`web/src/api/envelope.ts:1039`'s `BannerNoun` set has no
  *  metric entry), and it is deferred rather than invented here because
  *  `partial` is unreachable while `system === null`, so a noun added now would
  *  be inert and untestable. */

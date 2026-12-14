@@ -125,7 +125,7 @@ import { StatePanel, TAGS_COPY, copyFor, deriveTagsPanelState, type FetchPhase }
  *  to — the app's windowed tables all window against one height. */
 const VIEWPORT_HEIGHT = 640;
 
-// The subject's noun for R10.22's banner comes from `api/envelope.ts:1507`
+// The subject's noun for R10.22's banner comes from `api/envelope.ts:1517`
 // (A4's `cdf81c9`, 2026-11-24) — a value import, not the `import type` this
 // file first carried: with `verbatimModuleSyntax: true` a type-only specifier
 // emits no runtime import, so a local `const TAG_NOUN: BannerNoun` annotated

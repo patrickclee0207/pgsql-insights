@@ -16,7 +16,7 @@
  *    it), which is why it is a button that never claims to have done a download.
  *
  * 2. **The link is built from the panel's PromQL, not from a page-level URL.**
- *    `SystemGroupView.promql` (`web/src/api/types.ts:993`, mirrored from
+ *    `SystemGroupView.promql` (`web/src/api/types.ts:1003`, mirrored from
  *    `internal/api/dto/system.go:170`) carries the query string, and its own
  *    docblock says so: "R5.6's chart toolbar builds its external link from this
  *    string, so the panel needs the query and not only the value." `deepLink()`
@@ -52,7 +52,7 @@ import { formatTimestamp } from "../lib/format";
  *  Seconds because that is the unit the contract uses: R8.3's pair takes
  *  `startTime`/`endTime` as RFC 3339 (`api/openapi.yaml:3579`,
  *  `api/openapi.yaml:3592`) and its payload is `[unix_seconds, "value"]`
- *  (`web/src/api/types.ts:1238`); R8.4's list routes take the same two bounds as
+ *  (`web/src/api/types.ts:1248`); R8.4's list routes take the same two bounds as
  *  `?from=`/`?to=`. Milliseconds appear only where Grafana asks for them, in
  *  `grafanaExplore()`. */
 export interface TimeWindow {
@@ -72,7 +72,7 @@ export function rfc3339(epochSeconds: number): string {
 /* ── Download CSV ─────────────────────────────────────────────────────────── */
 
 /** One CSV cell. `null` is the plotted value's own null (`SystemGroupView.value`
- *  is `number | null`, `web/src/api/types.ts:985-991`) and serializes empty —
+ *  is `number | null`, `web/src/api/types.ts:995-1001`) and serializes empty —
  *  not `"null"`, not `0`, both of which would be a different answer. */
 export type CsvCell = string | number | null;
 
@@ -286,7 +286,7 @@ export interface DeepLinkOptions {
   datasourceUid?: string;
 }
 
-/** R8.3's system route, the default target. `web/src/api/types.ts:1162-1166`
+/** R8.3's system route, the default target. `web/src/api/types.ts:1172-1176`
  *  enumerates R8.3's pair and `requirements.md:207` names this one as R5.6's
  *  external-link destination. */
 export const PROMETHEUS_METRICS_SYSTEM_PATH = "/api/v1/metrics/system";

@@ -561,7 +561,7 @@ export function parseTagView(raw: unknown): TagView {
 /** Check one `/insights/databases` row and name it in the error.
  *
  *  The first of the three `dto/dimensions.go` parsers, and the last published row
- *  type to get one. `web/src/api/types.ts:924` has had the type and `web/src/api/fixtures.ts:152` the
+ *  type to get one. `web/src/api/types.ts:934` has had the type and `web/src/api/fixtures.ts:152` the
  *  fixture since the fixture set landed, and `api/openapi.yaml:2012` has carried
  *  `x-status: implemented` since the Go handler did — but `parseEnvelope` had no
  *  parser for the payload, so the route's only client-side type check was the
@@ -638,7 +638,7 @@ export function parseDatabaseView(raw: unknown): DatabaseView {
  *  three dimensions.go parsers: the fields Go declares non-`omitempty` and stop
  *  (dimensions.go:93-104 — `userName` :95, the embedded `LoadColumns` :98,
  *  `lockWaitMs` :102). `dto.UserView.UserName` is `usename`, and the header at
- *  dimensions.go:91-92 keeps the two spellings apart on purpose — web/src/api/types.ts:935
+ *  dimensions.go:91-92 keeps the two spellings apart on purpose — web/src/api/types.ts:945
  *  mirrors the Go, not the page's word for it, so a parser that checked `user`
  *  here would be a second contract and the first rename would break it. */
 export function parseUserView(raw: unknown): UserView {
@@ -807,13 +807,14 @@ export function parseQuerySeries(raw: unknown): QuerySeries {
  *
  *  The house rule the other row parsers follow, applied to
  *  `dto.SessionView` (sessions.go:43): every field without `omitempty` is
- *  required and type-checked, the one `omitempty` field (`queryid`) is
- *  type-checked only when present, and `blockingPids` must be an array of
- *  numbers — a Go nil slice marshals `null` without omitempty, and
- *  `"blockingPids": null` is rejected here for the same reason `parseEnvelope`
- *  rejects `"data": null`. `clientPort` is checked as a string because that is
- *  what the collector sends; a future editor who "corrects" the type to number
- *  gets a red test on the contract fixture, which is the point of checking it.
+ *  required and type-checked, the two `omitempty` fields (`queryid`,
+ *  `fingerprint`) are type-checked only when present, and `blockingPids`
+ *  must be an array of numbers — a Go nil slice marshals `null` without
+ *  omitempty, and `"blockingPids": null` is rejected here for the same reason
+ *  `parseEnvelope` rejects `"data": null`. `clientPort` is checked as a string
+ *  because that is what the collector sends; a future editor who "corrects" the
+ *  type to number gets a red test on the contract fixture, which is the point
+ *  of checking it.
  */
 export function parseSessionView(raw: unknown): SessionView {
   if (!isRecord(raw)) {
@@ -857,11 +858,20 @@ export function parseSessionView(raw: unknown): SessionView {
   require("clientAddress", "string");
   require("clientPort", "string");
   require("backendType", "string");
-  // The struct's only omitempty field: present when the collector resolved a
-  // fingerprint for the session, absent otherwise (the fixture's third row is
-  // that absent case), so presence is not required and only the type is checked.
+  // The struct's first omitempty field: PG's own query id, and an empty string
+  // is correct on PG13 (no query_id column), so presence is not required and
+  // only the type is checked.
   if (raw.queryid !== undefined && typeof raw.queryid !== "string") {
     throw new ContractError(`session ${where}: field "queryid" is ${typeName(raw.queryid)}, expected string`);
+  }
+  // The second omitempty field, and not a second spelling of the first: R4.7's
+  // link target, resolved by the store and absent whenever the store has no row
+  // for this session (all three fixture rows omit it), which is what makes the
+  // page render the id as text rather than a link.
+  if (raw.fingerprint !== undefined && typeof raw.fingerprint !== "string") {
+    throw new ContractError(
+      `session ${where}: field "fingerprint" is ${typeName(raw.fingerprint)}, expected string`,
+    );
   }
   require("blockingPids", "array");
   (raw.blockingPids as unknown[]).forEach((pid, i) => {
@@ -1056,8 +1066,8 @@ export function parseExtensionPresenceView(raw: unknown): ExtensionPresenceView 
 }
 
 /** Check the body of `GET /api/v1/insights/queries` — the third named, non-envelope
- *  body this file validates, after `web/src/api/envelope.ts:946` (`parseActiveQueriesResponse`) and
- *  `web/src/api/envelope.ts:993` (`parseTerminateResponse`). The route's body is `dto.QueriesResponse`
+ *  body this file validates, after `web/src/api/envelope.ts:956` (`parseActiveQueriesResponse`) and
+ *  `web/src/api/envelope.ts:1003` (`parseTerminateResponse`). The route's body is `dto.QueriesResponse`
  *  (`api/openapi.yaml:4613`), which replaced the `QueriesEnvelope` alias over
  *  `dto.Envelope[dto.QueryView]` because "a route with a named struct has a name
  *  already, so keeping both would be two names for one body".
@@ -1507,7 +1517,7 @@ export const SESSION_NOUN: BannerNoun = { one: "session", many: "sessions" };
 export const TAG_NOUN: BannerNoun = { one: "tag", many: "tags" };
 // The three R3.7 rollup pages' nouns. `USER_NOUN` is "user"/"users" rather than
 // "role"/"roles" because the page's title is `routes.ts:253`'s "Users" and the
-// row field is `UserView.userName` (`web/src/api/types.ts:935`); R3.2's `rolname` is the
+// row field is `UserView.userName` (`web/src/api/types.ts:945`); R3.2's `rolname` is the
 // Postgres spelling and `web/src/api/client.ts:771-773` is the record of which one the
 // product uses where.
 export const DATABASE_NOUN: BannerNoun = { one: "database", many: "databases" };

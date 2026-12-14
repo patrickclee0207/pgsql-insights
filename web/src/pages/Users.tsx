@@ -11,7 +11,7 @@
  *
  * ── the field is `userName`, and the page has to be careful about it ────────
  *
- * `api/types.ts:935`'s `UserView` is `LoadColumns` plus `userName` plus
+ * `api/types.ts:945`'s `UserView` is `LoadColumns` plus `userName` plus
  * `lockWaitMs`. `client.ts:790`'s docblock is the reason this sentence exists at
  * all: *"the param and the row key are `userName`, not `user`… A caller that
  * passes `{ user: "app" }` to this route sends a param the server ignores."* R3.2
