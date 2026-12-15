@@ -691,7 +691,7 @@ def grade_cite(kind, path, s, e, head, target, vs, claims=()):
 # The grammar binds a claim to a *specific* cite in exactly two shapes, and both are the shapes
 # the repo already uses to name a symbol: a backticked parenthetical after it (`client.ts:88`
 # (`FixtureName`)) and a backticked span immediately before it (`dto.QueriesResponse` at
-# `queries.go:235`). Everything else on a line -- a sha, an R-id, a finding id, a slot name, a
+# `internal/api/dto/queries.go:248`). Everything else on a line -- a sha, an R-id, a finding id, a slot name, a
 # bare path, prose -- is graded by its own tier (check_id_cites, FINDING_CITE_RE, check_links),
 # so re-grading it here would duplicate coverage, not add it. A cite with no bound claim abstains
 # and keeps offset-only grading: 2388 of the 3164 form-A cites, measured over the whole tree. The
@@ -987,7 +987,7 @@ dump(path_bad, lambda f, n, kind, msg: f"  {f}:{n} [{kind}] {msg}")
 CODE_CITE_BASELINE = {
     # api/openapi.yaml's (0, 1, 0) row drained: its one ambiguous cite now resolves.
     "scripts/cardinality-check.py": (1, 0, 0),
-    "scripts/check-parity-matrix.py": (0, 1, 0),
+    # scripts/check-parity-matrix.py: (0, 1, 0) drained -- the :694 cite now names its package.
     "scripts/recrawl-cites.py": (0, 0, 2),
     "web/src/pages/Alerts.test.tsx": (2, 0, 0),
     "web/src/pages/Alerts.tsx": (3, 0, 0),
