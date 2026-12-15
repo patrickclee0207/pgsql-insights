@@ -722,7 +722,7 @@ export async function terminateSession(
  *  Like the tags fetcher, this route's presentation type and wire type are the
  *  same type, so there is no `DatabasesResponse` to build and no builder to write
  *  it: `Envelope<DatabaseView>` inline, for the reason `fetchPoolers:582` gives
- *  at length — the document's `DatabasesEnvelope` (`api/openapi.yaml:6478`)
+ *  at length — the document's `DatabasesEnvelope` (`60cedf8:api/openapi.yaml:6528`)
  *  exists only because OpenAPI 3.0 cannot `$ref` a generic, and a TS alias for it
  *  would be a second hand-written copy of R8.4's envelope.
  *

@@ -328,7 +328,7 @@ export function prometheusGraph(promql: string, window: TimeWindow): string {
 /** Our own R8.3 route, answering the same PromQL in Prometheus response form.
  *  The parameter names are the contract's, not Prometheus': `promqlQuery`
  *  (`api/openapi.yaml:3535-3536`, with `query` as the documented alias),
- *  `startTime` (`api/openapi.yaml:4940`) and `endTime` (`api/openapi.yaml:4947`),
+ *  `startTime` (`60cedf8:api/openapi.yaml:4990`) and `endTime` (`60cedf8:api/openapi.yaml:4997`),
  *  and `api/openapi.yaml:3585-3587` requires the two bounds together — "one
  *  bound alone is 400" — which is why this function always emits both. */
 export function pgsiMetricsSystem(promql: string, window: TimeWindow): string {
