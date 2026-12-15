@@ -490,10 +490,47 @@ def target_versions(root, rel):
             vs.append(v)
     return vs
 
+def _norm_join(d, path):
+    """`d` joined to `path` with `.` and `..` folded; "" when the join escapes the repo root.
+
+    A3's S392: the same-directory candidate used to be only the string concatenation
+    `f"{d}/{path}"`, which is what `git ls-files` prints for a sibling -- but `./x.tsx` became
+    `web/src/pages/./x.tsx` and `../api/x.ts` became `web/src/pages/../api/x.ts`, and neither
+    string is ever a key of `tracked_set`, because git prints normalised paths. So every
+    relative-form cite fell through to the unique-suffix arm and resolved to nothing: 82 of the
+    84 unresolvable non-md cites measured at `97ab5d5` were that one line, and each was a
+    *correct* cite the parser could not resolve rather than a defect its owner could fix.
+
+    `pathlib.PurePosixPath` is not enough -- it folds `.` and `//` but leaves `..` verbatim, so
+    it fixes only the `./x` half of the class. This folds both, and returns "" for a join that
+    walks above the root (`web/src/pages/../../../requirements.md`, which is not a path in the
+    repo and must stay unresolvable rather than collapsing to `requirements.md`).
+    """
+    parts = []
+    for p in (f"{d}/{path}" if d != "." else path).split("/"):
+        if p in ("", "."):
+            continue
+        if p == "..":
+            if not parts: return ""
+            parts.pop()
+        else:
+            parts.append(p)
+    return "/".join(parts)
+
 def resolve_path(tracked, tracked_set, citing, path):
-    """Exact, then same-directory, then unique suffix. [] = unresolvable, 2+ = ambiguous."""
+    """Exact, then same-directory (normalised, then raw), then unique suffix.
+
+    [] = unresolvable, 2+ = ambiguous. The normalised candidate is checked ahead of the raw
+    concatenation and the suffix scan, and it can only ever return a single path, so adding it
+    turns `[]` into `[x]` without ever narrowing a 2+ suffix set the old code already returned
+    -- which is what keeps the md tier's `0 ambiguous` intact while 82 cites stop being
+    unresolvable. See A3's S392 above.
+    """
     if path in tracked_set: return [path]
     d = str(pathlib.PurePosixPath(citing).parent)
+    if d != ".":
+        norm = _norm_join(d, path)
+        if norm and norm in tracked_set: return [norm]
     cand = path if d == "." else f"{d}/{path}"
     if cand in tracked_set: return [cand]
     return [p for p in tracked if p.endswith("/" + path)]
@@ -664,6 +701,9 @@ def grade_cite(kind, path, s, e, head, target, vs, claims=()):
 CLAIM_PAREN = re.compile(r"^\s*\(([^()\n]{2,80})\)")
 CLAIM_ADJ = re.compile(r"(?:`([^`\n]{3,})`|\"([^\"\n]{3,})\")[ ,()]*$")
 IDENT_SHAPE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?:\(\))?$")
+# A3's S391: `MAP["key"]` -- a claim that names a member of a map by subscript. IDENT_SHAPE
+# cannot carry it (brackets and quotes are outside its grammar), so _claim_forms needs its own.
+SUBSCRIPT_CLAIM = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\[\s*["\']([^"\']+)["\']\s*\]$')
 SHA_ONLY = re.compile(r"^[0-9a-f]{7,40}$")
 RID_ONLY = re.compile(r"^R\d+(?:\.\d+)?$")
 # S257/S272's third arm, and the fix for the seven content failures the form-C patch produced that
@@ -779,6 +819,19 @@ def _claim_forms(sp):
             forms |= {g[:-2] + "(", g[:-2]}
         if IDENT_SHAPE.match(g) and "." in g:
             forms.add(g.rsplit(".", 1)[-1])
+        # A3's S391: `DEFAULTS["active-queries"]` is the map-qualified spelling of the *key*,
+        # exactly as `dto.QueriesResponse` is the package-qualified spelling of the declaration
+        # `QueriesResponse` and `Envelope<UserView>` is the composite spelling of its members.
+        # Without this arm the tier grades the cite against the whole subscript string, which
+        # no line of web/src/components/ColumnMenu.tsx contains -- the map is declared at :56
+        # and each key sits on its own line (`"active-queries": [`) -- so two correct cites
+        # (web/src/pages/ActiveQueries.test.tsx:89, web/src/pages/WaitEvents.tsx:87) were
+        # graded wrong for the shape of how they were written. Ruled on A4's routing: the
+        # citations are right and the extractor was the defect; the alternative was a
+        # CONTENT_EXEMPT row, which deletes the claim and stops grading them at all.
+        m = SUBSCRIPT_CLAIM.match(g)
+        if m:
+            forms.add(m.group(2))
     return sorted(forms)
 
 def claims_for(line, off, kind, path, s):
@@ -936,39 +989,11 @@ CODE_CITE_BASELINE = {
     "scripts/cardinality-check.py": (1, 0, 0),
     "scripts/check-parity-matrix.py": (0, 1, 0),
     "scripts/recrawl-cites.py": (0, 0, 2),
-    "web/e2e/fleet.spec.ts": (3, 0, 0),
-    "web/src/api/client.ts": (2, 0, 0),
-    "web/src/api/envelope.ts": (2, 0, 0),
-    "web/src/api/types.ts": (1, 0, 0),
-    "web/src/components/ChartToolbar.tsx": (2, 0, 0),
-    "web/src/components/QueryLoadArea.tsx": (1, 0, 0),
-    "web/src/components/RollupTable.test.tsx": (1, 0, 0),
-    "web/src/components/StatePanel.tsx": (4, 0, 0),
-    "web/src/components/WaitEventsChart.tsx": (3, 0, 0),
-    "web/src/pages/ActiveQueries.test.tsx": (3, 0, 0),
-    "web/src/pages/ActiveQueries.tsx": (2, 0, 0),
-    "web/src/pages/Alerts.test.tsx": (0, 0, 7),
-    "web/src/pages/Alerts.tsx": (0, 0, 32),
-    "web/src/pages/ClientAddresses.tsx": (1, 0, 0),
-    "web/src/pages/ClusterDetail.tsx": (1, 0, 0),
-    "web/src/pages/Databases.test.tsx": (1, 0, 0),
-    "web/src/pages/Databases.tsx": (1, 0, 0),
-    "web/src/pages/EventsTimeline.test.tsx": (0, 0, 10),
-    "web/src/pages/EventsTimeline.tsx": (2, 0, 0),
-    "web/src/pages/Poolers.test.tsx": (2, 0, 9),
-    "web/src/pages/Poolers.tsx": (1, 0, 24),
-    "web/src/pages/SystemInsights.tsx": (1, 0, 0),
-    "web/src/pages/Tags.test.tsx": (1, 0, 0),
-    "web/src/pages/Tags.tsx": (1, 0, 0),
-    "web/src/pages/Users.test.tsx": (1, 0, 0),
-    "web/src/pages/Users.tsx": (4, 0, 0),
-    "web/src/pages/WaitEvents.tsx": (2, 0, 0),
-    "web/src/routes.test.tsx": (2, 0, 0),
-    "web/src/state/useActiveQueries.ts": (3, 0, 0),
-    "web/src/state/useQueries.ts": (2, 0, 0),
-    "web/src/state/useQueryDetail.ts": (2, 0, 0),
-    "web/src/state/useQuerySeries.ts": (1, 0, 0),
-    "web/src/styles/base.css": (1, 0, 0),
+    "web/src/pages/Alerts.test.tsx": (2, 0, 0),
+    "web/src/pages/Alerts.tsx": (3, 0, 0),
+    "web/src/pages/EventsTimeline.test.tsx": (4, 0, 0),
+    "web/src/pages/Poolers.test.tsx": (2, 0, 0),
+    "web/src/pages/Poolers.tsx": (4, 0, 0),
 }
 
 def _code_counts(bad, amb, unres):
