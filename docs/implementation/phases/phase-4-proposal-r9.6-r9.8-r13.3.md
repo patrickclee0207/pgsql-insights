@@ -57,7 +57,7 @@ This is code + record only: no requirement text changes, so nothing lands in
 
 | Q | Answer | Confidence | Why this is not a question |
 |---|---|---|---|
-| Where R9.6's family body lives | `internal/metrics` declares the consumer-side interface only; the render body is the store's | 0.86 | `dto.TagView` (`internal/api/dto/queries.go:624`) carries `tagHash, application, database, user, action, route, controller, framework, dbDriver` — R3.12's set (`requirements.md:103`) — but **no** `namespace/cluster/pod/instance_role`, which `docs/requirements/cardinality.md:18`'s `…,tag_hash` label cell requires of every per-tag series. Only the store's `Dimensions` has them, and `rollups.go:133` drops them when it builds the DTO. This is R9.5's shape verbatim: the body is `c083f68:internal/store/perquery.go:278` and `internal/metrics/metrics.go:139` declares `PerQueryFamily` because importing store from metrics closes the cycle `api→metrics→store→api`. |
+| Where R9.6's family body lives | `internal/metrics` declares the consumer-side interface only; the render body is the store's | 0.86 | `dto.TagView` (`internal/api/dto/queries.go:624`) carries `tagHash, application, database, user, action, route, controller, framework, dbDriver` — R3.12's set (`requirements.md:103`) — but **no** `namespace/cluster/pod/instance_role`, which `docs/requirements/cardinality.md:18`'s `…,tag_hash` label cell requires of every per-tag series. Only the store's `Dimensions` has them, and `rollups.go:133` drops them when it builds the DTO. This is R9.5's shape verbatim: the body is `c083f68:internal/store/perquery.go:278` and `internal/metrics/metrics.go:169` declares `PerQueryFamily` because importing store from metrics closes the cycle `api→metrics→store→api`. |
 | Metric names | `pgsi_tag_*`, marked provisional in the file | 0.74 | R9.6 names a *family*, not a metric — R9.11's provisional-naming rule's case, the one `chart/templates/prometheusrule.yaml`'s header applies (name it, mark it provisional in the file, bound the blast radius). The charter's §4 D13 / §5 D13 pairing is not invoked here: `IMPLEMENTATION.md` defines the id twice — §4 D13 is the Phase 1a/1b split, §5 D13 is the R8.1 openapi ruling — and neither is the metric-naming ruling, so the bare form is ambiguous to the checker and wrong in content. The set is derived from Cloud SQL's own member list (`docs/research/cloud-sql-insights.md:334-339`) and from the R9.4/R9.5 spelling already in `internal/api/promql_catalogue.go:129-133`, with `query` → `tag`. Naming beats stubbing or deferring, and the header bounds the blast radius the way `prometheusrule.yaml`'s header does. |
 | `RenderTags` signature | `(ctx context.Context, prefix string) (string, error)` — no `topN` | 0.72 | R9.6's sentence has no N and `cardinality.md:18`'s Control cell for per-tag is the R3.12 gate, not a cap (unlike R9.5, whose N comes from R9.5's own text). R9.5's method takes `topN` because R9.5 says to; nothing here does. |
 | `internal/api/server.go` wiring | flag it, don't edit it | 0.90 | `server.go` is excluded from my row and A1 is in it right now — shared-contract rule 6 ("Stay out of files another slot owns while they're mid-flight. Write the change and flag it, or ask for it"). The precedent is in my own charter: the last `server.go` change "was written inert and flagged rather than committed over their tree". The change is one line beside `ef9aa93:internal/api/server.go:773` (`metrics.WithPerQuery(s.cfg.PerQueryMetrics),`) inside `metricsBody` at `:771`. |
@@ -69,7 +69,7 @@ This is code + record only: no requirement text changes, so nothing lands in
 **Q1 — Who writes the two files this needs that are outside my row?** My answer: A5 writes
 `internal/store/pertag.go` (it is the same pattern as the `perquery.go` A5 already owns, and the
 `TagFamily` interface I ship is the contract it has to match — the same way
-`internal/metrics/metrics.go:139` is the contract `c083f68:internal/store/perquery.go:278` matches); and
+`internal/metrics/metrics.go:169` is the contract `c083f68:internal/store/perquery.go:278` matches); and
 `scripts/api-latency.py` is A4's or mine-by-exception, since my `scripts/` ownership is
 `check-parity-matrix.sh` alone. Options: (a) as proposed — A5 writes pertag, I ship the metrics
 half now and the family renders absent until theirs lands; (b) you grant me `internal/store/pertag.go`
@@ -109,12 +109,12 @@ family emits no series until the provider lands (the rubric's 5th/6th levels wan
     `# Catalogue families` section. Every insertion is below line 24, so
     `docs/architecture.md:126`'s `internal/metrics/metrics.go:18-24` cite stays byte-correct.
   - `internal/metrics/metrics_test.go` — the tag-family tests **appended at the end** (after
-    `internal/metrics/metrics_test.go:339`), so `cmd/pgsi/targets.go:6`'s `internal/metrics/metrics_test.go:127` cite doesn't move.
+    `internal/metrics/metrics_test.go:461`), so `cmd/pgsi/targets.go:6`'s `internal/metrics/metrics_test.go:178` cite doesn't move.
   - `docs/implementation/phases/phase-4.md` — rows `:92` and `:93` (pending Q2). `:97` (R13.3)
     stays `blocked` and is not edited, per §3.
 - **Also in this commit (in-row, line-neutral):** three stale cites inside my own files —
   `c083f68:internal/metrics/metrics.go:135` cited `c083f68:internal/store/perquery.go:271`, and
-  `internal/metrics/metrics_test.go:30` and `internal/metrics/metrics_test.go:231` cited `3730993:internal/store/perquery.go:271`
+  `internal/metrics/metrics_test.go:30` and `internal/metrics/metrics_test.go:351` cited `3730993:internal/store/perquery.go:271`
   and `c083f68:internal/store/perquery.go:295`; the method is at `c083f68:internal/store/perquery.go:278` and the name derivation is at `c083f68:internal/store/perquery.go:305`. All three
   resolved in the checker (the numbers land on non-blank lines inside the right function) and all
   three were wrong — rc proves resolvability, not correspondence. The third (`internal/metrics/metrics_test.go:30`)

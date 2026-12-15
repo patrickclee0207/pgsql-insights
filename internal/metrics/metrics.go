@@ -93,9 +93,15 @@
 //
 // R9.2's configurable `metrics.prefix` is the config half of the same contract,
 // and IMPLEMENTATION.md §3.9's R9.2/R9.3 row assigns that config key to this
-// package. Until R11.8's flag/env/ConfigMap chain lands, the hub renders with
-// collector.DefaultPrefix; Render's doc explains why the empty string is the way
-// to ask for it rather than an unset field.
+// package. The key's home is Hub.prefix — set through WithPrefix, read by every
+// render through Hub.Prefix — so a hub with no option set renders
+// collector.DefaultPrefix, the value R9.2 names as the default, and a hub with
+// one renders whatever that value is. The two surfaces that would feed the
+// option are not this package's: R11.8's flag table in cmd/pgsi (A1's) declares
+// no --metrics-prefix row yet, and the chart's values key is A4's. Neither
+// blocks the requirement's half here — R9.2 asks that the prefix be
+// *configurable*, which is a thing a caller can now set, not a flag listing in
+// another slot's file.
 package metrics
 
 import (
@@ -125,10 +131,34 @@ import (
 // is what keeps the metric and the endpoint from ever disagreeing — a string
 // cached at construction could not, because the test surface and the linker
 // both set those vars after a Server is built.
-func BuildInfo() string {
-	return "# HELP pgsi_build_info Build metadata of the running pgsi binary.\n" +
-		"# TYPE pgsi_build_info gauge\n" +
-		fmt.Sprintf("pgsi_build_info{version=%q,commit=%q} 1\n", version.Version, version.Commit)
+//
+// The prefix half of the name is a parameter, not a literal, for the reason
+// collector.NewStats has for delegating to collector.NewStatsWithPrefix: R9.2
+// makes `metrics.prefix` configurable, so the default has to be a value the code
+// names (collector.DefaultPrefix) rather than a string this function bakes into
+// three places at once. BuildInfo is the default spelling;
+// BuildInfoWithPrefix is the general one, and Render uses it with the hub's
+// configured prefix, which is what stops build_info being the one family a
+// deployment with metrics.prefix: "acme_" cannot rename.
+func BuildInfo() string { return BuildInfoWithPrefix(collector.DefaultPrefix) }
+
+// BuildInfoWithPrefix renders the R11.3 build family under a given R9.2 prefix:
+// the metric name is prefix + "build_info", so the default spelling is
+// pgsi_build_info and a configured one renames it in lockstep with every other
+// family in the exposition. An empty prefix selects collector.DefaultPrefix —
+// the selector every other renderer in this package uses (StoreSize,
+// HTTPRequests.Render, collector.UpTracker.Render,
+// collector.SchedulerMetrics.Render, store.RenderPerQuery) — which is what makes
+// BuildInfo() and BuildInfoWithPrefix("") one contract rather than two strings
+// that happen to agree today.
+func BuildInfoWithPrefix(prefix string) string {
+	if prefix == "" {
+		prefix = collector.DefaultPrefix
+	}
+	name := prefix + "build_info"
+	return "# HELP " + name + " Build metadata of the running pgsi binary.\n" +
+		"# TYPE " + name + " gauge\n" +
+		fmt.Sprintf("%s{version=%q,commit=%q} 1\n", name, version.Version, version.Commit)
 }
 
 // PerQueryFamily is R9.5's per-query family as its owner provides it — the one
@@ -247,6 +277,24 @@ func WithTags(f TagFamily) Option {
 	return func(h *Hub) { h.tags = f }
 }
 
+// WithPrefix sets R9.2's `metrics.prefix` — the config key R9.2's own row names
+// ("Prefix all exported metrics `pgsi_` (configurable `metrics.prefix`)") and
+// that IMPLEMENTATION.md's Phase 2 R9.2/R9.3 row assigns to this package. It is
+// an Option rather than a third argument to New for the reason the Option type
+// gives: New(collectors, up) shipped and every addition since has been an option
+// so the signature and internal/api's one call site stop moving.
+//
+// An empty value is legal and means the default, resolving in Prefix() rather
+// than here so that the three ways a hub can have no configured prefix — built
+// by New alone, passed WithPrefix(""), declared as `var h *Hub` — all answer
+// collector.DefaultPrefix from one expression. A caller wiring R11.8's chain
+// passes the resolved value here and the same value to
+// collector.NewStatsWithPrefix, which is the only way the whole exposition moves
+// together: Stats takes its prefix at construction and Render cannot restamp it.
+func WithPrefix(prefix string) Option {
+	return func(h *Hub) { h.prefix = prefix }
+}
+
 // Hub composes the self-observability families one process can render (R9.8).
 //
 // It is a value over its sources, not a registry: every family arrives as a
@@ -258,6 +306,16 @@ func WithTags(f TagFamily) Option {
 // caller hand the hub a pre-rendered body and bypass the owner's own rules about
 // when a family is absent, which is the second-copy risk again.
 type Hub struct {
+	// prefix is R9.2's `metrics.prefix`, set through WithPrefix. The empty string
+	// means unset and resolves to collector.DefaultPrefix in Prefix(), so
+	// RenderContext has one expression for it and no render site repeats the
+	// rule. It is a field and not a constant because R9.2 says "configurable";
+	// collector.Stats has the same field for the same reason
+	// (collector.NewStatsWithPrefix), and the two are fed the same configured
+	// value by a caller wiring R11.8's chain — see WithPrefix's doc for why one
+	// cannot restamp the other's output.
+	prefix string
+
 	// collectors is the R2.2 pair — pgsi_collector_duration_seconds and
 	// pgsi_collector_errors_total — as the collector package renders it.
 	// A nil *collector.Stats is legal and renders nothing.
@@ -304,15 +362,30 @@ type Hub struct {
 // receiver, returning "" — so a server with no scheduler and no recorded
 // collector still has a hub, and it renders exactly BuildInfo.
 //
-// Families that arrive from outside the collector package are passed as Options
-// (WithPerQuery, WithTags, WithHTTPRequests and WithStoreSize today), which is
-// what lets this signature stay put while the hub grows.
+// Families that arrive from outside the collector package, and the R9.2 prefix,
+// are passed as Options (WithPerQuery, WithTags, WithHTTPRequests,
+// WithStoreSize, WithScheduler and WithPrefix today), which is what lets this
+// signature stay put while the hub grows. A hub built by New alone has no
+// configured prefix, which Prefix resolves to collector.DefaultPrefix.
 func New(collectors *collector.Stats, up *collector.UpTracker, opts ...Option) *Hub {
 	h := &Hub{collectors: collectors, up: up}
 	for _, opt := range opts {
 		opt(h)
 	}
 	return h
+}
+
+// Prefix reports the R9.2 `metrics.prefix` this hub renders with: the value
+// WithPrefix set, or collector.DefaultPrefix when none was set. It is the single
+// place the default is resolved for this package's five argument-taking renderers
+// — mirroring collector.Stats.Prefix, which answers the same question for the
+// collector pair and is nil-safe for the same reason — so RenderContext passes
+// one value to every source instead of five sites each re-deciding what "" means.
+func (h *Hub) Prefix() string {
+	if h == nil || h.prefix == "" {
+		return collector.DefaultPrefix
+	}
+	return h.prefix
 }
 
 // Render is RenderContext with a background context — the form every existing
@@ -338,14 +411,21 @@ func (h *Hub) Render() string { return h.RenderContext(context.Background()) }
 // pins from the handler side and TestHubOnEmptySourcesRendersBuildInfoOnly from
 // this one.
 //
-// The Up render gets an empty prefix, which is collector.UpTracker's documented
-// way of selecting collector.DefaultPrefix: R9.2's `metrics.prefix` is
-// configurable and the tracker applies the default when the caller has no
-// config to hand, so "" is a request rather than an oversight. It is not an
-// accident of api.Config having no prefix field yet — when R11.8's precedence
-// chain lands, the prefix becomes a Hub field threaded to both sources, and the
-// collector side takes it at construction (collector.NewStatsWithPrefix), which
-// is the other reason New takes a *Stats rather than a rendered string.
+// The prefix every source receives is h.Prefix() — R9.2's `metrics.prefix`, set
+// through WithPrefix and collector.DefaultPrefix for a hub built by New alone.
+// This is the shape this doc used to describe as pending ("when R11.8's
+// precedence chain lands, the prefix becomes a Hub field threaded to both
+// sources"); the field exists now, and the one source it cannot restamp is the
+// one that sentence already named: collector.Stats takes its prefix at
+// construction (collector.NewStatsWithPrefix), so a hub configured with
+// WithPrefix("acme_") over collector.NewStats() renders acme_build_info beside
+// pgsi_collector_duration_seconds. One configured value fed to both is the
+// caller's job and the reason New takes a *Stats rather than a rendered string.
+// For a hub with no configuration the threading is byte-preserving: every
+// renderer in this package treats "" and collector.DefaultPrefix as the same
+// answer, so the five sites that passed "" now pass the resolved default and
+// emit identical bytes — which is what lets internal/api's
+// TestBuildInfoMetricMatchesHandler keep comparing the response to BuildInfo().
 //
 // A family that errors is absent too, and its error is not returned. Render's
 // contract is a string because /metrics' contract is a body with a 200, and the
@@ -359,29 +439,32 @@ func (h *Hub) RenderContext(ctx context.Context) string {
 	if h == nil {
 		// The zero hub has no sources, and the only family a sourceless process
 		// has is its own build info. Reachable because api.Config's Scheduler can
-		// be the zero value, and because a caller can declare `var h *Hub`.
-		return BuildInfo()
+		// be the zero value, and because a caller can declare `var h *Hub`. The
+		// prefix is the one a nil hub reports (collector.DefaultPrefix), so this
+		// line and BuildInfo() are the same expression.
+		return BuildInfoWithPrefix((*Hub)(nil).Prefix())
 	}
 
+	prefix := h.Prefix()
+
 	var b strings.Builder
-	b.WriteString(BuildInfo())
+	b.WriteString(BuildInfoWithPrefix(prefix))
 	b.WriteString(h.collectors.Render())
-	b.WriteString(h.up.Render(""))
+	b.WriteString(h.up.Render(prefix))
 	// R13.5's store-size gauge, R9.8's sixth family. No nil check here:
 	// StoreSize returns "" for a nil source, and for the typed-nil
 	// *collector.MemSink that an `== nil` on this field would not catch.
-	b.WriteString(StoreSize(h.store, ""))
+	b.WriteString(StoreSize(h.store, prefix))
 	// R9.8's HTTP-duration family. No nil check: HTTPRequests.Render is defined
 	// on a nil receiver and returns "", which is this package's answer for a
 	// family with no series and the same shape the two collector sources get.
-	b.WriteString(h.http.Render(""))
+	b.WriteString(h.http.Render(prefix))
 	// R2.9's scheduler pair. No nil check: SchedulerMetrics.Render is defined on
 	// a nil receiver and returns "", the same answer collectors and up and h.http
-	// give for a family with no series. The empty prefix is
-	// collector.DefaultPrefix, which is what h.up.Render("") passes for the same
-	// reason — R9.2's `metrics.prefix` is configurable and the renderer applies
-	// the default when the caller has no config to hand.
-	b.WriteString(h.scheduler.Render(""))
+	// give for a family with no series. It takes the hub's prefix like every other
+	// argument-taking render here, so the configured value renames this pair in
+	// lockstep with the family above it.
+	b.WriteString(h.scheduler.Render(prefix))
 	// The catalogue families are last, and they are last in the body as well as in
 	// the sentence above: 7a8e158 appended the HTTP render after this block rather
 	// than before it, which contradicted both this doc and
@@ -390,11 +473,12 @@ func (h *Hub) RenderContext(ctx context.Context) string {
 	// store_size before http_request_duration and does not list the catalogue
 	// families at all.
 	if h.perQuery != nil {
-		// R9.5's default N and R9.2's default prefix, both as arguments: the
-		// constants are the single home of each default (collector.DefaultTopN,
-		// collector.DefaultPrefix), so passing them here is not a second copy of
-		// either number.
-		if body, err := h.perQuery.RenderPerQuery(ctx, collector.DefaultTopN, ""); err == nil {
+		// Both arguments come from a single home rather than from a literal here:
+		// collector.DefaultTopN is R9.5's default N, and prefix is h.Prefix(),
+		// which is collector.DefaultPrefix for an unconfigured hub. That is what
+		// keeps this call site from becoming a second copy of either default while
+		// still letting a configured prefix reach this family.
+		if body, err := h.perQuery.RenderPerQuery(ctx, collector.DefaultTopN, prefix); err == nil {
 			b.WriteString(body)
 		}
 	}
@@ -403,10 +487,10 @@ func (h *Hub) RenderContext(ctx context.Context) string {
 	// contributes no bytes, and a family that errors is absent rather than
 	// half-written. There is no topN to pass — R9.6's sentence has no N, and the
 	// per-tag row's Control cell in cardinality.md:18 is the R3.12 gate rather
-	// than a cap — so prefix is the only argument, and "" is
-	// collector.DefaultPrefix's selector, as in the five renders above.
+	// than a cap — so prefix is the only argument, and it is the hub's resolved
+	// prefix, as in the five renders above.
 	if h.tags != nil {
-		if body, err := h.tags.RenderTags(ctx, ""); err == nil {
+		if body, err := h.tags.RenderTags(ctx, prefix); err == nil {
 			b.WriteString(body)
 		}
 	}
