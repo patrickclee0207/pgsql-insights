@@ -2044,7 +2044,7 @@ dump(uncited_f, lambda t: f"  {t} has a row and no cite -- its status column say
 # scan does not count. A row WITH a cite needs neither form, which is why S40's row keeps its
 # prose reason: this grades uncited rows only.
 UNCITED_EXEMPT_RE = re.compile(
-    r"^(fixed|ruled) -- (?:cite owed in `(?P<art>[^`]+)`|msg-only: `(?P<sha>[0-9a-f]{7,40})`)$")
+    r"^(fixed|ruled|rejected) -- (?:cite owed in `(?P<art>[^`]+)`|msg-only: `(?P<sha>[0-9a-f]{7,40})`)$")
 
 def uncited_without_exemption(rows, cited):
     """Uncited rows whose status cell grants no exemption (A3's S229)."""
