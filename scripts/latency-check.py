@@ -531,7 +531,7 @@ def documented_paths(path: str = "api/openapi.yaml") -> set[str]:
         if in_paths:
             if line and not line.startswith(" "):
                 break
-            m = re.match(r"^  (/[^\s:]+):", line)
+            m = re.match(r"^  (/[^\s:]*):", line)  # A3\'s S369: `+` required >=2 chars, so the bare `  /:` SPA root never matched
             if m:
                 paths.add(m.group(1))
     return paths

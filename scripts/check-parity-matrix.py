@@ -885,6 +885,8 @@ _c, _cc, _bad, _unres, _amb, _ex, cited_pairs, content_pairs = check_paths(root,
 # .tsx/.py/.yaml/.json cites are parsed, counted and printed but kept out of the exit tuple
 # -- the shape `unresolved` had before `ambiguous` was promoted (S117's fix), which is how a
 # check gets proven against real data before it gets to fail a build.
+# A3's S343 promoted it at `3e898a0`: the tier is graded now, against the baseline table below,
+# so "report-only" no longer describes it and the label says `baselined, graded`.
 _md = lambda xs: [x for x in xs if x[0].endswith(".md")]
 _code = lambda xs: [x for x in xs if not x[0].endswith(".md")]
 checked_path, code_checked = _c, _cc
@@ -915,10 +917,76 @@ dump(path_bad, lambda f, n, kind, msg: f"  {f}:{n} [{kind}] {msg}")
 # A3's S196: the unresolvable column is new here. Before it, a non-md cite that failed to
 # resolve appeared only in the graded line -- where it was counted as if it were an md cite --
 # and in the dump below, capped at 10.
-print(f"  non-md path citations (report-only): {code_checked} checked · "
+# A3's S343: this tier could not fail a build. `code_bad`, `code_amb` and `code_unres` were
+# computed, printed and then left out of the rc expression, so the line read `55 wrong` at
+# `3e898a0` while the gate printed rc=0 -- a checker that cannot go red is a comment, and the
+# class of defect it hides is exactly the one this slot exists to file. The fix grades the tier
+# instead of narrowing what the tool parses: CODE_CITE_BASELINE freezes the per-file counts
+# measured at `3e898a0` (55 wrong / 2 ambiguous / 84 unresolvable across 135 files) and a file
+# whose count exceeds its row -- or that has a defect and no row -- is a new defect and fails.
+# Same grandfathering shape as WIDTH_EXEMPT at :1242 ("holds the pre-existing rows the first run
+# found, so the check gates on new") and the same staging as S117's `unresolved` (print, prove,
+# promote). Narrowing the parser instead -- dropping .go/.ts/.tsx/.py/.json/.sh from
+# FINDING_CITE_RE/CITE_EXTS -- would have thrown away the 1 331 citations that tier checks to
+# hide 141 bad ones, and 141 is the number a docs-only commit cannot fix in files owned by A1,
+# A2 and A6. Clearing a baselined defect needs no ceremony: delete the file's row and the count
+# drops with it, so the table drains instead of growing.
+CODE_CITE_BASELINE = {
+    "api/openapi.yaml": (0, 1, 0),
+    "scripts/cardinality-check.py": (1, 0, 0),
+    "scripts/check-parity-matrix.py": (0, 1, 0),
+    "scripts/recrawl-cites.py": (0, 0, 2),
+    "web/e2e/fleet.spec.ts": (3, 0, 0),
+    "web/src/api/client.ts": (2, 0, 0),
+    "web/src/api/envelope.ts": (2, 0, 0),
+    "web/src/api/types.ts": (1, 0, 0),
+    "web/src/components/ChartToolbar.tsx": (2, 0, 0),
+    "web/src/components/QueryLoadArea.tsx": (1, 0, 0),
+    "web/src/components/RollupTable.test.tsx": (1, 0, 0),
+    "web/src/components/StatePanel.tsx": (4, 0, 0),
+    "web/src/components/WaitEventsChart.tsx": (3, 0, 0),
+    "web/src/pages/ActiveQueries.test.tsx": (3, 0, 0),
+    "web/src/pages/ActiveQueries.tsx": (2, 0, 0),
+    "web/src/pages/Alerts.test.tsx": (0, 0, 7),
+    "web/src/pages/Alerts.tsx": (0, 0, 32),
+    "web/src/pages/ClientAddresses.tsx": (1, 0, 0),
+    "web/src/pages/ClusterDetail.tsx": (1, 0, 0),
+    "web/src/pages/Databases.test.tsx": (1, 0, 0),
+    "web/src/pages/Databases.tsx": (1, 0, 0),
+    "web/src/pages/EventsTimeline.test.tsx": (0, 0, 10),
+    "web/src/pages/EventsTimeline.tsx": (2, 0, 0),
+    "web/src/pages/Poolers.test.tsx": (2, 0, 9),
+    "web/src/pages/Poolers.tsx": (1, 0, 24),
+    "web/src/pages/SystemInsights.tsx": (1, 0, 0),
+    "web/src/pages/Tags.test.tsx": (1, 0, 0),
+    "web/src/pages/Tags.tsx": (1, 0, 0),
+    "web/src/pages/Users.test.tsx": (1, 0, 0),
+    "web/src/pages/Users.tsx": (4, 0, 0),
+    "web/src/pages/WaitEvents.tsx": (2, 0, 0),
+    "web/src/routes.test.tsx": (2, 0, 0),
+    "web/src/state/useActiveQueries.ts": (3, 0, 0),
+    "web/src/state/useQueries.ts": (2, 0, 0),
+    "web/src/state/useQueryDetail.ts": (2, 0, 0),
+    "web/src/state/useQuerySeries.ts": (1, 0, 0),
+    "web/src/styles/base.css": (1, 0, 0),
+}
+
+def _code_counts(bad, amb, unres):
+    out = {}
+    for xs, i in ((bad, 0), (amb, 1), (unres, 2)):
+        for t in xs:
+            row = list(out.get(t[0], [0, 0, 0]))
+            row[i] += 1
+            out[t[0]] = tuple(row)
+    return out
+
+_code_actual = _code_counts(code_bad, code_amb, code_unres)
+code_new = sorted(f for f, a in _code_actual.items() if a > CODE_CITE_BASELINE.get(f, (0, 0, 0)))
+print(f"  non-md path citations (baselined, graded): {code_checked} checked · "
       f"{len(code_bad)} wrong · {len(code_amb)} ambiguous · "
-      f"{len(code_unres)} unresolvable")
+      f"{len(code_unres)} unresolvable · {len(code_new)} file(s) above baseline (failed)")
 dump(code_bad, lambda f, n, kind, msg: f"  {f}:{n} [{kind}] {msg}", cap=10)
+dump(code_new, lambda f: f"  {f}: {_code_actual[f]} actual vs {CODE_CITE_BASELINE.get(f, (0, 0, 0))} baselined", cap=10)
 dump(unresolved, lambda f, n, kind, path, n_alt: f"  {f}:{n} [{kind}] unresolved: {path} ({n_alt} match{'es' if n_alt != 1 else ''})", cap=10)
 dump(ambiguous, lambda f, n, kind, path, n_alt: f"  {f}:{n} [{kind}] ambiguous: {path} ({n_alt} matches)", cap=10)
 dump(code_amb, lambda f, n, kind, path, n_alt: f"  {f}:{n} [{kind}] ambiguous: {path} ({n_alt} matches)", cap=10)
@@ -2336,12 +2404,12 @@ rc = 1 if (bad or missing or cite_bad or path_bad or ambiguous or links_bad or h
               or width_bad or idc_bad or ve_dangling or ve_orphans or ve_misaddressed
               or h2_gaps or self_bad or msg_bad or msg_amb or msg_orphans
               or d_ns_bad or d_bad or d_orphans
-              or blast_bad or msg_fid_bad or uncited_bad) else 0
+              or blast_bad or msg_fid_bad or uncited_bad or code_new) else 0
 print(f"gates: rc={rc} (path citations {checked_path} resolved, {len(path_bad)} wrong, "
       f"{len(unresolved)} unresolvable, {len(ambiguous)} ambiguous, {exempt_path} exempt, "
       f"{len(content_pairs)} content-exempt, {len(path_orphans)} orphan exemptions; "
-      f"non-md path citations (report-only) {code_checked} checked, {len(code_bad)} wrong, "
-      f"{len(code_amb)} ambiguous, {len(code_unres)} unresolvable; "
+      f"non-md path citations (baselined) {code_checked} checked, {len(code_bad)} wrong, "
+      f"{len(code_amb)} ambiguous, {len(code_unres)} unresolvable, {len(code_new)} above baseline; "
       f"non-md id-vs-cite (report-only) {idc_code_checked} checked, "
       f"{len(idc_code_bad)} wrong; "
       f"message tier {msg_scanned} messages, {msg_checked} cites, {len(msg_bad)} wrong, "

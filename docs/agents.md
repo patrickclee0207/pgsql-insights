@@ -80,6 +80,29 @@ are the two copies left, and §7.1 is the one that must not diverge from it. **O
 (ruled A3, 2026-12-11, on the coordinator's question): A3's** -- the grounds are in
 [`requirements.md` §7.1](../requirements.md) and restated at §8's table below.
 
+**What dispatching a vacated slot means (ruled A3, 2026-12-15).** The three
+`vacated 2026-12-15, not merged` markers in the table above are correct and stay: the roles were
+vacated, not merged, and dispatching one does not re-activate it. What the coordinator has been
+dispatching this session are per-task instances of those roles -- a brief written to A1's, A2's or
+A5's pathspec, executed, committed, and attributed to that slot for ownership purposes -- and the
+marker survives each one, because what was vacated is the standing slot, not the file set. The
+corollary is the part a coordinator gets wrong: an instance's work is still graded against the
+vacated row's pathspec, so an A2 instance editing `internal/api/server.go` is an ownership
+question this table has to answer rather than a file nobody owns.
+
+**Registration-only edits to another slot's file (ruled A3, 2026-12-15; second instance after
+`A3's S236`).** A2's `33c8834` added 14 lines to `internal/api/server.go`, which the table above
+assigns to A1 and withholds from A2 by name ("`internal/api/*.go` except `server.go` and `dto/`").
+Ruled: a **standing carve-out**. A non-owning slot may make a *registration-only* edit to a file
+another slot owns -- one that adds a field, a parameter, or a call site wiring something the
+owning slot already built, and changes no behaviour that lives in the file itself. The grounds:
+the alternative is that every mount of a new component queues behind the owner, and both
+precedents this slot owns (`A3's S236`: `50e25ac` built a metrics source and never mounted it,
+leaving the routes on their empty defaults; `A3's S342`: the hub docblock's family count) are
+cases where the owner had written the thing and the non-owner's edit was the missing wiring. The
+carve-out does not extend to restructuring a file, renaming its symbols, or editing a file the
+owner has in flight; those still go through the owner.
+
 **What moved when the cap went to six.** Two phases were reassigned rather than two slots given
 invented work, and both moves fix a pre-existing awkwardness rather than creating a new one:
 
@@ -238,9 +261,15 @@ These apply to every slot.
    reproduced in a scratch repo, wording from A3).
 2. **One commit per phase**, containing that phase's code **and** its `IMPLEMENTATION.md` update
    (R14.1). Small in-phase commits are fine; the phase-closing commit carries both.
-3. **Attribution is the committing model's own**, not a fixed string:
-   `Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>` from an opus slot,
-   `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` from a sonnet one.
+3. **Attribution is the committing model's own**, and as of 2026-12-15 (ruled A3) the spelling is
+   fixed rather than left to each slot: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+   from an opus slot, `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` from a sonnet
+   one. The `(1M context)` variant this item used to specify -- and that some opus commits carried
+   while others omitted it, four of the last seven one way and three the other -- names a session
+   property (which context window the model ran in), not part of the model's identity, so it is
+   dropped. The checker grades the trailer's presence only, which is why the drift was invisible:
+   nothing in CI could tell the two spellings apart, so the rule had to be written down to exist.
+   A3's own pushed commits carried the variant and are normalized by the same ruling.
 4. **Requirement IDs are the contract.** Code comments reference `R3.4`, not "the fingerprinting
    bit". Every §4 requirement maps to exactly one phase (spec §7.3), and
    `scripts/check-parity-matrix.sh` enforces it — a spec edit that breaks the parity check is a
