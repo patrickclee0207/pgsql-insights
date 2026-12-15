@@ -10,7 +10,7 @@ to pick it up. Read this file, then `docs/agents.md` for the roster, then
 | Working branch | `phase-1a-backend` at `f2fc83f` (159 commits behind `main`; it is a historical branch, not the active one) |
 | Deployed | `pgsi` **v0.1.2**, image `sha256:b370e8b293268536de7efb668882d2b09cd67eeccad3aa13950a90c9605a180f`, namespace `pgsi` on the k3s reference cluster |
 | Release tags | `v0.1.0`, `v0.1.1`, `v0.1.2` — all published, all with GitHub Releases |
-| Gate | `bash scripts/check-parity-matrix.sh` → **rc=0**, pasted verbatim as this commit's `gates:` line. `make lint` and `make render-check` have no rc to report on this host — `make` is not on PATH, which is §5's own finding — so both run as their Makefile bodies, and §5 lists what those bodies are. |
+| Gate | `bash scripts/check-parity-matrix.sh`, pasted verbatim as this commit's `gates:` line — read the rc there, not here: the message tier grades the very message this row sits in, so any number copied into this row goes stale the moment the message changes. `make lint` and `make render-check` have no rc to report on this host — `make` is not on PATH, which is §5's own finding — so both run as their Makefile bodies, and §5 lists what those bodies are. |
 | Agents | The cap is **two spawned subagents — one opus and one sonnet — with the coordinator session not counted** (the third amendment, 2026-12-15), so three processes in parallel. The live pair is `a3-review` (opus) and `a4-frontend` (sonnet); **A1, A2 and A5 are vacated 2026-12-15, not merged**, and A6 folded into A4 on 2026-12-05. §4 carries the roster as it was. |
 
 **Citation convention in this file.** Every path here is written **without a line number**.
