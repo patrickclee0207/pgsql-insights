@@ -7,16 +7,20 @@ to pick it up. Read this file, then `docs/agents.md` for the roster, then
 | | |
 |---|---|
 | `refs/heads/main` | The chain in §7. This file is authored in a detached worktree and lands through the push recipe, so it cannot name its own sha — `git rev-parse refs/heads/main` is authoritative. |
-| Working branch | `phase-1a-backend` at `f2fc83f` (142 commits behind `main`; it is a historical branch, not the active one) |
+| Working branch | `phase-1a-backend` at `f2fc83f` (159 commits behind `main`; it is a historical branch, not the active one) |
 | Deployed | `pgsi` **v0.1.2**, image `sha256:b370e8b293268536de7efb668882d2b09cd67eeccad3aa13950a90c9605a180f`, namespace `pgsi` on the k3s reference cluster |
 | Release tags | `v0.1.0`, `v0.1.1`, `v0.1.2` — all published, all with GitHub Releases |
-| Gate | `bash scripts/check-parity-matrix.sh` → **rc=0**; `make lint` and `make render-check` → **rc=0** on the same tree |
-| Agents | 6-slot roster at the cap (coordinator + A1–A5); A6 folded into A4 |
+| Gate | `bash scripts/check-parity-matrix.sh` → **rc=0**, pasted verbatim as this commit's `gates:` line. `make lint` and `make render-check` have no rc to report on this host — `make` is not on PATH, which is §5's own finding — so both run as their Makefile bodies, and §5 lists what those bodies are. |
+| Agents | The cap is **two spawned subagents — one opus and one sonnet — with the coordinator session not counted** (the third amendment, 2026-12-15), so three processes in parallel. The live pair is `a3-review` (opus) and `a4-frontend` (sonnet); **A1, A2 and A5 are vacated 2026-12-15, not merged**, and A6 folded into A4 on 2026-12-05. §4 carries the roster as it was. |
 
 **Citation convention in this file.** Every path here is written **without a line number**.
 A backticked `path:N` is a graded citation and the parity matrix resolves it on every push,
-so a file that cites line numbers has to keep them all true forever. This file states
-locations, not offsets, and therefore mints zero citations.
+so a file that cites line numbers has to keep them all true forever. This file is in that
+scan set — the checker reads every tracked `.md`, `.yml`, `.go` and `.css` file rather than a
+named list — so the rule is enforced here, not merely stated: the one violation the file
+carried is visible in the checker's citation count, and removing it is what proves the
+sentence above is true rather than aspirational. This file states locations, not offsets, and
+therefore mints zero citations.
 
 ---
 
@@ -31,7 +35,8 @@ contract; the gate grades it.
 **Documentation.** `README.md` (product front door), `docs/architecture.md` (the high-level
 design, as-built vs target), `docs/ENVIRONMENT.md` (the reference k3s + CNPG cluster),
 `docs/research/` (the three research documents), `docs/reviews/` (the two round-1 reviews
-plus the v0.3.0 review and the 314-row finding index), `docs/runbooks/` (28 runbooks),
+plus the v0.3.0 review and the 337-row finding index), `docs/runbooks/` (27 runbooks — the
+directory's 28th entry is its own `README.md`, the index, not a runbook),
 `docs/compatibility-matrix.md`, `docs/licenses/` (the regenerated license audit), and
 `docs/implementation/` (one file per phase, the decisions log, the deviations ledger, the
 conventions file).
@@ -122,8 +127,13 @@ ruled the four phases above and added the 14 rows S306–S319.
 
 ## 4. The roster, and how to restart it
 
-The cap is **6 agents in parallel including the coordinator session** — 3 opus + 3 sonnet.
-The cap counts the session itself, so "max N" means **N−1 spawns**. The current roster:
+The cap is **two spawned subagents — one opus and one sonnet — with the coordinator session
+not counted** (the third amendment, 2026-12-15, as `docs/agents.md` records it). That
+supersedes the 2026-12-05 rule this file restated until now — four agents including the
+session — which itself superseded the 2026-11-22 "6 total, 3 sonnet + 3 opus". Because the
+session is no longer counted, "max N" now means **N spawns**, not **N−1**: three processes
+run, the session plus two spawns. The roster the table lists is the one the earlier cap
+filled:
 
 | Slot | Model | Owns (the commit pathspec) |
 |---|---|---|
@@ -133,6 +143,12 @@ The cap counts the session itself, so "max N" means **N−1 spawns**. The curren
 | A3 | opus | `docs/agents.md` §3, `docs/implementation/**`, `docs/reviews/finding-index.md`, `IMPLEMENTATION.md`, `scripts/check-parity-matrix.py` |
 | A4 | sonnet | `web/`, `chart/`, packaging incl. root `Dockerfile`, docs, `release.yml` |
 | A5 | opus | `internal/query/`, `internal/store/`, the `pg_stat_statements` collector |
+
+Three of the five spawned slots in that table — **A1**, **A2** and **A5** — are marked
+**vacated 2026-12-15, not merged** in `docs/agents.md`'s roster table. The table lists the
+roster as it was, not as it runs: under the third amendment the two live spawns are
+`a3-review` (opus) and `a4-frontend` (sonnet), which is the pair `git worktree list` shows
+(§7).
 
 Two ownership axes exist and they are not the same list: a slot's **Now owns** column is the
 commit pathspec (who may commit a path), while `requirements.md` §7.2's **Owner** column is
@@ -211,10 +227,12 @@ commit is HEAD the mismatch passes, and once anything lands above it, it is unca
   on a v1 config) — are another host's; neither exists in the sandbox image. Install the
   Makefile's own pin, `GOLANGCI_LINT_VERSION` = v1.64.8, the version `.golangci.yml` is written
   for, into a throwaway `GOBIN` rather than into a shared `~/go/bin` that other slots may own.
-- **`make licenses-check`'s missing-binary rc is 1, not 2.** `scripts/gen-licenses.py:430` is
-  the `return 1` that the "go-licenses is not on PATH" cause line prints from. This file said
-  rc=2, so a slot that reads rc=1 reports a mismatch instead of recognising the branch it is
-  standing in.
+- **`make licenses-check`'s missing-binary rc is 1, not 2.** The `return 1` in
+  `scripts/gen-licenses.py`'s missing-binary branch is what the "go-licenses is not on PATH"
+  cause line prints from. This file said rc=2, so a slot that reads rc=1 reports a mismatch
+  instead of recognising the branch it is standing in. (This sentence used to cite the file
+  with a line number, which the convention above forbids; the line number is dropped, not
+  corrected — it was right.)
 
 **The commit message is itself a gate input.** The final paragraph must be valid git
 trailers, which means a `Blast radius:` line (which contains a space and so is not a valid
@@ -255,18 +273,20 @@ Every local branch is pushed. What each one is:
 | Branch | Rev | What it holds |
 |---|---|---|
 | `main` | — | The live branch. The push recipe keeps the local ref and `origin/main` equal through a CAS `update-ref`, so neither drifts without the other. |
-| `phase-1a-backend` | `f2fc83f` | The historical working branch, 138 behind `main`. Superseded; kept for the record. |
+| `phase-1a-backend` | `f2fc83f` | The historical working branch, 159 behind `main` (the same measure as the header's, `git rev-list --count f2fc83f..refs/heads/main`). Superseded; kept for the record. |
 | `pre-split-backup` | `b43fbdf` | A pre-split snapshot. Its two commits are both content-present on `main` — `b43fbdf` patch-identical, `4e10ed4` re-committed as `3c18f45` + `362e8d3` (documented at `docs/agents.md`'s over-inclusion rule). Kept as the backup its name says it is. |
 | `a4-s261-s266` | `a9b591f` | A label on a commit already in `main` (0 commits ahead). |
 | `push-a4` | `e0c88e9` | A label on a commit already in `main` (0 commits ahead). |
 | `push-a5` | `701bc44` | A label on a commit already in `main` (0 commits ahead). |
 
-One detached worktree per slot (`/tmp/pgsi-a1-02f9cca`, `-a2-`, `-a3-`, `-a5-`, plus a
-second `-a3-` one and `-a4-`), the main checkout on `phase-1a-backend`, and a landing
-worktree per push. Collapse a slot's worktree when its commit lands:
-`git worktree remove --force <path>`. A detached worktree is a checkout, not a rev —
-`git rev-parse --abbrev-ref HEAD` there returns the literal string `HEAD`, which is what
-breaks the deploy script's branch detection (§6).
+Worktrees are per-task and transient, not a standing inventory, and listing them here is
+what made the last two inventories wrong: six paths were named and the main checkout was
+described as being on `phase-1a-backend`, while the branch had already moved to `main`. The
+durable half is the rule, not the list — one detached worktree per slot at
+`/tmp/pgsi-<slot>-<sha7>`, created at the rev the commit is cut from, and collapsed the
+moment its commit lands: `git worktree remove --force <path>`. A detached worktree is a
+checkout, not a rev — `git rev-parse --abbrev-ref HEAD` there returns the literal string
+`HEAD`, which is what breaks the deploy script's branch detection (§6).
 
 ## 8. Known gotchas
 
