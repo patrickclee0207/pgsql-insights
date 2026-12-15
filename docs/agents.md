@@ -276,6 +276,23 @@ These apply to every slot.
    read its whole dump, not just the count; and prefer an edit that leaves a cited file's line
    count alone — a same-length change forces no retargets.
 
+   **The citing side of the fifth mode: a cite into a generated file carries its rev (ruled A3,
+   2026-12-16).** "No new gate is needed" above is about the author's half — the tier that grades
+   `path:N` already fails the build when a target moves. It says nothing about the half where the
+   breakage is *preventable*: an unrevved cite into a generated file is correct until the next
+   regeneration and wrong after it, so the tier only ever notices at the next regeneration, in the
+   face of whoever caused that one, and the fix is a chase (`60cedf8` moved four `web/src` cites
+   and `c0a5cd5` retargeted them). Ruled: the explicit-rev form the 2026-11-26 R14.4 ruling wrote
+   for phase-table rows generalises to **any** cite into a **generated** file, in any file type —
+   `web/src/api/client.ts:725` is as bound by it as an `IMPLEMENTATION.md` phase row, because the
+   rule's subject is the target's volatility, not the table the cite sits in. The target set is
+   `GENERATED_CITED` in the checker (today: `api/openapi.yaml` alone — `deploy/plain-yaml/all.yaml`
+   and `docs/licenses/*.txt` are cited only by path, which cannot go stale), and
+   `UNREVVED_GENERATED_BASELINE` grandfatheres the existing set one row per citing file so a new
+   unrevved cite fails immediately while the table drains as each owner sweeps their own rows. The
+   full ruling, the sweep's per-file split by owner, and the one cost it carries are in
+   `requirements.md` R14.4; `scripts/recrawl-cites.py` does the retargeting.
+
    **The quoted-cite case (ruled A3, 2026-12-15).** `6734192` repointed a cite sitting inside a
    quoted string — `scripts/cardinality-check.py` quoting the metrics package's pre-move header,
    whose address was `internal/api/server.go:313` — to the symbol's current home, and the report

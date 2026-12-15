@@ -1020,6 +1020,53 @@ dump(path_orphans, lambda k: f"  orphan path exemption: {k[0]} -> {k[1]} — {PA
 dump(content_orphans,
      lambda k: f"  orphan content exemption: {k[0]}:{k[2]} -> {k[1]} — {CONTENT_EXEMPT[k]}")
 
+# A3's S402 (ruled 2026-12-16, prose under requirements.md R14.4): a cite into a *generated*
+# file carries its rev, in every file type, and this is the tier that enforces it. The rule's
+# author-side half was rule 1's fifth mode (`docs/agents.md:258`) and the phase-row half was the
+# 2026-11-26 R14.4 ruling; neither reached a cite in a `.ts` or a `.go`, so `60cedf8` added ~100
+# lines to `api/openapi.yaml` and broke four cites in `web/src` that `c0a5cd5` then had to chase.
+# That chase is the recurring cost being paid here: an unrevved cite into a generated file is
+# correct until the next regeneration and wrong after it, and the `path citations ... N wrong` tier
+# only notices at the *next* regeneration, in the face of whoever caused that one. This tier moves
+# the failure to the commit that writes the cite.
+#
+# The target set is a table, not an inference. `api/openapi.yaml` is the only generated artefact
+# in the tree with line-numbered cites at all: `deploy/plain-yaml/all.yaml` (11 commits) has 12
+# cites and none carries a line number, `docs/licenses/go-dependencies.txt` and
+# `web-dependencies.txt` are cited 3 times, all path-only, and `web/dist/assets/index.js` (45
+# commits) is never cited by line -- a path-only cite cannot go stale, so those need no rev and
+# this table correctly says nothing about them. A generated file gains a row here when someone
+# first cites it by number, which is the moment the exposure becomes real rather than theoretical.
+GENERATED_CITED = {"api/openapi.yaml": "generated from internal/api/openapi_annotations.go"}
+
+# Grandfathered, measured, and draining -- the CODE_CITE_BASELINE shape one tier over: existing
+# unrevved cites are counted per file and a file over its row (or with cites and no row) fails, so
+# the rule binds new cites immediately while the existing set shrinks as each owner sweeps. The
+# ledger needs no row: `finding_row_revs` gives every ledger-row cite a rev, and a C cite inherits
+# its line's first anchored cite's rev, so pinning an A cite fixes the bare `:N` cites beside it
+# for free -- which is why `docs/reviews/finding-index.md` is absent with 27 cites behind it.
+UNREVVED_GENERATED_BASELINE = {
+    "cmd/pgsi/main.go": 3,                   # A1
+    "scripts/latency-check.py": 2,
+    "web/src/api/client.test.ts": 6,         # A4
+    "web/src/api/client.ts": 23,
+    "web/src/api/envelope.ts": 14,
+    "web/src/api/fixtures.ts": 11,
+    "web/src/api/types.ts": 9,
+    "web/src/components/ChartToolbar.tsx": 4,  # A6
+    "web/src/pages/Poolers.test.tsx": 5,
+}
+ug_actual = {}
+for _f, _n, _k, _p, _s, _e, _h, _rv, _off in path_citations(root, files_all):
+    if _p in GENERATED_CITED and _rv is None:
+        ug_actual[_f] = ug_actual.get(_f, 0) + 1
+ug_new = sorted(f for f, a in ug_actual.items() if a > UNREVVED_GENERATED_BASELINE.get(f, 0))
+print(f"generated-target cite form (baselined, graded): {sum(ug_actual.values())} unrevved cites "
+      f"into {len(GENERATED_CITED)} generated target(s) · {len(ug_new)} file(s) above baseline "
+      f"(failed)")
+dump(ug_new, lambda f: f"  {f}: {ug_actual[f]} unrevved vs "
+     f"{UNREVVED_GENERATED_BASELINE.get(f, 0)} baselined", cap=10)
+
 # --- commit-message citations (A3's S51) ---
 # Every tier above checks cites that live in a file. A commit message is the last place a
 # `path:N` gets written and never checked, and it is the message most likely to quote a line
@@ -2429,12 +2476,14 @@ rc = 1 if (bad or missing or cite_bad or path_bad or ambiguous or links_bad or h
               or width_bad or idc_bad or ve_dangling or ve_orphans or ve_misaddressed
               or h2_gaps or self_bad or msg_bad or msg_amb or msg_orphans
               or d_ns_bad or d_bad or d_orphans
-              or blast_bad or msg_fid_bad or uncited_bad or code_new) else 0
+              or blast_bad or msg_fid_bad or uncited_bad or code_new or ug_new) else 0
 print(f"gates: rc={rc} (path citations {checked_path} resolved, {len(path_bad)} wrong, "
       f"{len(unresolved)} unresolvable, {len(ambiguous)} ambiguous, {exempt_path} exempt, "
       f"{len(content_pairs)} content-exempt, {len(path_orphans)} orphan exemptions; "
       f"non-md path citations (baselined) {code_checked} checked, {len(code_bad)} wrong, "
       f"{len(code_amb)} ambiguous, {len(code_unres)} unresolvable, {len(code_new)} above baseline; "
+      f"generated-target cite form (baselined) {sum(ug_actual.values())} unrevved, "
+      f"{len(ug_new)} above baseline; "
       f"non-md id-vs-cite (report-only) {idc_code_checked} checked, "
       f"{len(idc_code_bad)} wrong; "
       f"message tier {msg_scanned} messages, {msg_checked} cites, {len(msg_bad)} wrong, "
