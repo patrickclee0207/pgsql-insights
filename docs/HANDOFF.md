@@ -164,9 +164,8 @@ git checkout main                      # 02f9cca or whatever main is then
 claude                                 # the coordinator session
 ```
 
-Then, from the coordinator session, spawn the five slots with the `Agent` tool using
-`subagent_type: a1-backend | a2-api-metrics | a3-review | a4-frontend | a5-query-store`
-(the definitions are in `.claude/agents/`), each in its own detached worktree at main:
+Then, from the coordinator session, spawn the two the cap allows — `a3-review` (opus) and
+`a4-frontend` (sonnet) — with the `Agent` tool, each in its own detached worktree at main:
 
 ```bash
 git worktree add --detach /tmp/pgsi-aN-<sha7> <sha>
@@ -175,6 +174,14 @@ git worktree add --detach /tmp/pgsi-aN-<sha7> <sha>
 and dispatch each one a task that names its pathspec, its attribution line, and the gate
 recipe. To resume a slot that already ran, `SendMessage` to its **task id** — that restores
 its context; a new `Agent` call starts a fresh window. The type string is not a send address.
+
+This instruction used to read "spawn the five slots … `subagent_type: a1-backend |
+a2-api-metrics | a3-review | a4-frontend | a5-query-store`" — the spawn set of the
+2026-11-22 cap, two amendments behind the one in force. `a6-insights-ui` folded into
+`a4-frontend` on 2026-12-05 and A1, A2 and A5 were vacated 2026-12-15, so all six
+definitions are still in `.claude/agents/` and exactly two of them are spawnable. S367
+named the header's Agents row and §4's cap paragraph; this paragraph is the third instance
+of the same stale count, which the finding missed.
 
 **Attribution is the committing model's own**, not a fixed string:
 `Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>` from an opus slot,
@@ -268,7 +275,13 @@ Three things the flags table does not show:
 
 ## 7. Git state
 
-Every local branch is pushed. What each one is:
+One branch is local — `main` — and `origin/main` sits at the same rev, which is what the
+push recipe's CAS `update-ref` guarantees. The other five rows below are remote-only refs
+(`refs/remotes/origin/*`, no local counterpart), so the sentence this replaces — "Every
+local branch is pushed" — now describes exactly one branch and says nothing about the five
+labels the table goes on to enumerate. The remote also carries refs the table does not list
+(the Dependabot branches and `docs/industry-landscape`); the table's subject is the
+project's own branches, not everything the remote holds. What each listed ref is:
 
 | Branch | Rev | What it holds |
 |---|---|---|
