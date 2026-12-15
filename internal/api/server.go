@@ -840,27 +840,27 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 }
 
 // metricsBody is the one call site connecting this server to the R9.8 hub. The
-// hub composes seven families, in internal/metrics/metrics.go's RenderContext
-// order: the build info, the collector duration/error pair, the scrape-target
-// gauge, R13.5's store-size gauge, R9.8's own HTTP-request family, R9.5's
-// per-query catalogue family, and R9.6's per-tag one. This server supplies six
-// of them — its own *collector.Stats, its scheduler's *collector.UpTracker,
-// cfg.PerQueryMetrics, cfg.HTTPMetrics, cfg.StoreSize, and cfg.TagMetrics — as
-// values rather than as rendered
-// strings, which is what keeps the server owning its sources and the hub owning
-// the composition, the part that stops the move being a rewrite of the Config
-// fields.
+// hub composes the eight families R9.8 names, in internal/metrics/metrics.go's
+// RenderContext order: pgsi_build_info (R11.3), the R2.2 collector pair
+// (pgsi_collector_duration_seconds, pgsi_collector_errors_total), pgsi_up
+// (R9.12), pgsi_store_size_bytes (R13.5), pgsi_http_request_duration_seconds
+// (R9.8), and the R2.9 scheduler pair (pgsi_scheduler_queue_depth,
+// pgsi_scheduler_shed_total). The two catalogue families appended after them —
+// R9.5's per-query and R9.6's per-tag — are not R9.8 self-metrics; the "seven"
+// this docblock claimed counted those two and omitted the scheduler pair the
+// same call passes at WithScheduler, which is what A3's S342 rules. Five values
+// here cover seven of the eight — s.metrics (*collector.Stats) for the R2.2
+// pair, s.cfg.Scheduler.Up() for the up gauge, s.cfg.Scheduler.Metrics() for
+// the R2.9 pair, and cfg.StoreSize and cfg.HTTPMetrics — the build info being
+// the eighth, rendered from the version package rather than passed as a value.
 //
 // The ctx is the request's, threaded to metrics.RenderContext rather than
-// dropped on Render()'s context.Background() floor: two of the seven families
-// now read the SQLite store, so a scrape whose client disconnects mid-render can
-// cancel those reads instead of finishing a query for a body nobody is reading.
-// The per-query and per-tag families are the two that can use it — StoreSize(src, prefix),
-// HTTPRequests.Render(prefix) (http.go:151) and collector.Stats.Render()
-// (collector/metrics.go:200) are synchronous string renders with no ctx
-// parameter — so adding the store-size source neither gains nor loses anything
-// from the threading, and the sentence above stays about the family it was
-// written for.
+// dropped on Render()'s context.Background() floor. Only the catalogue pair
+// consumes one — R9.5's and R9.6's renders read the SQLite store, so a scrape
+// whose client disconnects mid-render can cancel those reads. The eight are
+// synchronous: StoreSize(src, prefix), HTTPRequests.Render(prefix) (http.go:151)
+// and collector.Stats.Render() (collector/metrics.go:200) take no ctx argument,
+// so threading it neither gains nor loses anything for R9.8's own set.
 func (s *Server) metricsBody(ctx context.Context) string {
 	return metrics.New(s.metrics, s.cfg.Scheduler.Up(),
 		metrics.WithPerQuery(s.cfg.PerQueryMetrics),
