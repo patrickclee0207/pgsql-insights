@@ -329,22 +329,22 @@ Two things an adopter should be able to read off this table:
 
 ### 3. Measured for our own `/metrics`
 
-**One series, today.** `internal/api/server.go:605` mounts `GET /metrics` and its
-handler writes exactly one line — `pgsi_build_info{version,commit}` (R11.3) — which
-is what the file's own header comment scopes it to: *"pgsi_build_info only (R11.3;
-the full R9.2 catalogue lands in Phase 2)"*. This section previously answered "not
-yet available" and dated the endpoint to Phase 5; the endpoint is Phase 1a's and the
-number is one. R9.12's `pgsi_up` — the series this section named as the first to
-exist, and which §7's WBS row files under Phase 2 — does not exist in the tree yet.
+**Eight families, and one series of them until a source has data.** The answer here
+was **One series, today.** — `pgsi_build_info{version,commit}` alone (R11.3), the
+Phase 1a handler's own string, scoped by its header comment to *"pgsi_build_info only
+(R11.3; the full R9.2 catalogue lands in Phase 2)"*. That comment now reads *"the R9.8
+hub (internal/metrics/)"*; the route is `internal/api/server.go:671`, its handler is
+`internal/api/server.go:836`, and what is written there (`internal/api/server.go:839`)
+is `s.metricsBody(r.Context())` — the hub's body, which
+`internal/metrics/metrics.go:438` composes from the eight families it lists at
+`internal/metrics/metrics.go:13`. R9.12's `pgsi_up`, filed under Phase 2 by §7's WBS, renders.
 
-R13.4's script (`271b7bb`) computes the 24 280 from §5's table and the fixture rather
-than scraping, so it confirms the computed budget and converts nothing; the figure
-stops being a projection when the R9.2 catalogue is wired into that handler. Two of
-the R9.8 self-metrics have since been written — `pgsi_collector_duration_seconds`
-and `pgsi_collector_errors_total`, rendered from `4360e21:internal/collector/metrics.go:186`
-and `:209` (A1, `4360e21`) — but neither is mounted on the handler, so the served
-count is still one. That is the same dependency that makes R9.6 and R9.8 deferred to
-Phase 2's `/metrics` rather than validated now.
+The bill is §1's 24 280, not the eight: the self-family is ~120 of the 6 020 per
+cluster, and the catalogue families mounted beside them — `internal/api/server.go:866`
+(R9.5) and `internal/api/server.go:867` (R9.6) — are the 200 and the
+`tags × databases`. R13.4's script (`271b7bb`) computes from §5's table and the fixture
+rather than scraping, so it converts nothing here: the measured half of R9.10's ask is
+a scrape of a running pod, which is what this endpoint is now shaped to answer.
 
 ---
 
