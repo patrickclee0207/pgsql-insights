@@ -5,7 +5,7 @@ One phase, split in v0.2.0 into two owned halves. Both halves are here; the phas
 
 ## Status
 
-- **6a** — 🔄 In progress (A1). Deviation [§5-D20](../deviations.md).
+- **6a** — ⚠️ Done with deviations (A1) (`A3's S316`). Deviation [§5-D20](../deviations.md).
 - **6b** — 🔄 In progress (A6). No deviation rows in [deviations.md](../deviations.md) carry phase `6b`.
 
 ## Owners
@@ -49,8 +49,8 @@ Full text at `1b11199:IMPLEMENTATION.md` §3.17; the short version:
   exactly that form.
 - **The composition, from §3's table.** The WBS row at `:120` claims twelve ids and this entry rows
   all twelve: seven implemented (four mine — R4.2, R4.4, R4.6, R4.8 — two A6's, R10.8 and R10.9, and one A4's),
-  four in progress (R4.1, R4.3 and R4.7 mine, R4.5 A2's), one not started (R10.25, A6's), and one
-  A4's (R10.26). The row is 🔄 and not ✅ because one of the twelve ids has no file anywhere in the repo,
+  four that read in progress (R4.1, R4.3 and R4.7 mine, R4.5 A2's) and one not started (R10.25, A6's) are all implemented now (`A3's S314`, `A3's S315`), and one
+  A4's (R10.26). The row read 🔄 because one of the twelve ids had no file anywhere in the repo,
   and R14.8's rule is that a phase row cannot read done while a requirement it names has no
   implementation. It is 🔄 and not ⚠️ because nothing here is done-with-deviations in the Phase 0
   sense — it is done-but-not-closed, the shape §3.16's Phase 4 row takes for the same reason.
@@ -74,8 +74,8 @@ Full text at `1b11199:IMPLEMENTATION.md` §3.17; the short version:
   code and its IMPLEMENTATION.md update one commit, which puts this entry's authorship with whoever
   wrote the code — six of the twelve ids here are A2's and A6's, and their files are named rather
   than re-described, which is R14.9's rule against a second owner restating a requirement another
-  slot implemented. The entry does not close the phase: R10.25 has no code, and 6a
-  cannot read ✅ until they do. What it closes is the state where §3's row said ⬜ while
+  slot implemented. The entry said R10.25 had no code (`A3's S315`: `web/src/components/KeyboardShortcuts.tsx` is it, from `0e7f78f`), and 6a
+  can read ⚠️ now that it does. What it closes is the state where §3's row said ⬜ while
   `internal/collector/activity.go`, `internal/api/active_queries.go`, `ActiveQueries.tsx` and
   `WaitEvents.tsx` all existed.
 
@@ -89,7 +89,7 @@ Full text at `1b11199:IMPLEMENTATION.md` §3.17; the short version:
 | R4.4 | `internal/collector/activity.go:733` (`BlockingChain`), `:752` (`BlockingChains`), `internal/collector/locks.go` (A1, `b51ea03`) | **implemented (A1)** — built on `pg_catalog.pg_blocking_pids` with the depth cap the requirement names (`activity.go:122`, `MaxChainDepth` 3) and the cycle-cut `activity_test.go:798` pins |
 | R4.5 | `internal/api/sessions.go` (A2, `db265b6`), `internal/api/dto/sessions.go:327` (`TerminateResponse`, mine, `c5d1772`), `web/src/pages/ActiveQueries.tsx` (A6, `99f37f0`), `web/src/api/client.ts:684`, `cmd/pgsi/main.go:839` (`8282065`) | **validated (A2)** — the requirement at `requirements.md:116` carries no `[A]` marker, and `requirements.md:53` verifies unmarked requirements by review or unit test rather than by a §8 acceptance run, so the token R4.1 one row up withholds is available here; the tests are what earns it. `internal/api/sessions.go:121` is the `TerminateSource` contract the write half runs through, `internal/api/sessions_test.go:114` registers the route, `internal/api/sessions_test.go:355` pins POST-only, `internal/api/sessions_test.go:235` proves the `--allow-actions` gate precedes readiness, `internal/api/sessions_test.go:207` is the replica-refusal table case, and `web/src/pages/ActiveQueries.test.tsx:340` is the confirmed-action step the requirement asks for. The blocker the cell carried closed in `8282065`, whose subject names both halves; the address it gave for that blocker (`cmd/pgsi/main.go:616`) is the drift `A3's S297` corrected, and `internal/api/server.go:244` is now assigned at `cmd/pgsi/main.go:839`. `A3's S299`: this row is the sibling of the R4.1 row that batch corrected, and was missed by it — the sweep fixed the row above and left this one reading in-progress on the same closed blocker, one row apart. |
 | R4.6 | `internal/collector/activity.go:219` (`BackendType`), `:178`–`:180` (the three duration fields) | **implemented (A1)** — idle-in-transaction age is a field separate from active duration and `backend_type` is carried so autovacuum and parallel workers are distinguishable; `activity_test.go:263` and `:392` pin both |
-| R4.7 | `internal/collector/activity.go:224` (`QueryID`), `internal/api/dto/sessions.go:126`, `1b11199:web/src/pages/ActiveQueries.tsx:137` | **in-progress (A1)** — the id is collected, serialized and rendered as a column, but the requirement's second half — link it to the R3 query detail — is not built, so the id is text with no destination |
+| R4.7 | `internal/collector/activity.go:224` (`QueryID`), `internal/api/dto/sessions.go:126`, `1b11199:web/src/pages/ActiveQueries.tsx:137`, `web/src/pages/ActiveQueries.tsx:726` | **implemented (A1)** — (`A3's S314`) the id is collected, serialized and rendered as a column, and `75c0b6e` built the requirement's second half: the cell renders the id as a `query-link queryid-link` button wired to `onOpenFingerprint` whenever the store resolved a fingerprint, and as bare text when it did not — the "when the id is known" condition R4.7 states |
 | R4.8 | `internal/collector/activity_test.go:418-423` (`TestActivityDropsRowsWithoutPid`), `:896` (`TestActivitySamples`), `:957` (`TestCollectReturnsSamplesAndNoRows`) | **implemented (A1)** — `activity.go:305-306` names the entry point the requirement's [A] clause calls, and the three tests assert value equality rather than presence, which is what "a card that renders `NaN` passes a presence check and fails this one" is for |
 | R10.8 | `web/src/pages/ActiveQueries.tsx` (A6, `99f37f0`, last touched `6e10be8`) | **implemented (A6)** — built in the commit whose subject names this id; see Finding one for why this row needed the review corrected before it could be written |
 | R10.9 | `web/src/pages/WaitEvents.tsx` (A6, `be7f042`, last touched `8fe4f32`) | **implemented (A6)** — the page and its chart; its header records that `GET /api/v1/insights/wait-events` is its `endpoint:` and `phase: "6a"` but that no A1 DTO backs it — a clause `internal/api/dto/wait_events.go:140` (`be36ca0`) now contradicts, and which is A6's own text to correct rather than a reason to mark this row open; the open half is R4.3's handler, rowed above |

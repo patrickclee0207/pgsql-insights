@@ -2,8 +2,8 @@
 
 ## Status
 
-1a — 🔄 in progress (A1). Deviations [§5-D4, §5-D6, §5-D16, §5-D17](../deviations.md).
-1b — ✅ done (A4). Deviations [§5-D7–§5-D12](../deviations.md).
+1a — ⚠️ done with deviations (A1) (`A3's S308`). Deviations [§5-D4, §5-D6, §5-D16, §5-D17](../deviations.md).
+1b — ⚠️ done with deviations (A4) (`A3's S307`). Deviations [§5-D7–§5-D12](../deviations.md).
 
 ## Owners
 
@@ -28,8 +28,8 @@ count to 15` (`f016d02` → `5dd855f` → `4e10ed4`), and the coordinator's spli
 `362e8d3`/`3c18f45`/`c8dcf43` reset the branch to `a5b851c` and dropped the three re-landed
 commits. The net state is the union of both. Two things in `362e8d3` are not A1's and are on record:
 16 lines of A2's `internal/api/server.go` and 6 lines of `.github/workflows/ci.yml`; and
-`scripts/check-openapi.py` stays untracked there, so `make openapi-check` — the target this
-commit's Makefile adds and the ci.yml step calls — cannot pass until A2 lands it. The rule that
+`scripts/check-openapi.py` was untracked there — `A3's S309` files that it is tracked now
+(`02381ba`), so `make openapi-check` runs. The rule that
 came out of it is [`docs/agents.md`](../../agents.md) §5.1 (`ecd89c7`), restated in
 [conventions.md](../conventions.md).
 
@@ -111,9 +111,9 @@ R1.1–R1.9, R1.9b, R1.10, R1.11, R8.1, R8.7, R12.1–R12.3, R13.7, R13.8, R16.8
   and VA1–VA5 against the entry itself (VA1 blocking: the commit carrying the entry did not compile;
   VA2: the test table's `internal/api` row read `50 | 126`, matching no tree; VA3: the coverage
   number; VA4: the lint queue; VA5: `truncated ⟺ len(data) < total` was not R8.4's invariant).
-- **Not yet observed** — a run of the binary against the live k3s cluster. The handler is validated
-  against the committed fixture and the builder against CRD fixtures; `discovery.go`'s informer
-  plumbing is exercised only through `NewWithClients` in tests.
+- **Live k3s run, observed 2026-12-14** (`A3's S310`: this bullet read "Not yet observed — a run of the binary against the live k3s cluster", and it was the entry's last open item). Run A is the deployed pod in the `pgsi` namespace answering `{"data":[]}` — correct, because `chart/templates/deployment.yaml:77` renders `--namespaces={{ .Release.Namespace }}` and `chart/values.yaml:235` sets `allNamespaces: false`, so the binary discovers exactly the namespace it is installed in and that namespace holds no Postgres.
+  Run B is the same binary against the full reference set: `meta.total: 4`, all four reference clusters, including the R1.2 [A] case on `freeidp-pg`. The R16.8 contract-shape check run alongside it finds one differing field, `pgVersionDetail` — the fixture `testdata/api/clusters.json:1` carries it and the live body omits it, which is the DTO's `omitempty` at `internal/api/dto/clusters.go:172`.
+  `discovery.go`'s informer plumbing, previously exercised only through `NewWithClients` in tests, is what produced both payloads.
 
 ### Phase 1b (A4)
 

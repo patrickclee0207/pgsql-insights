@@ -371,9 +371,9 @@ clean:
 # artifact the quickstart installs from (README's interim form, §5-D1). The release
 # job (.github/workflows/release.yml:207, since 6e220b4) runs this target rather
 # than repeating it, as ci.yml:278 does (R11.11); `make clean` deletes the tgz.
-# Appended at EOF on purpose: an insertion here moves none of the 50 cited lines above
-# it, the rule .github/workflows/ci.yml:302 states for its own file. The 17-number list
-# this comment carried (:21 … :317) was a hand-copy of a Makefile that ended at :317.
+# Appended at the then-EOF on purpose: an insertion here moves none of the 40 cited lines above it, the rule
+# .github/workflows/ci.yml:302 states for its own file. 40 = distinct line numbers above here reached
+# by unrevved cites (02f9cca, the parity parser); A3's S306 files the 50 and the :21 … :317 list as hand-typed.
 helm-package:
 	@mkdir -p dist
 	@helm package $(CHART_DIR) --destination dist

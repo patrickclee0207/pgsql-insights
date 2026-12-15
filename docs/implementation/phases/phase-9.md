@@ -2,7 +2,7 @@
 
 ## Status
 
-🔄 In progress (A4). No deviation rows in [deviations.md](../deviations.md) carry phase `9`. The entry
+✅ Done (A4) (`A3's S317`). No deviation rows in [deviations.md](../deviations.md) carry phase `9`. The entry
 at the bottom of this file is R14.2's artifact, written by A3 and named by `IMPLEMENTATION.md:74`.
 
 ## Owners

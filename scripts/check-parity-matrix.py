@@ -1590,7 +1590,7 @@ def check_phase_and_milestone_status(root):
               "moved, not a pass")
         sys.exit(2)
     by_label = {v: k for k, v in by_glyph.items()}
-    DONE_LABELS = (by_label["done"], by_label["done with deviations"])
+    DONE_LABELS = ("done", "done with deviations")  # A3's S319: was (by_label["done"], by_label["done with deviations"]) -- glyphs, while is_done below compares it to by_glyph[g], a label
 
     def cell_for(g):
         """§1's cell format, derived: the glyph plus the exact label the legend maps
