@@ -73,7 +73,7 @@ const TAG_PARTIAL = FIXTURE_TAGS.data[2]!; // cookbook — action + route, no co
 
 /** Every render starts from the documented default column set.
  *
- *  `useColumnVisibility` (`web/src/components/ColumnMenu.tsx:206`) reads a persisted
+ *  `useColumnVisibility` (`web/src/components/ColumnMenu.tsx:248`) reads a persisted
  *  selection from `browserStorage()` (`web/src/components/ThemeToggle.tsx:61`) before
  *  it falls back to `DEFAULTS.tags` (`ColumnMenu.tsx:136`), and any test that
  *  drives the ColumnMenu writes one. Without this clear, a test renders whatever

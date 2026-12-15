@@ -630,7 +630,7 @@ export function poolersKey(params: PoolersParams): string {
   return `${params.namespace ?? ""}/${params.cluster ?? ""}`;
 }
 
-/** `fetchPoolers` (`web/src/api/client.ts:593`) and `fetchMetricsSystem` (`../api/client.ts:921`)
+/** `fetchPoolers` (`web/src/api/client.ts:599`) and `fetchMetricsSystem` (`../api/client.ts:921`)
  *  behind R10.22's refetch envelope, as one hook.
  *
  *  One hook for two routes because the requirement is one page: R10.11's charts

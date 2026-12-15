@@ -1252,7 +1252,7 @@ function parseSamplePair(raw: unknown, where: string): SamplePair {
 
 /** Check one `/api/v1/events` row and name it in the error.
  *
- *  The row type of R5.9's timeline (`api/openapi.yaml:6272`'s `EventView`,
+ *  The row type of R5.9's timeline (`api/openapi.yaml:6962`'s `EventView`,
  *  served by `17abc98`). All five of `dto.EventView`'s json tags are
  *  non-`omitempty` — `internal/api/dto/events.go:44-51` says so in as many
  *  words, and the reason is the `subject: ""` case: an omitted subject means
@@ -1517,7 +1517,7 @@ export const SESSION_NOUN: BannerNoun = { one: "session", many: "sessions" };
 export const TAG_NOUN: BannerNoun = { one: "tag", many: "tags" };
 // The three R3.7 rollup pages' nouns. `USER_NOUN` is "user"/"users" rather than
 // "role"/"roles" because the page's title is `routes.ts:253`'s "Users" and the
-// row field is `UserView.userName` (`web/src/api/types.ts:945`); R3.2's `rolname` is the
+// row field is `UserView.userName` (`web/src/api/types.ts:953`); R3.2's `rolname` is the
 // Postgres spelling and `web/src/api/client.ts:771-773` is the record of which one the
 // product uses where.
 export const DATABASE_NOUN: BannerNoun = { one: "database", many: "databases" };

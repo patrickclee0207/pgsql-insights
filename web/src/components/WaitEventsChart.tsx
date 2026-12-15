@@ -99,7 +99,7 @@ import { dataEndPath, measureText } from "./HealthBar";
 /** The three kinds of bucket the payload's sessions can fall into.
  *
  *  `named` is a real `wait_event_type`; `unrecognised` is the R10.9/`R4.3` case
- *  the server flags with `unknownWaitEvent` (`web/src/api/types.ts:819`, whose
+ *  the server flags with `unknownWaitEvent` (`web/src/api/types.ts:825`, whose
  *  docblock names this page as its consumer: the UI must be able to say which of
  *  the backends waiting on a pair is a name the server should not know);
  *  `not-waiting` is a session with an empty pair. The coordinator's ruling is that
@@ -455,8 +455,8 @@ export function WaitEventsChart({
         )}
       </div>
 
-      {/* R10.23's table twin, in the styled `table.data` (`web/src/styles/base.css:213`)
-          inside `.table-wrap` (`web/src/styles/base.css:209`) — the same pairing
+      {/* R10.23's table twin, in the styled `table.data` (`web/src/styles/base.css:222`)
+          inside `.table-wrap` (`web/src/styles/base.css:218`) — the same pairing
           `web/src/components/LatencyHistogram.tsx:333` uses. The swatch column
           repeats the bar's own colour so the ramp is readable from the table too;
           it is the twin's key, not a legend — a one-series chart gets no legend

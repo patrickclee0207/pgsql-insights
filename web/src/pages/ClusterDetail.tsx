@@ -44,7 +44,7 @@
  * The `querySeries` prop stays as the caller's override — `Fleet.tsx:46-49`'s
  * shape, prop first, then the fetched payload, then the contract fixture so the
  * chart has something to render before the first response lands — and in
- * fixture mode both fetchers ignore their params entirely (`client.ts:468-471`
+ * fixture mode both fetchers ignore their params entirely (`client.ts:485-488`
  * for the series arm), so the prop, the fetch and the fixture answer with the
  * same three series, all three of which belong to `open-webui/open-webui-pg`;
  * the other three reference clusters still render the empty chart.

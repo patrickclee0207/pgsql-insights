@@ -603,7 +603,7 @@ function SummaryCards({
 
 /* ── R10.10's metric-group tabs ─────────────────────────────────────────────── */
 
-/** The tab strip. `.segmented` (`web/src/styles/base.css:310`) is the shell's
+/** The tab strip. `.segmented` (`web/src/styles/base.css:319`) is the shell's
  *  one mutually-exclusive button group — the control `PlanViewer.tsx:185`,
  *  `VirtualList.tsx:62` and `ThemeToggle.tsx:96` all reuse rather than
  *  restyle — and R10.10's tabs are exactly that shape: one group selected at a

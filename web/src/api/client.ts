@@ -722,7 +722,7 @@ export async function terminateSession(
  *  Like the tags fetcher, this route's presentation type and wire type are the
  *  same type, so there is no `DatabasesResponse` to build and no builder to write
  *  it: `Envelope<DatabaseView>` inline, for the reason `fetchPoolers:582` gives
- *  at length — the document's `DatabasesEnvelope` (`api/openapi.yaml:5274`)
+ *  at length — the document's `DatabasesEnvelope` (`api/openapi.yaml:6328`)
  *  exists only because OpenAPI 3.0 cannot `$ref` a generic, and a TS alias for it
  *  would be a second hand-written copy of R8.4's envelope.
  *
@@ -917,7 +917,7 @@ export async function fetchMetricsQuery(
 
 /** `GET /api/v1/metrics/system` — R8.3's second half: R9.7's system family,
  *  which is R5.2's DB metric set plus the parsed `cnpg_*` values re-exported
- *  under `pgsi_` (`api/openapi.yaml:1357-1359`).
+ *  under `pgsi_` (`api/openapi.yaml:1485-1487`).
  *
  *  This is the route the Poolers page (R10.11) reads its charts from: the four
  *  `pgbouncer_pools_*` and five `pgbouncer_stats_total_*` families R6.1/R6.3

@@ -351,7 +351,7 @@ export function databasesKey(params: DatabasesParams): string {
   return `${params.namespace ?? ""}/${params.cluster ?? ""}`;
 }
 
-/** `fetchDatabases` (`client.ts:744`) behind R10.22's refetch envelope.
+/** `fetchDatabases` (`client.ts:750`) behind R10.22's refetch envelope.
  *
  *  `useTagsFetch`'s body, inlined for the reason the header gives. Four rules
  *  carry across verbatim, and they are the four that make a fetch correct rather

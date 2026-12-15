@@ -1,4 +1,4 @@
-/* The batched-series hook — `fetchQuerySeries` (`client.ts:459`) behind R10.22's
+/* The batched-series hook — `fetchQuerySeries` (`client.ts:480`) behind R10.22's
  * refetch envelope.
  *
  * Copied from `useFleet.ts` (read 2026-11-23, the 76-line file as of `dd0b1ed`):

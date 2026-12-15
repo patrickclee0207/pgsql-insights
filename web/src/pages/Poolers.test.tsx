@@ -354,7 +354,7 @@ describe("PoolerConfigPanel", () => {
       expect(dd.getAttribute("class"), `${label} is not marked num`).toBeNull();
     }
     // The one always-present row keeps its `num` class even though a namespace is
-    // not a number: `FragmentRow` (`Poolers.tsx:490`) keys the class off the
+    // not a number: `FragmentRow` (`Poolers.tsx:486`) keys the class off the
     // *value*, not off the field's type, so `num` means "there is something here"
     // and the em-dash arm above is the complete statement of the rule.
     expect(rows.find(([label]) => label === "Namespace")![1].getAttribute("class")).toBe("num");
@@ -403,7 +403,7 @@ describe("PoolersPage — R10.12's named states", () => {
     const { container } = renderPage({ fixtureOverride: envelopeWith([]), metricsOverride: undefined });
     const panel = container.querySelector('.state-panel[data-state="empty"]');
     expect(panel).not.toBeNull();
-    // The exact `POOLER_COPY.empty.title` (`web/src/components/StatePanel.tsx:963`).
+    // The exact `POOLER_COPY.empty.title` (`web/src/components/StatePanel.tsx:885`).
     // `StatePanel`'s `copy` defaults to `FLEET_COPY`, so a page that forgets to
     // pass its own table renders the fleet's wording over an empty pooler list.
     expect(panel?.textContent).toContain("No poolers in this namespace");

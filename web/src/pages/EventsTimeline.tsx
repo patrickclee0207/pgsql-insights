@@ -5,7 +5,7 @@
  * The route entry is `web/src/routes.ts:332-340` (`page: "events"`, `requirement:
  * "R5.9"`, `endpoint: "GET /api/v1/events"`, `path: "/c/:ns/:name/events"`);
  * `web/src/routes.ts:338`'s `component:` was `null` until this commit. The client mirror landed
- * first — `web/src/api/client.ts:1001` (`fetchEvents`) shipped in `c1acd9e` with
+ * first — `web/src/api/client.ts:1002` (`fetchEvents`) shipped in `c1acd9e` with
  * no page to mount it — so this file is the half that gives the route a body.
  *
  * ── the form, and why it is not a chart ─────────────────────────────────────
@@ -528,7 +528,7 @@ export function eventsKey(params: EventsParams): string {
   return `${params.namespace ?? ""}/${params.cluster ?? ""}`;
 }
 
-/** `fetchEvents` (`web/src/api/client.ts:1001`) behind R10.22's refetch envelope.
+/** `fetchEvents` (`web/src/api/client.ts:1002`) behind R10.22's refetch envelope.
  *
  *  `usePoolersFetch`'s body (`Poolers.tsx:654`), inlined for the same reason
  *  `Poolers.tsx:59` gives (`web/src/state/` has no `useEvents` to import). The

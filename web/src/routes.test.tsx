@@ -159,7 +159,7 @@ const IMPLEMENTED: ReadonlyArray<{ page: Page; location: string; fixture: unknow
   },
   // R10.3's tags page, mounted by the `component:` flip that followed
   // `0c8f53e`. Its props are `PageProps<Envelope<TagView>>` plus an optional
-  // `extensionInstalled` (`Tags.tsx:162`), whose own docblock documents the
+  // `extensionInstalled` (`Tags.tsx:177`), whose own docblock documents the
   // default as *unknown*, so the entry carries the envelope and leaves the
   // prop unset — the shape every other cluster-scoped entry here uses.
   {
@@ -179,7 +179,7 @@ const IMPLEMENTED: ReadonlyArray<{ page: Page; location: string; fixture: unknow
   },
   // R10.10's system page, mounted by the `web/src/routes.ts:305` `component:` flip that
   // followed `ca0915b`. Its props are `SystemInsightsPageProps`
-  // (`SystemInsights.tsx:397`) -- `PageProps<Envelope<SystemGroupView>>` -- so
+  // (`SystemInsights.tsx:374`) -- `PageProps<Envelope<SystemGroupView>>` -- so
   // the payload is the page's own exported envelope rather than FIXTURE_FLEET;
   // the page reads it as `props.fixtureOverride` at `SystemInsights.tsx:418`.
   {

@@ -2102,7 +2102,7 @@ kbd {
 
 /* The class label wears text ink with its swatch beside it — `marks-and-anatomy`'s
    "Text never wears the data color", the rule that also keeps this out of
-   `StatusGlyph` (`web/src/components/StatusGlyph.tsx:41`). */
+   `StatusGlyph` (`web/src/components/StatusGlyph.tsx:141`). */
 .event-class {
   display: inline-flex;
   align-items: center;

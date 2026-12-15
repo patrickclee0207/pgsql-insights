@@ -84,7 +84,7 @@ const ROW_41102 = FIXTURE_ACTIVE_QUERIES.data[1]!;
 
 /** Every render starts from the documented default column set.
  *
- *  `useColumnVisibility` (`web/src/components/ColumnMenu.tsx:206`) reads a persisted
+ *  `useColumnVisibility` (`web/src/components/ColumnMenu.tsx:248`) reads a persisted
  *  selection from `browserStorage()` (`web/src/components/ThemeToggle.tsx:61`) before
  *  it falls back to `DEFAULTS["active-queries"]` (`ColumnMenu.tsx:95`, the nine
  *  this file's header names), and any test that drives the ColumnMenu writes one.
@@ -233,7 +233,7 @@ describe("ActiveQueriesPage — the refresh indicator (R10.8's second clause)", 
   });
 
   it("offers no range control", () => {
-    // `client.ts:614`'s params are namespace+cluster only: pg_stat_activity
+    // `client.ts:631`'s params are namespace+cluster only: pg_stat_activity
     // answers "now", so a time window would be R10.15's question about the query
     // store rendered on a page that cannot ask it.
     const { container } = renderPage();

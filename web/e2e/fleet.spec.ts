@@ -33,7 +33,7 @@ interface Screen {
 
 /** Build a screen URL so the `?fixture=` half is typed rather than typed out.
  *
- *  `fixture` is `FixtureName` (`web/src/api/client.ts:88` (`FixtureName`)) — the
+ *  `fixture` is `FixtureName` (`web/src/api/client.ts:109` (`FixtureName`)) — the
  *  client's own union, the one `urlState.ts`'s `fixtureFlag` parses a URL into.
  *  Naming a fixture the API layer doesn't have used to be a string this file
  *  could get wrong in silence: the app falls back to a default payload, the
@@ -82,8 +82,8 @@ const SCREENS: readonly Screen[] = [
   ),
   // R10.8's active-queries page (Phase 6a) and R10.9's tag browser (Phase 5).
   // Both have components now, and both ignore their params on the fixture arm
-  // (`web/src/api/client.ts:635` (`fetchActiveQueries`),
-  // `web/src/api/client.ts:522` (`fetchTags`)), so the cluster here is the one
+  // (`web/src/api/client.ts:636` (`fetchActiveQueries`),
+  // `web/src/api/client.ts:543` (`fetchTags`)), so the cluster here is the one
   // the rest of the suite uses rather than one the fixtures name.
   screen("active", "/c/freeidp/freeidp-pg/active", "fleet"),
   screen("tags", "/c/freeidp/freeidp-pg/tags", "fleet"),

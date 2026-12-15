@@ -1,4 +1,4 @@
-/* The Queries list hook — `fetchQueries` (`client.ts:342`) behind R10.22's
+/* The Queries list hook — `fetchQueries` (`client.ts:363`) behind R10.22's
  * refetch envelope.
  *
  * Copied from `useFleet.ts` (read 2026-11-23, the 76-line file as of `dd0b1ed`),
@@ -19,7 +19,7 @@
  *   - the separate 30 s poll effect with its own `pollMs <= 0` off-switch
  *     (:69-73).
  *
- * What the brief adds on top of the copy: `QueryListParams` (`client.ts:331`) is
+ * What the brief adds on top of the copy: `QueryListParams` (`client.ts:352`) is
  * *fed* from urlState.ts rather than re-derived here, which is what
  * `listParamsFrom` below is for — exported and pure so a page can memoise the
  * result. `useFleet.ts:62` puts `cfg` in `load`'s dep list, so params identity

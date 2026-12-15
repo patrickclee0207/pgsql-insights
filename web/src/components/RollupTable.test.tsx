@@ -52,7 +52,7 @@ import {
 
 describe("LOAD_COLUMNS — the shared nine", () => {
   it("labels each key exactly the way Tags.tsx labels it", () => {
-    // The header's promise, verbatim. `TAG_COLUMNS` (`pages/Tags.tsx:145`) is
+    // The header's promise, verbatim. `TAG_COLUMNS` (`pages/Tags.tsx:146`) is
     // the only other place these nine keys appear with labels, so it is the
     // only possible source of disagreement — and a disagreement is invisible,
     // because a table renders whichever label its own list holds.

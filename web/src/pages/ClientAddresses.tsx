@@ -339,7 +339,7 @@ export function clientAddressesKey(params: ClientAddressesParams): string {
   return `${params.namespace ?? ""}/${params.cluster ?? ""}`;
 }
 
-/** `fetchClientAddresses` (`client.ts:833`) behind R10.22's refetch envelope.
+/** `fetchClientAddresses` (`client.ts:839`) behind R10.22's refetch envelope.
  *
  *  `useTagsFetch`'s body (`pages/Tags.tsx:641`), inlined for the reason the
  *  header gives. The four rules that make a fetch correct rather than merely

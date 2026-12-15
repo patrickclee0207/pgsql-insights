@@ -647,7 +647,7 @@ export function tagsKey(params: TagsParams): string {
   return `${params.namespace ?? ""}/${params.cluster ?? ""}`;
 }
 
-/** `fetchTags` (`client.ts:526`) behind R10.22's refetch envelope.
+/** `fetchTags` (`client.ts:543`) behind R10.22's refetch envelope.
  *
  *  `useActiveQueries.ts`'s body, inlined for the reason the header gives: the
  *  state layer is A4's and this page's payload is the fourth one no hook there

@@ -359,7 +359,7 @@ export function deriveDatabasesPanelState(input: DatabasesPanelInput): PanelStat
 
 /** R8.2's `/api/v1/insights/users` payload, as this file types it.
  *
- *  `Envelope<UserView>`, `client.ts:790`'s `fetchUsers` return type. The row's
+ *  `Envelope<UserView>`, `client.ts:800`'s `fetchUsers` return type. The row's
  *  identity field is `userName` and this is the third place in the product that
  *  spells it that way — `types.ts:945`, `client.ts:779`'s route docblock, here —
  *  which is the point of `client.ts:771-773`'s note that `user` is the *other*
@@ -401,7 +401,7 @@ export function deriveUsersPanelState(input: UsersPanelInput): PanelState {
 
 /** R8.2's `/api/v1/insights/client-addresses` payload, as this file types it.
  *
- *  `Envelope<ClientAddressView>`, `client.ts:833`'s `fetchClientAddresses` return
+ *  `Envelope<ClientAddressView>`, `client.ts:843`'s `fetchClientAddresses` return
  *  type. R6.4's attribution rules decide what a row's address *is* (a real IP,
  *  the literal `local`, or absent) and this type carries the answer as a string,
  *  which is the whole reason the page does no address parsing of its own. */
@@ -452,7 +452,7 @@ export function deriveClientAddressesPanelState(
 
 /** R8.2's `/api/v1/poolers/{ns}/{name}` payload, as this file types it.
  *
- *  `Envelope<PoolerView>`, `web/src/api/client.ts:593`'s `fetchPoolers` return type.
+ *  `Envelope<PoolerView>`, `web/src/api/client.ts:603`'s `fetchPoolers` return type.
  *  The page reads a second payload too — the pgbouncer series from R8.3's
  *  `/api/v1/metrics/query` — but that one is not part of the panel state. It
  *  feeds the charts; the state machine keys off the list that decides *how many*
@@ -472,7 +472,7 @@ export interface PoolersPanelInput {
  *  reach `unavailable`. The first nine get `unavailable` from
  *  `extensionInstalled` — a fact about the *cluster* that the caller hands the
  *  page, because the metrics routes cannot report it. This one can say it from
- *  its own payload: `PoolerView.metricsURL` (`web/src/api/types.ts:342`) is optional
+ *  its own payload: `PoolerView.metricsURL` (`web/src/api/types.ts:348`) is optional
  *  because R1.10's exporter is a per-pooler deployment an operator may not have
  *  created, and a page whose every row lacks one has no source for any of
  *  R6.1–R6.3's charts. So the check is on the rows, not on a prop — and it runs

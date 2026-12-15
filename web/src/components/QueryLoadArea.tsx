@@ -57,7 +57,7 @@
  * `*float64` on the Go side — and not with a sentinel. A5 put the two columns
  * apart in the same week: the store's -1 code, `store/statements.go §
  * "noLockWait is query_rollup.lock_wait_ms's \"no source\" value, -1" (:568)`,
- * belongs to `lock_wait_ms` alone; `io_wait_ms` (`schema.go:236`) is a plain
+ * belongs to `lock_wait_ms` alone; `io_wait_ms` (`schema.go:244`) is a plain
  * `REAL NOT NULL` with no default and no code, so a 0 there is a real 0. The
  * legend's `· n/a` plus the `qla-key--absent` styling are what render the
  * null, so a source without IO still reads as absent rather than as zero.
