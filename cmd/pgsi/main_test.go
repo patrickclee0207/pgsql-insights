@@ -387,6 +387,36 @@ func TestStoreRecordingFlags(t *testing.T) {
 	}
 }
 
+// TestAllowAnalyzeWriteFlag pins R3.10's gate flag
+// (`requirements.md:101`'s "only for `SELECT`s unless --allow-analyze-write=true").
+//
+// The default is the requirement's own: the quoted `=true` is the value that
+// lifts the SELECT-only restriction, so a flag defaulting to true would ship the
+// lifted state as the default and leave nothing for the flag to turn on. The
+// second case is the spelling the spec uses — `--allow-analyze-write=true` —
+// parsed through the flag package rather than read out of the string, which is
+// the same route R11.8's precedence chain takes every other bool here.
+func TestAllowAnalyzeWriteFlag(t *testing.T) {
+	sf := newServeFlags(prescan{})
+	if err := sf.Parse(nil); err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if sf.allowAnalyzeWrite == nil {
+		t.Fatal("allowAnalyzeWrite = nil, want a *bool set by newServeFlags")
+	}
+	if *sf.allowAnalyzeWrite {
+		t.Error("--allow-analyze-write defaults to true, want false (R3.10 restricts ANALYZE to SELECTs unless the flag is true)")
+	}
+
+	sf2 := newServeFlags(prescan{})
+	if err := sf2.Parse([]string{"--allow-analyze-write=true"}); err != nil {
+		t.Fatalf("Parse(--allow-analyze-write=true): %v", err)
+	}
+	if !*sf2.allowAnalyzeWrite {
+		t.Error("--allow-analyze-write=true did not parse to true")
+	}
+}
+
 // TestScanArgs pins the composed pre-scan that R2.3's cmd/pgsi half and R13.7's
 // both ride on: the two dynamic-name families come out of argv, everything else
 // survives intact for Parse, and a bad interval is an error here rather than a

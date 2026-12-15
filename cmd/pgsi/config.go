@@ -244,6 +244,17 @@ var settings = []setting{
 	{Flag: "record-client-address", Req: "R3.13"},
 	{Flag: "application-tag-source", Req: "R3.13"},
 
+	// R3.10 — the EXPLAIN ANALYZE gate. requirements.md:101 names the flag in the
+	// sentence that rules the behaviour ("EXPLAIN ANALYZE is **never** run
+	// automatically (it executes the statement); it is available on explicit user
+	// request, and only for `SELECT`s unless --allow-analyze-write=true"), and it
+	// is the only place in the spec the setting appears, so this row is the
+	// setting's only carrier on the CLI side and api.Config.AllowAnalyzeWrite is
+	// its reader on the API side. It sits here because the table's order follows
+	// newServeFlags' declaration order and the flag is declared directly after
+	// R3.13's pair.
+	{Flag: "allow-analyze-write", Req: "R3.10"},
+
 	// R12.8 — the action gate whose value api.Config.Actions now holds
 	// (`internal/api/server.go:127`), and R3.15's two enable flags, which are here
 	// for the reason the docblock above gives.

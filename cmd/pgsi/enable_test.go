@@ -31,7 +31,7 @@ import (
 // The two legacy spellings are the interesting rows. R4.1's row still says
 // `--allow-actions=false` and R12.8 generalised it, so a deployment that kept the
 // old spelling has to keep working — api.Config's docblock
-// (`internal/api/server.go:104`) settles that as "the string `false` is simply not
+// (`internal/api/server.go:105`) settles that as "the string `false` is simply not
 // a member of any action set, so a config parsed from the old spelling yields an
 // empty list, which is the off state", and the same sentence's "a list represents
 // both" is what makes "true" the full set. A test that only covered the list

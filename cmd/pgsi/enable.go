@@ -86,7 +86,7 @@ var knownActions = api.KnownActions
 //
 // The value is a comma-separated list of action names, and the requirement is
 // explicit that a list — not a boolean — is the generalised form. api.Config's
-// docblock (`internal/api/server.go:104`) settles the two legacy spellings and
+// docblock (`internal/api/server.go:105`) settles the two legacy spellings and
 // this function follows it verbatim: "the string `false` is simply not a member of
 // any action set, so a config parsed from the old spelling yields an empty list,
 // which is the off state." So "false" is the empty set rather than an error, and by

@@ -38,6 +38,7 @@ import (
 	"net/http/pprof"
 	"time"
 
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 	"github.com/syst-m/pgsql-insights/internal/collector"
 	"github.com/syst-m/pgsql-insights/internal/discovery"
 	"github.com/syst-m/pgsql-insights/internal/metrics"
@@ -126,6 +127,30 @@ type Config struct {
 	// disagree.
 	Actions []string
 
+	// AllowAnalyzeWrite is R3.10's `--allow-analyze-write`
+	// (requirements.md:101): whether EXPLAIN ANALYZE may be run on a statement
+	// that is not a SELECT. The requirement rules it in one clause — "EXPLAIN
+	// ANALYZE is **never** run automatically (it executes the statement); it is
+	// available on explicit user request, and only for `SELECT`s unless
+	// --allow-analyze-write=true" — so false is the spec's default (the quoted
+	// `=true` is the value that lifts the restriction) and true is the opt-in
+	// that lets an explicit request execute a write.
+	//
+	// It sits with Actions because the two are this struct's two mutation gates
+	// and they gate different questions: Actions says which mutations a caller
+	// may cause at all (R12.8), this says whether an explain request may execute
+	// the statement it is explaining. A plain bool, not a *bool — ServeUI is a
+	// pointer only because its default is true and a plain bool's zero value
+	// would invert it; here the zero value is the spec's answer, so api.Config{}
+	// needs no normalisation and New has nothing to derive.
+	//
+	// cmd/pgsi's flag is the carrier (its cmd/pgsi/config.go row cites R3.10,
+	// which is what gives the flag a PGSI_ALLOW_ANALYZE_WRITE spelling and a
+	// `config dump` line under R11.8), and this field is where the resolved value
+	// lands for the API to read per request — the same one-value-per-side shape
+	// Actions has with parseAllowActions.
+	AllowAnalyzeWrite bool
+
 	// PromQL is R8.3's pair: GET|POST /api/v1/metrics/query and
 	// GET|POST /api/v1/metrics/system. It registers its own four routes, so
 	// Handler mounts it rather than listing them (see Mount). Nil leaves the
@@ -204,6 +229,34 @@ type Config struct {
 	// and the implementation must answer on a nil receiver, the way
 	// store.RenderPerQuery does for PerQueryMetrics.
 	QueryPlans QueryPlansSource
+
+	// Explain is R8.2's `/explain` route — the on-request EXPLAIN R3.10 makes
+	// available "on explicit user request" (requirements.md:101), the route
+	// requirements.md:164 lists and api/x-planned-paths.yaml still carries under
+	// r8.2-catalogue. It sits beside QueryPlans because the two are R3.10's pair:
+	// that field serves the plans the collector captured, this one serves the
+	// plan the user asks for, and both answer with dto.PlanSampleView.
+	//
+	// Nil means this process has no explain producer, and the answer that
+	// produces is the keyed-route rule QueryPlans and QueryDetail follow, not the
+	// list rule Queries follows: a request that names a query and gets nothing
+	// has one true answer, and "no rows" is not it. It is not a 404 either — an
+	// unwired source knows nothing about the fleet, so it cannot say the query has
+	// no plan, only that it cannot ask. That is a 503 Unavailable naming which
+	// source is missing, the way errNoTerminateSource answers R4.5's unwired
+	// case, and it is the answer A2's explain.go applies from its own accessor.
+	//
+	// The default implementation lives beside the handler rather than here, which
+	// is the pattern every source field on this struct follows (queryPlansSource
+	// in query_plans.go, terminateSource in sessions.go, systemSource in
+	// system.go): the accessor exists so assigning a source after New takes effect
+	// without rebuilding the server, and the handler file is where the accessor
+	// belongs. Until explain.go exists this field has no reader — the state Events
+	// was in before cmd/pgsi assigned it — and the route is deliberately not
+	// registered: R14.7 forbids documenting a route that 404s, so the path stays
+	// in api/x-planned-paths.yaml and moves to `paths` in the commit that
+	// registers it, which is the handler's commit and not this one.
+	Explain ExplainSource
 
 	// ActiveQueries is R4.1's live session list (GET /api/v1/active-queries,
 	// implemented in active_queries.go). Nil selects the empty source, so the
@@ -463,6 +516,45 @@ type Config struct {
 	// not wired internal/logx yet still gets a working Server; cmd/pgsi builds it
 	// from --log-level and --log-field.
 	Log *slog.Logger
+}
+
+// ExplainSource is the read side of R8.2's `/explain` route — the on-request
+// EXPLAIN R3.10 rules available "on explicit user request"
+// (requirements.md:101, requirements.md:164).
+//
+// Why the type is declared here and not beside its handler: every other source
+// interface lives in the file that implements its route (QueryPlansSource in
+// query_plans.go, TerminateSource in sessions.go, TagsSource in tags.go), and
+// the one exception is Fleet above, which this file owns because the Config
+// field is the contract and the file that owns the field owns the type.
+// internal/api/explain.go is A2's charter — docs/HANDOFF.md's A2 row names this
+// exact type as the thing blocking that slot's `/api/v1/explain` work — so
+// declaring it here is what unblocks the handler without A1 authoring it, and
+// the handler's own file is where the accessor and the empty implementation go
+// when it lands.
+//
+// The method answers with dto.PlanSampleView, the type R3.10's captured samples
+// already use, rather than a new ExplainView. The dto's own docblock is the
+// reason: it says a sample obtained by request "is MethodAnalyze, so the
+// automatic and the requested cases are distinguishable in the list rather than
+// being conflated into one 'here is the plan' field" — so a requested EXPLAIN
+// and a requested EXPLAIN ANALYZE are MethodExplain/MethodPrepareExecute and
+// MethodAnalyze on the type that already enumerates them. Authoring a second
+// response struct would be R16.8's second name for a contract the DTO states.
+//
+// The three scope parameters mirror QueryPlansSource's for R3.4's reason: a
+// fingerprint is canonical within a cluster, so the triple is the row. `analyze`
+// is the request's half of R3.10's rule and Config.AllowAnalyzeWrite above is
+// the process's half — the handler refuses analyze=true on a non-SELECT while
+// that flag is false, and only asks this method for an ANALYZE once the gate has
+// passed, which is why the parameter is on the method rather than on a per-call
+// options struct: there is exactly one knob on the request, and the keyed-route
+// siblings (QueryDetail, QueryPlans, Terminate) all take their scope as
+// parameters and their one extra input as one more.
+type ExplainSource interface {
+	// Explain returns the plan for one query: EXPLAIN (FORMAT JSON) of the
+	// statement, or EXPLAIN ANALYZE when analyze is true.
+	Explain(ctx context.Context, namespace, cluster, fingerprint string, analyze bool) (dto.PlanSampleView, error)
 }
 
 // Server serves the documented endpoints.

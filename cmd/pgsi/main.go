@@ -65,6 +65,7 @@ serve flags (run "pgsi serve -h" for the full set):
   --cors-allow-credentials      Access-Control-Allow-Credentials (R8.9)      false
   --cors-max-age                preflight cache lifetime (R8.9)              5m
   --allow-actions               mutations this process may perform (R12.8)   (none)
+  --allow-analyze-write         run EXPLAIN ANALYZE on non-SELECTs (R3.10)   false
   --prometheus-url              Prometheus the R8.3 pair proxies PromQL to;  (unset)
                                 empty serves the fixed catalogue only (R8.3)
   --metrics-api-url             R5.3's tier 2, the metrics.k8s.io API URL;   (unset)
@@ -248,6 +249,23 @@ type serveFlags struct {
 	// than restated, so the flag's value set and the Config's cannot drift apart.
 	recordClientAddress  *bool
 	applicationTagSource *string
+
+	// R3.10's --allow-analyze-write (`requirements.md:101`): whether EXPLAIN
+	// ANALYZE may be run on a statement that is not a SELECT. R3.10 rules the
+	// behaviour in one clause — "EXPLAIN ANALYZE is **never** run automatically
+	// (it executes the statement); it is available on explicit user request, and
+	// only for `SELECT`s unless --allow-analyze-write=true" — and this is the
+	// only flag the spec names for it, so the flag is the setting's carrier and
+	// false is the spec's own default: the quoted `=true` is the value that
+	// lifts the SELECT-only restriction, and nothing in the row describes a
+	// default where ANALYZE runs on writes.
+	//
+	// A plain *bool with a false default rather than the *bool-with-nil pattern
+	// api.Config.ServeUI uses: that one is a pointer only because its default is
+	// true and a plain bool's zero value would invert it. This flag's default is
+	// false, so the zero value is the spec's answer and api.Config's plain bool
+	// field needs no normalisation to express it.
+	allowAnalyzeWrite *bool
 
 	// R12.8's --allow-actions (`requirements.md:475`) and R3.15's --cluster and
 	// --dry-run (`requirements.md:322`). All three are declared here rather than in
@@ -503,6 +521,24 @@ func newServeFlags(pre prescan) *serveFlags {
 	sf.applicationTagSource = fs.String("application-tag-source", store.DefaultApplicationTagSource,
 		"source for the application tag dimension (R3.13, R3.12's two sources plus off): application_name | query_comment | off")
 
+	// --- R3.10 analyze-write gate --------------------------------------------
+	// R3.10 (`requirements.md:101`) is the only requirement that names this
+	// setting, and it names it with this spelling: "only for `SELECT`s unless
+	// --allow-analyze-write=true". The value is a bool and its default is the
+	// spec's own — false, because the quoted `=true` is what turns the
+	// restriction off and a flag defaulting to true would ship the off state as
+	// the default.
+	//
+	// It is declared on serve's set, and not inside the R12.8 block below it,
+	// because newServeFlags is the binary's only declaration site: a flag any
+	// command reads has to be here or it has no R11.8 table row, no PGSI_
+	// spelling and no `config dump` line (TestTableCoversEveryFlag is what makes
+	// that true). Its reader is api.Config.AllowAnalyzeWrite, which the
+	// /explain handler consults before it will run ANALYZE on a non-SELECT — the
+	// same one-value-per-side shape --allow-actions has with api.Config.Actions.
+	sf.allowAnalyzeWrite = fs.Bool("allow-analyze-write", false,
+		"run EXPLAIN ANALYZE on non-SELECT statements (R3.10): off by default, so an explicit analyze request is limited to SELECTs")
+
 	// --- R12.8 action gate, R3.15 enablement ---------------------------------
 	// The default is the empty string, which parseAllowActions reads as the empty
 	// action set — `requirements.md:475`'s "off by default so a read-only product
@@ -606,7 +642,7 @@ func runServe(args []string) int {
 	}
 
 	// R12.8's gate, parsed here because the docblock on api.Config.Actions
-	// (`internal/api/server.go:104`) names this flag as the field's source and
+	// (`internal/api/server.go:105`) names this flag as the field's source and
 	// until now no such flag existed: main.go declared none, so the field was
 	// always empty and actionFor (`internal/api/active_queries.go:158`) answered
 	// "disabled" for every request on every deployment. Parsing the flag is the
@@ -617,7 +653,7 @@ func runServe(args []string) int {
 		return 2
 	}
 
-	cfg := api.Config{Listen: *sf.listen, ShutdownTimeout: *sf.shutdown, ServeUI: sf.serveUI, Auth: authz, Log: log, Actions: actions, System: sourcedSystem(*sf.prometheusURL, *sf.metricsAPIURL), SystemMetric: sourcedSystem(*sf.prometheusURL, *sf.metricsAPIURL)}
+	cfg := api.Config{Listen: *sf.listen, ShutdownTimeout: *sf.shutdown, ServeUI: sf.serveUI, Auth: authz, Log: log, Actions: actions, AllowAnalyzeWrite: *sf.allowAnalyzeWrite, System: sourcedSystem(*sf.prometheusURL, *sf.metricsAPIURL), SystemMetric: sourcedSystem(*sf.prometheusURL, *sf.metricsAPIURL)}
 
 	// --- CORS (R8.9) -----------------------------------------------------
 	// An empty allow-list leaves cfg.CORS nil, which cors.go treats as "no CORS
@@ -903,7 +939,7 @@ func runServe(args []string) int {
 		cfg.QueryDetail = bundle.detail
 		cfg.Tags = bundle.tags
 		// R3.7's other three rollups, same handle, same defect one field over:
-		// `internal/api/server.go:298-300` declares the three fields and
+		// `internal/api/server.go:351-353` declares the three fields and
 		// `internal/store/rollups.go:570-572` proves *Store answers all three, but
 		// nothing assigned them, so a SQLite-backed pgsi served emptyDatabasesSource,
 		// emptyUsersSource and emptyClientAddressesSource on
@@ -1176,7 +1212,7 @@ type sinkBundle struct {
 	tags    api.TagsSource
 
 	// R3.7's other three per-dimension rollups — the databases, users and
-	// client-addresses views. `internal/api/server.go:298-300` declares them and
+	// client-addresses views. `internal/api/server.go:351-353` declares them and
 	// `internal/store/rollups.go:570-572` asserts all three on *Store; the four
 	// fields above got their assigning lines first and these three did not, so a
 	// SQLite-backed process answered three documented routes with their empty
