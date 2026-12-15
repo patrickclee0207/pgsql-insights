@@ -215,4 +215,46 @@ test.describe("interactions", () => {
     await expect(legend.getByRole("row").nth(3)).toContainText("Down");
     await expect(legend.getByRole("row").nth(3)).toContainText("1");
   });
+
+  // An interaction test and not a screenshot, on purpose. The closed palette
+  // renders `null`, so R10.17 costs the 24 baselines not one pixel; an *open*
+  // palette would need a 25th, and a baseline has to be cut by a commit that can
+  // launch a browser — which this change is not (the host has no browser libs),
+  // so it ships with the trigger-button follow-up that `CommandPalette.tsx`
+  // already scopes. Everything the screenshot would prove about the open palette
+  // — that it draws, that it focuses, that its rows are the fixture's — is
+  // asserted here instead, and the rest is `CommandPalette.test.tsx`'s.
+  test("⌘K / Ctrl+K opens the palette and choosing a result navigates (R10.17)", async ({ page }) => {
+    await page.goto("/?fixture=fleet");
+    const dialog = page.getByRole("dialog", { name: "Search" });
+    await expect(dialog).toHaveCount(0);
+
+    // The negative first, because it is the one the two keyboard layers need:
+    // a bare `k` belongs to R10.25's row movement, so it must not open anything.
+    await page.keyboard.press("k");
+    await expect(dialog).toHaveCount(0);
+
+    // Playwright's `Control+k` carries `key: "k", ctrlKey: true` — the chord
+    // `isPaletteKey` accepts on every platform but macOS. (The browser's own
+    // Ctrl+K is what `event.preventDefault()` in the handler exists to suppress;
+    // a real browser is the only place that claim can be tested at all.)
+    await page.keyboard.press("Control+k");
+    await expect(dialog).toBeVisible();
+    // A palette opened by the keyboard is used by the keyboard: the caret has to
+    // be in the field on the keystroke that opened it, not behind the scrim.
+    await expect(page.locator(".palette-input")).toBeFocused();
+
+    await page.locator(".palette-input").fill("cook");
+    // The fixture's four `cook*` rows — the cluster, its database and user, and
+    // the cookbook query — and nothing else. This is the assertion that proves the
+    // palette is reading the same payload the page is rendering.
+    await expect(dialog.getByRole("option")).toHaveCount(4);
+    await expect(dialog.getByRole("option").first()).toContainText("cookbook-pg");
+
+    await page.keyboard.press("Enter");
+    // Choosing a result is a router patch, so the URL is the proof: the cluster
+    // page for the entry that was highlighted, with the fixture flag intact.
+    await expect(page).toHaveURL(/\/c\/cookbook\/cookbook-pg\?fixture=fleet$/);
+    await expect(dialog).toHaveCount(0);
+  });
 });

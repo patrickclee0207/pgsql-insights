@@ -2148,3 +2148,146 @@ kbd {
   border-inline: 1px solid var(--baseline);
   pointer-events: none;
 }
+
+/* --- R10.17's command palette --------------------------------------------- */
+
+/* Appended at the end of the file so adding it moves no line number any other
+   file cites.
+ *
+ * The scrim and the panel take the `.shortcut-help-scrim` / `.shortcut-help`
+ * elevation recipe verbatim (:1853) — same scrim mix, same surface, same border,
+ * same radius, same shadow — because the app has one floating panel already and
+ * a second one that looks different is two design systems. `z-index: 45` is one
+ * step above that panel's 40 so ⌘K over an open `?` surface still shows the
+ * palette; the two are never meaningfully open at once (Escape closes either),
+ * and the stacking order only decides which one wins the frame. */
+.palette-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--text-primary) 24%, transparent);
+}
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(60vh, 420px);
+  overflow: hidden;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--text-primary) 18%, transparent);
+}
+
+/* The field is the dialog's own surface, so it draws no box of its own: a
+   bordered input inside a bordered panel reads as two controls, and the focus
+   ring would land on the inner box instead of the dialog. `outline: none` is
+   safe here only because the combobox's state is carried by
+   `aria-activedescendant` (which styles `.palette-row`, below) rather than by
+   the field's own ring. */
+.palette-input {
+  flex: none;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.palette-input::placeholder {
+  color: var(--text-muted);
+}
+
+.palette-list {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  min-height: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+/* One result. The three columns are the row's three facts in the order a user
+   reads them — what kind it is, what it's called, where it lives — and the kind
+   column is fixed-width so the titles line up across rows instead of starting
+   at a different x per row. The two text columns take `.trunc` (:1640) rather
+   than re-declaring the ellipsis, which is the reuse `.trunc` exists for. */
+.palette-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* The house's selection background, same value `table.data tbody tr[aria-selected]`
+   uses at :255 — one selection treatment, not one per surface. */
+.palette-row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.palette-kind {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.palette-title {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.palette-subtitle {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Loading / empty / no-matches / error, in the list's own slot so the dialog
+   never renders an empty box. `role="presentation"` on the li keeps it out of
+   the listbox's option set — it is a message about the list, not a fifth
+   result — and the field's `aria-describedby` names it so it is still
+   announced. */
+.palette-state {
+  padding: 12px 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.palette-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  font-size: 11px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--gridline);
+}
+
+.palette-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.palette-sources {
+  /* The R10.17 index's own account (what was indexed, what failed, what was
+     never fetched). It wraps rather than truncating because the point of the
+     line is that it is readable — a clipped "Databases: unav…" is the
+     `?? []` defect wearing a border. */
+  text-align: right;
+  overflow-wrap: anywhere;
+}
