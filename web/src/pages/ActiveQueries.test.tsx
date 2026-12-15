@@ -444,7 +444,7 @@ describe("ActiveQueriesPage — the terminate POST (R4.5's mutation half)", () =
     // order is `search()`'s (`client.ts:197` preserves the object's own key order
     // rather than sorting), so it is part of the claim. The `/terminate` suffix is
     // `client.ts:667`'s and the contract's (`requirements.md:332`,
-    // `internal/api/server.go:230` (`Terminate`)): this assertion was first written against the
+    // `internal/api/server.go:297` (`Terminate`)): this assertion was first written against the
     // suffix-less URL the fetcher had and tightened to the exact string when A4's
     // `9790fda` added it, which is the pair the api suite asserts too at
     // `client.test.ts:1580-1583` (the URL string at :1568, the method at :1570).

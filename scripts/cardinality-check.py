@@ -17,7 +17,7 @@ binary serves is whatever `internal/metrics.Hub` composes, and that package's ow
 header table is the authority on which families render today — this comment
 deliberately does not copy the count, because a count here is a second contract
 over a file that already counts itself (and did: it used to say "one metric
-today (`pgsi_build_info`, `internal/api/server.go:313`)", a line number and a
+today (`pgsi_build_info`, `internal/metrics/metrics.go:116`)", a line number and a
 total that both went stale in the first hub commit). An assertion that scraped
 the running `/metrics` would be checking a number that tracks the hub's progress
 rather than the budget — true, and proof of nothing. R13.4's wording points the

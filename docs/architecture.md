@@ -122,7 +122,7 @@ architecture boxes; the authoritative version lives in
 
 The **collector → store → MetricHub** chain is built but not yet joined end to end:
 `pgsi serve` answers `/api/v1/clusters` from the `*discovery.Discoverer`
-(`internal/api/server.go:383-388`), and `/metrics` serves the eight R9.8
+(`internal/api/server.go:503-508`), and `/metrics` serves the eight R9.8
 self-observability families (`internal/metrics/metrics.go:18-24`) — build info, collector
 duration and errors, `pgsi_up`, store size, HTTP duration, scheduler queue depth and shed
 — while the R9.4/R9.5 product families still have no non-nil source (§3:117). Everything

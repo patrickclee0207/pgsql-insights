@@ -63,7 +63,7 @@ Full text at `1b11199:IMPLEMENTATION.md` §3.17; the short version:
      writes its id bold, `| **R10.25** |`, where R10.1–R10.14 write them plain, so
      `grep '^| R10\.25 '` returns nothing on a file that has the row.
   2. `7c5000d:cmd/pgsi/main.go:616` builds `api.Config` with six fields and assigns neither
-     `ActiveQueries` (`server.go:228`) nor `Terminate` (`server.go:244`), so both of the phase's
+     `ActiveQueries` (`server.go:281`) nor `Terminate` (`server.go:297`), so both of the phase's
      routes answer from their empty defaults (`active_queries.go:117`) in a running binary even
      though the activity collector is registered at `main.go:1338`. Rowed as §5-D20 in the same
      commit — the same class as §5-D18's store finding: the collector exists, the DTO exists, the route
