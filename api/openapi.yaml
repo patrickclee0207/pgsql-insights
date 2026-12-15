@@ -4112,16 +4112,16 @@ components:
               code: InvalidRequest
               message: 'invalid limit: 5000 exceeds the maximum of 500 (R8.10)'
               details: []
-    # R8.5's enum has ten codes and this block has eight. `NotFound` was the
-    # seventh, added with the route that emits it; `Unsupported` is the eighth,
-    # added with R4.5's terminate route, which emits it twice (the gate off and
-    # a replica) and is the reason the entry exists now rather than earlier. The
-    # remaining two are deliberately absent rather than pending:
-    # `MethodNotAllowed` is a status ServeMux itself returns (every registered
-    # pattern answers 405 for the other methods, which server_test.go asserts)
-    # and carries no body worth documenting; `Internal` has no emitting route
-    # yet, and documenting a response no path references is the prose kind of
-    # contract that goes stale silently.
+    # R8.5's enum has ten codes and this block has ten entries, one per code:
+    # an enum value with no entry here is a code the document names but cannot
+    # describe, which is what the eight-entry version left open. Eight landed one
+    # at a time, each with the route that emits it -- `NotFound` with the detail
+    # routes, `Unsupported` with R4.5's terminate route, which emits it twice (the
+    # gate off and a replica) and is the reason that entry exists at all. The last
+    # two are written from their emitters rather than from the enum:
+    # `MethodNotAllowed` is constructed by net/http's ServeMux and has no
+    # handler-side call site, and `Internal` is constructed by auth.go and
+    # promql.go in four error branches, none of them a route's intended answer.
     NotFound:
       description: |
         The object does not exist (R8.5 `NotFound`). On a detail route this is
@@ -4181,6 +4181,34 @@ components:
               code: Forbidden
               message: namespace "finance" is not visible to this identity (R12)
               details: []
+    MethodNotAllowed:
+      description: |
+        The path is registered and the verb is not (R8.5 `MethodNotAllowed`).
+        Two things about this entry are unlike the others, and both follow from
+        who emits it: net/http's ServeMux, not a handler. Every registered pattern
+        answers 405 for the methods it does not name -- server_test.go,
+        promql_test.go and series_test.go each assert exactly that for their own
+        route -- and what the mux returns is not an ErrorBody. It answers
+        `Content-Type: text/plain; charset=utf-8` with the body
+        `Method Not Allowed` and a trailing newline, which makes 405 the API's one
+        error status outside R8.5's envelope. `dto.ErrMethodNotAllowed` is the
+        code a handler would put in an ErrorBody if one ever answered 405 itself;
+        it has no call site outside dto, so documenting the JSON form here would
+        describe a body nothing serves.
+      headers:
+        Allow:
+          description: |
+            The methods the pattern accepts, comma-separated. ServeMux derives it
+            from the registrations, so it is exact: `POST /api/v1/explain` answers
+            `Allow: GET, HEAD` because that is the pair server.go registers.
+          schema:
+            type: string
+            example: "GET, HEAD"
+      content:
+        text/plain:
+          schema:
+            type: string
+            example: Method Not Allowed
     NotReady:
       description: |
         Discovery has not produced an inventory sync yet (R8.5 `NotReady`,
@@ -4250,6 +4278,28 @@ components:
             error:
               code: Unsupported
               message: 'actions are disabled: --allow-actions does not name terminate (R12.8)'
+              details: []
+    Internal:
+      description: |
+        Anything else (R8.5 `Internal`). Four sites construct it and all four are
+        branches a correct build never takes: auth.go's `unreachable auth mode`
+        fall-through, returned by an Authenticator whose mode has no case in the
+        switch above it; auth.go's middleware wrapper, which re-tags any error
+        from Authenticate that is not an *AuthError, so a future return type
+        cannot reach a client as a bare Go error string; and promql.go's two
+        proxy-mode failures -- url.Parse rejecting the configured
+        --prometheus-url value, and http.NewRequestWithContext refusing the
+        request built from it. Neither is the caller's fault, which is why the
+        status is 500 and the code the enum's catch-all rather than
+        `InvalidRequest` with the internal error echoed as the message.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+          example:
+            error:
+              code: Internal
+              message: unreachable auth mode
               details: []
 
   schemas:
