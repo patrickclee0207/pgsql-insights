@@ -162,10 +162,22 @@ x-planned-paths:
   # papers over. The generator embeds this file's text in api/openapi.yaml, so the
   # deletion and the new `paths` entry are one `make openapi` output — one more reason
   # the handler, the server.go registration and the annotation entry are one commit.
+  #
+  # /api/v1/search (R8.2's `?q=`, and R10.17's global search / ⌘K palette) is the
+  # next entry on this list to be written: internal/api/search.go implements it and
+  # server.go registers it, so this commit deletes the entry rather than marking it,
+  # same rule as the notes above. The count moves from three to two —
+  # recommendations and explain — and search was the first of those three that could
+  # be written now: recommendations is gated on R7.1 (a Post-0.1 requirement),
+  # explain on an ExplainSource plus the `--allow-analyze-write` gate, and search's
+  # only blocker was A4's R10.17 palette, which landed at 0f1beed and defines the
+  # query contract this handler now serves over HTTP. The route's own argument — why
+  # the body is the four existing envelope types rather than a `SearchResult` row,
+  # and why there is no `SearchSource` interface — is on internal/api/search.go and
+  # on its entry in openapi_annotations.go.
   r8.2-catalogue:
     - /api/v1/insights/recommendations      # R8.2
     - /api/v1/explain                       # R8.2
-    - /api/v1/search                        # R8.2 (?q=)
   # r4.5-actions was the second live key, and it existed because R8.2's catalogue is
   # not the whole route set: R4.5 (requirements.md:330) names
   # `POST /api/v1/sessions/{pid}/terminate` — `pg_terminate_backend(pid)`, behind

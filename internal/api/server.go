@@ -651,6 +651,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+DatabasesPath, s.handleDatabases)
 	mux.HandleFunc("GET "+UsersPath, s.handleUsers)
 	mux.HandleFunc("GET "+ClientAddressPath, s.handleClientAddresses)
+	// R8.2's `/search?q=` (search.go), promoted from api/x-planned-paths.yaml's
+	// r8.2-catalogue in this commit, mounted immediately after the three R3.7
+	// rollups it reads alongside the fourth. It breaks path order for the reason the
+	// block above gives for the trio above it — "two of these three break that order
+	// to stay with their requirement": path order would put `/api/v1/search` between
+	// PoolersPath and `/api/v1/version`, but this route has no data of its own and
+	// its whole body is the four routes above it plus the queries route, so
+	// registering it away from them would separate a consumer from the four producers
+	// it is composed of. R10.17's ⌘K palette is the consumer, and its blocker (A4's
+	// palette, 0f1beed) has landed, which is what makes this route servable rather
+	// than planned. The path comes from SearchPath so this line, the annotation entry
+	// and api/openapi.yaml cannot spell it three ways (R14.7), and the
+	// api/x-planned-paths.yaml line it occupied is deleted in this same commit.
+	mux.HandleFunc("GET "+SearchPath, s.handleSearch)
 	// R6's pooler pair (poolers.go), promoted from api/x-planned-paths.yaml's
 	// r8.2-catalogue in the same commit that registers them: the two paths move out
 	// of the planned manifest and into `paths` together, because R14.7 counts one
