@@ -533,9 +533,9 @@ func newServeFlags(pre prescan) *serveFlags {
 	// because newServeFlags is the binary's only declaration site: a flag any
 	// command reads has to be here or it has no R11.8 table row, no PGSI_
 	// spelling and no `config dump` line (TestTableCoversEveryFlag is what makes
-	// that true). Its reader is api.Config.AllowAnalyzeWrite, which the
-	// /explain handler consults before it will run ANALYZE on a non-SELECT — the
-	// same one-value-per-side shape --allow-actions has with api.Config.Actions.
+	// that true). Its reader is api.Config.AllowAnalyzeWrite, which the /explain
+	// handler passes to Explain so the source can answer whether the gate permits
+	// it (S403) — the same one-value-per-side shape --allow-actions has with api.Config.Actions.
 	sf.allowAnalyzeWrite = fs.Bool("allow-analyze-write", false,
 		"run EXPLAIN ANALYZE on non-SELECT statements (R3.10): off by default, so an explicit analyze request is limited to SELECTs")
 
