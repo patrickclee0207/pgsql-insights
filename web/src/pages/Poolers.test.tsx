@@ -598,7 +598,7 @@ describe("poolersParamsFrom / poolerMetricsParamsFrom", () => {
   it("derives the metrics params from the poolers params", () => {
     // The two routes scope their subject differently: the envelope routes take
     // `namespace`/`cluster` params, `/metrics/system` takes one `parent` string
-    // (`../../../api/openapi.yaml:3898-3912`). A page that built the second from
+    // (`../../../api/openapi.yaml:4048-4062`). A page that built the second from
     // the first by hand is where that difference gets silently flattened.
     const params = poolersParamsFrom({ ...DEFAULT_STATE, page: "poolers", cluster: CLUSTER_ID }, NOW)!;
     const metrics = poolerMetricsParamsFrom(params);

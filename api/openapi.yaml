@@ -2001,6 +2001,136 @@ paths:
         '503':
           $ref: '#/components/responses/NotReady'
 
+  /api/v1/explain:
+    get:
+      tags: [insights]
+      operationId: getExplain
+      summary: R3.10's requested EXPLAIN for one query
+      description: |
+        R8.2's explain route: the plan the caller asks for, as distinct from the
+        plans R3.10 captured, served as a bare `PlanSampleView`.
+
+        The route above serves the samples the collector captured; this one
+        serves the plan the user asks for now, and the two are R3.10's pair. The
+        `Config` fields that serve them are documented together at
+        `internal/api/server.go:233` for that reason — "that field serves the
+        plans the collector captured, this one serves the plan the user asks
+        for" — and R8.2 counts the routes separately the same way it counts the
+        plans route separately from the detail route: the two questions cost
+        different amounts on the server, so one is a field and one is a request.
+
+        The body is `PlanSampleView` and not an envelope. R8.4's envelope is
+        `data` plus `meta`, and over a single plan all three meta fields are
+        derived from the fact that there is one: total 1, truncated false, no
+        cursor. Wrapping it under the name `QueryPlansEnvelope` would also
+        borrow a type that belongs to the route above. The precedent for a
+        non-envelope body is the one the search entry names for its own route —
+        `VersionResponse`, `TerminateResponse`, `QueryDetailView`: a body
+        declared in the dto and served by the route that names it. Here the
+        declaration already exists, so the handler adds no type and this entry
+        `$ref`s the schema the generator renders from it (R16.8).
+
+        `analyze` is R3.10's explicit-user-request half. EXPLAIN ANALYZE
+        executes the statement, so it is never run automatically and runs only
+        when the caller writes the word down; absent means false. The other half
+        is the process's, `--allow-analyze-write`, and the rule the two together
+        form is the decision table on `internal/api/explain.go`: a plain EXPLAIN
+        always answers, an ANALYZE answers when the statement is a SELECT or when
+        the flag permits writes, and a write asked for while the flag is false
+        answers 403 Unsupported naming the flag. The route is not gated by
+        R12.8's `--allow-actions` list — a plain EXPLAIN is not a mutation, and
+        R3.10 gave this one its own flag rather than routing it through the
+        action set.
+
+        `fingerprint`, `namespace` and `cluster` are all query parameters and not
+        one path parameter, because R8.2 spells the route `/explain` with no
+        parameters at all: the query is named by its hash rather than by a
+        segment. All three are required, for R3.4's reason — a fingerprint is
+        canonical within a cluster, so the pair plus the hash is the row — and
+        they are inline rather than `$ref`s because the shared Namespace and
+        Cluster components say `required: false` and this route requires both.
+
+        Served by `Config.Explain`, which A1's `2b8cf35` added and which no
+        collector populates yet. The default answers 503 Unavailable naming the
+        missing source, which is the answer `internal/api/server.go:246` rules
+        for this field and the reason the route is not a 404: a process with no
+        connection cannot tell a query with no plan from a query whose plan it
+        cannot read, so it may not report the first when it means the second.
+      x-status: implemented
+      parameters:
+        - name: fingerprint
+          in: query
+          description: |
+            The query whose plan to explain (R3.10). R3.4's normalisation hash —
+            the same value the list's rows carry as `fingerprint` and the plans
+            route above addresses. A query parameter and not a path segment
+            because R8.2 spells this route `/explain` with no parameters at all.
+          required: true
+          schema:
+            type: string
+        - name: namespace
+          in: query
+          description: |
+            The namespace of the cluster the statement ran in. Required, for
+            R3.4's reason: the fingerprint is canonical within one cluster, so
+            this and `cluster` together resolve `fingerprint` to a row.
+          required: true
+          schema:
+            type: string
+        - name: cluster
+          in: query
+          description: |
+            The CloudNativePG Cluster the statement ran on.
+          required: true
+          schema:
+            type: string
+        - name: analyze
+          in: query
+          description: |
+            Ask for EXPLAIN ANALYZE instead of EXPLAIN. R3.10: ANALYZE executes
+            the statement, so it is never run automatically and runs only on
+            explicit request — which is what writing this parameter down is.
+            Absent means false. Parsed as a boolean, so a value ParseBool
+            rejects is R8.5's InvalidRequest rather than a silent false: unlike
+            R4.5's `confirm`, where any value other than `true` is a refusal to
+            confirm, every spelling ParseBool accepts means the same boolean
+            here. Whether the request is permitted is the other half of R3.10 —
+            `--allow-analyze-write` — and with it false only a SELECT may be
+            analysed; a write asked for anyway answers 403 Unsupported.
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: |
+            The requested plan. With `analyze` absent or false this is a plain
+            EXPLAIN of the statement the fingerprint normalises; with
+            `analyze=true` it is an EXPLAIN ANALYZE, which executes the statement
+            and reports `method: analyze`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanSampleView'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        # No 404 on this route, which is the disagreement with the two keyed
+        # query routes above: their empty source answers 404 because a store can
+        # answer "is there a row", and this route's cannot. Every failure to
+        # produce a plan is a 503 here, and the 403 is the config gate, not a
+        # missing resource.
+        #
+        # Two 503 bodies in code, one response key in OpenAPI, the limitation
+        # the queries, series and detail entries above spell out: the readiness
+        # gate answers NotReady and an unwired or erroring source answers
+        # Unavailable.
+        '503':
+          $ref: '#/components/responses/NotReady'
+
   /api/v1/insights/tags:
     get:
       tags: [insights]
@@ -3683,9 +3813,29 @@ x-planned-paths:
   # the body is the four existing envelope types rather than a `SearchResult` row,
   # and why there is no `SearchSource` interface — is on internal/api/search.go and
   # on its entry in openapi_annotations.go.
+  #
+  # /api/v1/explain (R8.2's catalogue entry, R3.10's requirement) is the next entry on
+  # this list to be written: internal/api/explain.go implements it and server.go
+  # registers it, so this commit deletes the entry rather than marking it, same rule as
+  # the notes above. The count moves from two to one — recommendations remains, and it
+  # is now the only entry left, because it is the only one still gated on R7.1, a
+  # Post-0.1 requirement. explain was the second of the three the search note above
+  # named as blocked: its blocker was an ExplainSource plus the
+  # `--allow-analyze-write` gate, and both landed in A1's `2b8cf35` — the Config field
+  # at internal/api/server.go:233 and the flag at internal/api/server.go:130 — which is
+  # what made the route writable without inventing a source on the way past it.
+  # The route's own argument is on internal/api/explain.go and on its entry in
+  # openapi_annotations.go: why an unwired source answers 503 here and 404 on the two
+  # keyed query routes, why `analyze` is a query parameter rather than a second path,
+  # and why the SELECT half of R3.10's rule is the source's answer mapped by the
+  # handler rather than a fact the handler can read off the URL.
+  #
+  # The generator embeds this file's text in api/openapi.yaml, so the deletion and the
+  # new `paths` entry are one `make openapi` output — the same reason the search note
+  # gives for keeping the handler, the server.go registration and the annotation entry
+  # in one commit, and the reason this deletion is not a follow-up.
   r8.2-catalogue:
     - /api/v1/insights/recommendations      # R8.2
-    - /api/v1/explain                       # R8.2
   # r4.5-actions was the second live key, and it existed because R8.2's catalogue is
   # not the whole route set: R4.5 (requirements.md:330) names
   # `POST /api/v1/sessions/{pid}/terminate` — `pg_terminate_backend(pid)`, behind

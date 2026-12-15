@@ -564,7 +564,7 @@ describe("alertQueryFor", () => {
 
   it("scopes the rule's expr to R8.3's parent form", () => {
     // `parent` is `namespaces/<ns>/clusters/<name>`
-    // (`../../../api/openapi.yaml:3898-3912`), not two params: `/metrics/query`
+    // (`../../../api/openapi.yaml:4048-4062`), not two params: `/metrics/query`
     // and `/metrics/system` scope their subject with one string where the
     // envelope routes use two, and a page that built it by hand is where that
     // difference gets flattened.

@@ -706,7 +706,7 @@ export async function terminateSession(
 /* ── the databases route ──────────────────────────────────────────────────── */
 
 /** `GET /api/v1/insights/databases` — R3.7's by-database rollup over HTTP,
- *  R10.3's Databases tab (`api/openapi.yaml:2012`).
+ *  R10.3's Databases tab (`api/openapi.yaml:2142`).
  *
  *  The first of three dimensions.go fetchers, and the last published list route
  *  to get one. The route has had a Go handler since `0147824`, a document entry
@@ -722,7 +722,7 @@ export async function terminateSession(
  *  Like the tags fetcher, this route's presentation type and wire type are the
  *  same type, so there is no `DatabasesResponse` to build and no builder to write
  *  it: `Envelope<DatabaseView>` inline, for the reason `fetchPoolers:582` gives
- *  at length — the document's `DatabasesEnvelope` (`api/openapi.yaml:6328`)
+ *  at length — the document's `DatabasesEnvelope` (`api/openapi.yaml:6478`)
  *  exists only because OpenAPI 3.0 cannot `$ref` a generic, and a TS alias for it
  *  would be a second hand-written copy of R8.4's envelope.
  *

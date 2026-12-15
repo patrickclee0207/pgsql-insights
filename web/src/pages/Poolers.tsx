@@ -582,7 +582,7 @@ export function poolersParamsFrom(
  *  param types (`PoolersParams` and `MetricsQueryParams` share only `from`/`to`)
  *  and one function returning both would be a tuple nobody destructures. The
  *  `parent` string is R8.3's documented form — `namespaces/<ns>/clusters/<name>`
- *  (`../../../api/openapi.yaml:3898-3912`) — not the `namespace`/`cluster` pair the
+ *  (`../../../api/openapi.yaml:4048-4062`) — not the `namespace`/`cluster` pair the
  *  envelope routes take, which is the one place the two routes spell the same
  *  subject differently.
  *

@@ -562,7 +562,7 @@ export function parseTagView(raw: unknown): TagView {
  *
  *  The first of the three `dto/dimensions.go` parsers, and the last published row
  *  type to get one. `web/src/api/types.ts:934` has had the type and `web/src/api/fixtures.ts:152` the
- *  fixture since the fixture set landed, and `api/openapi.yaml:2012` has carried
+ *  fixture since the fixture set landed, and `api/openapi.yaml:2142` has carried
  *  `x-status: implemented` since the Go handler did — but `parseEnvelope` had no
  *  parser for the payload, so the route's only client-side type check was the
  *  cast this module exists to remove.

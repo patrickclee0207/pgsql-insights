@@ -650,7 +650,7 @@ export interface UseAlerts {
 /** The query params one rule needs, scoped to one cluster.
  *
  *  `parent` is R8.3's documented form — `namespaces/<ns>/clusters/<name>`
- *  (`../../../api/openapi.yaml:3898-3912`) — and `startTime`/`endTime` are left
+ *  (`../../../api/openapi.yaml:4048-4062`) — and `startTime`/`endTime` are left
  *  unset: an alert rule's answer is its *current* value, and the route's
  *  instant-query leg is the one that answers that. The rule's own `for:` is the
  *  window over which the condition must hold, and it is inside the rule, not in

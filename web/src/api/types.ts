@@ -1136,7 +1136,7 @@ export interface FleetResponse {
  *  shared by every list endpoint, R8.2) with `QueryView` rows, plus R3.1's
  *  presence report. Named to match `FleetResponse` so `client.ts` has one naming
  *  pattern per endpoint — `<Noun>Response` for the presentation payload, and for
- *  this route the wire body is `dto.QueriesResponse` (`api/openapi.yaml:5106`,
+ *  this route the wire body is `dto.QueriesResponse` (`api/openapi.yaml:5256`,
  *  `required: [data, meta, pgStatStatements]` at `:4524`), not `Envelope<QueryView>`: the
  *  document retired that alias because "a route with a named struct has a name
  *  already, so keeping both would be two names for one body".

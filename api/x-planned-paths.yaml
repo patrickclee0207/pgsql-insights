@@ -175,9 +175,29 @@ x-planned-paths:
   # the body is the four existing envelope types rather than a `SearchResult` row,
   # and why there is no `SearchSource` interface — is on internal/api/search.go and
   # on its entry in openapi_annotations.go.
+  #
+  # /api/v1/explain (R8.2's catalogue entry, R3.10's requirement) is the next entry on
+  # this list to be written: internal/api/explain.go implements it and server.go
+  # registers it, so this commit deletes the entry rather than marking it, same rule as
+  # the notes above. The count moves from two to one — recommendations remains, and it
+  # is now the only entry left, because it is the only one still gated on R7.1, a
+  # Post-0.1 requirement. explain was the second of the three the search note above
+  # named as blocked: its blocker was an ExplainSource plus the
+  # `--allow-analyze-write` gate, and both landed in A1's `2b8cf35` — the Config field
+  # at internal/api/server.go:233 and the flag at internal/api/server.go:130 — which is
+  # what made the route writable without inventing a source on the way past it.
+  # The route's own argument is on internal/api/explain.go and on its entry in
+  # openapi_annotations.go: why an unwired source answers 503 here and 404 on the two
+  # keyed query routes, why `analyze` is a query parameter rather than a second path,
+  # and why the SELECT half of R3.10's rule is the source's answer mapped by the
+  # handler rather than a fact the handler can read off the URL.
+  #
+  # The generator embeds this file's text in api/openapi.yaml, so the deletion and the
+  # new `paths` entry are one `make openapi` output — the same reason the search note
+  # gives for keeping the handler, the server.go registration and the annotation entry
+  # in one commit, and the reason this deletion is not a follow-up.
   r8.2-catalogue:
     - /api/v1/insights/recommendations      # R8.2
-    - /api/v1/explain                       # R8.2
   # r4.5-actions was the second live key, and it existed because R8.2's catalogue is
   # not the whole route set: R4.5 (requirements.md:330) names
   # `POST /api/v1/sessions/{pid}/terminate` — `pg_terminate_backend(pid)`, behind

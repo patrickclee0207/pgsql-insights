@@ -704,6 +704,14 @@ func (s *Server) Handler() http.Handler {
 	// one api/x-planned-paths.yaml carried until this commit moved it up to `paths`
 	// (R14.7 — and the two lists being disjoint is what makes that checkable).
 	mux.HandleFunc("GET "+QueryPlansPath, s.handleQueryPlans)
+	// R3.10's requested plan (explain.go), registered beside R3.10's captured plans
+	// for the reason the Config field above gives — "the two are R3.10's pair: that
+	// field serves the plans the collector captured, this one serves the plan the
+	// user asks for" — rather than in path order between /api/v1/events and
+	// /api/v1/insights/queries. The path comes from ExplainPath so this line, the
+	// annotation entry and api/openapi.yaml cannot spell it three ways (R14.7), and
+	// the api/x-planned-paths.yaml line it occupied is deleted in this same commit.
+	mux.HandleFunc("GET "+ExplainPath, s.handleExplain)
 	// R5.3's family aggregate (system.go), registered in path order between the
 	// /insights/queries patterns and /insights/tags — the one route in this block that
 	// needs no order exception, because R8.2's catalogue order and the mux's pattern
