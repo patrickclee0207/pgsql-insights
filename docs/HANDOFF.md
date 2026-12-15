@@ -1,0 +1,262 @@
+# Session handoff
+
+The state of the build as of **2026-12-15**, and the instructions another developer needs
+to pick it up. Read this file, then `docs/agents.md` for the roster, then
+`docs/implementation/README.md` for per-phase status.
+
+| | |
+|---|---|
+| `refs/heads/main` | The chain in §7. This file is authored in a detached worktree and lands through the push recipe, so it cannot name its own sha — `git rev-parse refs/heads/main` is authoritative. |
+| Working branch | `phase-1a-backend` at `f2fc83f` (142 commits behind `main`; it is a historical branch, not the active one) |
+| Deployed | `pgsi` **v0.1.2**, image `sha256:b370e8b293268536de7efb668882d2b09cd67eeccad3aa13950a90c9605a180f`, namespace `pgsi` on the k3s reference cluster |
+| Release tags | `v0.1.0`, `v0.1.1`, `v0.1.2` — all published, all with GitHub Releases |
+| Gate | `bash scripts/check-parity-matrix.sh` → **rc=0**; `make lint` and `make render-check` → **rc=0** on the same tree |
+| Agents | 6-slot roster at the cap (coordinator + A1–A5); A6 folded into A4 |
+
+**Citation convention in this file.** Every path here is written **without a line number**.
+A backticked `path:N` is a graded citation and the parity matrix resolves it on every push,
+so a file that cites line numbers has to keep them all true forever. This file states
+locations, not offsets, and therefore mints zero citations.
+
+---
+
+## 1. What exists
+
+**Specification.** `requirements.md` at the root (v0.3.0) is the shell — §4 decisions, §6
+deviations, §7 the roster — with the other eight sections decomposed into
+`docs/requirements/`. It decomposes Cloud SQL Query Insights + System Insights into
+numbered requirements (R1–R16) and maps each to a phase and an owning slot. This is the
+contract; the gate grades it.
+
+**Documentation.** `README.md` (product front door), `docs/architecture.md` (the high-level
+design, as-built vs target), `docs/ENVIRONMENT.md` (the reference k3s + CNPG cluster),
+`docs/research/` (the three research documents), `docs/reviews/` (the two round-1 reviews
+plus the v0.3.0 review and the 300-row finding index), `docs/runbooks/` (28 runbooks),
+`docs/compatibility-matrix.md`, `docs/licenses/` (the regenerated license audit), and
+`docs/implementation/` (one file per phase, the decisions log, the deviations ledger, the
+conventions file).
+
+**Code.** `cmd/pgsi` (the binary), `internal/` — `api` (HTTP handlers + DTOs + OpenAPI
+annotations), `collector` (the CNPG/PG collectors + registry + sink), `query` (normalizer,
+fingerprints, top-N), `store` (in-memory + SQLite query store, retention, rollups),
+`kube` (discovery), `metrics` (the Prometheus export), `pgtest` (the harness) — `api/`
+(the OpenAPI document + `embed.go` + the planned-paths manifest), `web/` (the React + TS +
+Vite SPA, embedded into the binary via `go:embed`), `chart/` (the Helm chart +
+`values-default.yaml` + `values-lab.yaml` + the PrometheusRule + the ServiceMonitor),
+`deploy/plain-yaml/` (the rendered golden), `.github/workflows/` (`ci.yml`, `release.yml`,
+`dependabot.yml`), `Makefile`, `.golangci.yml`, `scripts/` (the parity checker, the
+OpenAPI checker, the license generator, the pin tool).
+
+**Skills.** `.claude/skills/deploy/` (the nine-step publish-and-rollout script) and
+`.claude/skills/spec-implement/` (the spec-tracking and phase-implementation protocol).
+
+## 2. Phase status
+
+The authoritative table is `docs/implementation/README.md`; the root `IMPLEMENTATION.md`
+is its shell. Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ done with deviations.
+
+| Phase | Scope | Owner | Status |
+|---|---|---|---|
+| 0 | Packaging, `go.mod`, Makefile, multi-arch Dockerfile, chart skeleton, CI, license audit | A4 | ⚠️ |
+| 1a | Discovery + kube client + `/api/v1/clusters` + `/healthz` + `/readyz` | A1 | 🔄 |
+| 1b | Embedded SPA + Fleet page + the visual-regression harness | A4 | ⚠️ |
+| 2 | Collector framework, PG version matrix, the collectors, `/metrics` v1, scheduler budget | A1 | 🔄 |
+| 3 | `pg_stat_statements` collector, normalizer, query store, top-N API, rollups | A5 | ✅ |
+| 4 | ServiceMonitor/PodMonitor, PrometheusRule, cardinality assertion, live scrape | A2 + A4 | 🔄 |
+| 5 | Full API surface, OpenAPI, auth, the PromQL pair, Cluster Overview page | A2 + A4 | 🔄 |
+| 6a | Active queries, blocking chain, wait events, terminate, their pages | A1 | 🔄 |
+| 6b | Query Insights UI, percentiles, plan capture, tags, load graphs | A6→A4 | 🔄 |
+| 7 | System Insights: OS + DB families, summary cards, compare, export, log source | A2 | 🔄 |
+| 8 | Pooler insights, bloat/autovacuum/TXID recommenders, events timeline | A1 | 🔄 |
+| 9 | Docs site, runbooks, README, screenshots, lab profile, the release | A4 | 🔄 |
+
+Only **Phase 3** is ✅. Phase 0 and 1b are ⚠️ (done with deviations, recorded in
+`docs/implementation/deviations.md`). Everything else is open.
+
+## 3. Open work
+
+Two of the four agents dispatched off `02f9cca` have reported — A2 and A4, both folded in
+below. A1 and A3 are still running. A3's rulings on the findings those reports close are
+outstanding, and only A3 may flip a phase status or close a finding row, so the table in §2
+is the pre-report state until A3 lands its own commit.
+
+- **A1** — Phase 1a's remaining validation rows, Phase 2's R13.2 (needs a measured fleet
+  artifact), Phase 6a's `web/` half, Phase 8's rendering. R9.6's blocker is closed (the
+  `cmd/pgsi` assignment landed in `dff8232`); the Phase 4 row can move. A2's
+  `metrics.prefix` commit orphaned one cite in `cmd/pgsi/sink_bundle_test.go` — report-only
+  tier, A1's file, A1's to fix; the recrawl tool declines to retarget it because the line it
+  names no longer exists.
+- **A2** — R9.2/R9.3 `metrics.prefix` is **done** and landed in this chain: a `Hub.prefix`
+  field, a `WithPrefix` option, a `Hub.Prefix()` accessor, `BuildInfoWithPrefix` with
+  `BuildInfo()` delegating to it, and a `RenderContext` threading one resolved value through
+  all seven argument-taking renders. Every renderer maps the empty prefix to
+  `collector.DefaultPrefix`, so an unconfigured hub emits byte-identical output. Remaining:
+  the `/api/v1/explain` handler (needs an `ExplainSource` in `server.go` and the
+  `--allow-analyze-write` flag from A1 first) and Phase 7's R5.10 half.
+- **A3** — the open `Makefile` lint-target ruling, the phase-status rulings that follow from the other
+  slots' reports, the finding-index rows those reports close, and the Phase 1a validation
+  entry (A1 produced the evidence; only A3 may write it).
+- **A4** — the `web/dist` rebuild and the plain-yaml golden regeneration are **done**, and
+  both turned out to be defects rather than scheduled work: the goldens still rendered the
+  0.1.1 chart after the 0.1.2 bump, which made `make render-check` red — visible in CI only
+  once a commit without `[ci skip]` landed — and `web/dist` was three commits behind
+  `web/src`, so the published v0.1.2 image embedded a bundle with no R4.7 link in it. Phase
+  6b's `web/` half and Phase 8's rendering were **already built** at `02f9cca`; the brief
+  that re-dispatched them was wrong, and `docs/implementation/phases/phase-6.md` still
+  carries prose claiming the R4.7 link half is unbuilt, which A3 owns to correct. Remaining:
+  the R10.17 command palette (which unblocks A5's `/api/v1/search` route).
+- **A5** — Phase 5's three remaining R8.2 routes, all three still blocked: `recommendations`
+  (needs R7.1, Post-0.1 and unscheduled), `explain` (needs A1 + A2 files), `search` (needs
+  A4's palette). Its Phase 8 ask — the `Events` store method — is closed.
+
+## 4. The roster, and how to restart it
+
+The cap is **6 agents in parallel including the coordinator session** — 3 opus + 3 sonnet.
+The cap counts the session itself, so "max N" means **N−1 spawns**. The current roster:
+
+| Slot | Model | Owns (the commit pathspec) |
+|---|---|---|
+| Coordinator | sonnet (this session) | runs the push recipe; may commit any path |
+| A1 | opus | `cmd/pgsi`, `internal/api/server.go`, `internal/api/dto`, `internal/collector/`, discovery/kube |
+| A2 | sonnet | `internal/api/*.go` except `server.go` and `dto/`, `api/`, `internal/metrics/`, `ci.yml`, root `Makefile`, `.golangci.yml` |
+| A3 | opus | `docs/agents.md` §3, `docs/implementation/**`, `docs/reviews/finding-index.md`, `IMPLEMENTATION.md`, `scripts/check-parity-matrix.py` |
+| A4 | sonnet | `web/`, `chart/`, packaging incl. root `Dockerfile`, docs, `release.yml` |
+| A5 | opus | `internal/query/`, `internal/store/`, the `pg_stat_statements` collector |
+
+Two ownership axes exist and they are not the same list: a slot's **Now owns** column is the
+commit pathspec (who may commit a path), while `requirements.md` §7.2's **Owner** column is
+the requirement owner. The practical consequence: **only A3 may flip a phase status or close
+a finding row.** A1/A2/A4/A5 produce evidence and route it to A3; they cannot grade their
+own work.
+
+**To restart the process on another machine:**
+
+```bash
+git clone git@github.com:syst-m/pgsql-insights.git && cd pgsql-insights
+git checkout main                      # 02f9cca or whatever main is then
+claude                                 # the coordinator session
+```
+
+Then, from the coordinator session, spawn the five slots with the `Agent` tool using
+`subagent_type: a1-backend | a2-api-metrics | a3-review | a4-frontend | a5-query-store`
+(the definitions are in `.claude/agents/`), each in its own detached worktree at main:
+
+```bash
+git worktree add --detach /tmp/pgsi-aN-<sha7> <sha>
+```
+
+and dispatch each one a task that names its pathspec, its attribution line, and the gate
+recipe. To resume a slot that already ran, `SendMessage` to its **task id** — that restores
+its context; a new `Agent` call starts a fresh window. The type string is not a send address.
+
+**Attribution is the committing model's own**, not a fixed string:
+`Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>` from an opus slot,
+`Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` from a sonnet one. A
+cherry-pick or amend preserves the authoring slot's line, so a coordinator landing an opus
+slot's commit signs it as opus.
+
+## 5. The push recipe and the gate set
+
+**Never commit directly onto a dirty shared tree.** The recipe is: build the commit in a
+detached worktree at the target rev, run the gates **inside** that worktree, and push only
+on rc=0.
+
+```bash
+h=<sha>
+git worktree add --detach "/tmp/pgsi-x-${h:0:7}" "$h"
+cd "/tmp/pgsi-x-${h:0:7}" && bash scripts/check-parity-matrix.sh   # capture rc
+git merge-base --is-ancestor refs/heads/main "$h"                  # ancestry, before pushing
+git push origin "${h}:refs/heads/main"                             # unpiped — never pipe it
+git update-ref refs/heads/main "$h" <old>                          # CAS: fails if main moved
+git worktree remove --force "/tmp/pgsi-x-${h:0:7}"
+```
+
+On a CAS failure, **never force-push**. Rebuild the commit on top of the new main (the
+"redo clause") — force-pushing discards whoever moved the ref.
+
+**The seven gates** the recipe runs: the parity matrix, `golangci-lint`, `go build`,
+`go vet`, `gofmt`, `licenses-check`, `check-openapi`. Two traps:
+
+- `make lint` is **not** the recipe. The root `Makefile`'s `lint` target expands it to `vet lint-go openapi-check
+  cardinality-check sha-check as-built-check palette-check` — four checks the recipe skips,
+  and the parity matrix is not in it. A green `make lint` is not a green push, and vice versa.
+- `golangci-lint` has two versions on this host. `~/go/bin/golangci-lint` is **v1.64.8**,
+  the one this repo's `.golangci.yml` is written for; `/tmp/gobin/golangci-lint` is v2.14.0
+  and exits rc=3 on a v1 config. And `make licenses-check` needs
+  `PATH="$HOME/go/bin:$PATH"` — without it the script exits **rc=2** with `go-licenses is
+  not on PATH`, which reads as a failure but is a missing binary.
+
+**The commit message is itself a gate input.** The final paragraph must be valid git
+trailers, which means a `Blast radius:` line (which contains a space and so is not a valid
+trailer token) gets its **own** paragraph with blank lines on both sides, and only then
+`Co-Authored-By:` + `gates:` as the closing paragraph. The `gates:` line must be the
+**literal key pasted verbatim from the checker's own emit** — a prose summary of it is a
+claim about the check, not the check. And because the message tier reads commit messages,
+the pre-commit emit goes stale the moment your own message adds citations: the working
+method is commit → re-run → amend with the emitted line → re-run to confirm a fixed point.
+
+## 6. Deploying
+
+Use the skill: `.claude/skills/deploy/scripts/deploy.sh`. No flag = dry run; `--execute`
+runs it. Nine steps: pre-flight → version → source commit → build+publish → digest → pin
+the chart → roll out → verify → commit/tag/push. **CI is secondary** — the primary
+artifacts are the image in the registry and the pod running on k3s; CI is printed, not run
+(`--watch-ci` opts in).
+
+Three things the flags table does not show:
+
+- **`BRANCH` defaults to `phase-1a-backend`.** In a detached worktree
+  `git rev-parse --abbrev-ref HEAD` returns the literal string `HEAD`, which never matches,
+  so the script falls back to its default and pushes the release to a stale feature branch
+  while `main` stays behind. Always run `BRANCH=main .claude/skills/deploy/scripts/deploy.sh --execute`.
+- **`CO_AUTHOR` is the only lever on the deploy commit's message.** The stock template emits
+  a subject plus a `Co-Authored-By:` line and **no `Blast radius:` paragraph**, which fails
+  the S184 tier. Write the paragraph into `CO_AUTHOR` and keep it **unbackticked** — a path
+  without `:N` is not a citation, so the prose mints zero graded cites and cannot go red.
+- **`--skip-gate`** is the documented remedy when the gate is red for an unrelated reason,
+  and the skill requires saying so in the commit message. The deploy commit carries
+  `[ci skip]`, so CI never grades its message — verify the skip by running the checker at
+  the *new* commit yourself.
+
+## 7. Git state
+
+Every local branch is pushed. What each one is:
+
+| Branch | Rev | What it holds |
+|---|---|---|
+| `main` | — | The live branch. The push recipe keeps the local ref and `origin/main` equal through a CAS `update-ref`, so neither drifts without the other. |
+| `phase-1a-backend` | `f2fc83f` | The historical working branch, 138 behind `main`. Superseded; kept for the record. |
+| `pre-split-backup` | `b43fbdf` | A pre-split snapshot. Its two commits are both content-present on `main` — `b43fbdf` patch-identical, `4e10ed4` re-committed as `3c18f45` + `362e8d3` (documented at `docs/agents.md`'s over-inclusion rule). Kept as the backup its name says it is. |
+| `a4-s261-s266` | `a9b591f` | A label on a commit already in `main` (0 commits ahead). |
+| `push-a4` | `e0c88e9` | A label on a commit already in `main` (0 commits ahead). |
+| `push-a5` | `701bc44` | A label on a commit already in `main` (0 commits ahead). |
+
+One detached worktree per slot (`/tmp/pgsi-a1-02f9cca`, `-a2-`, `-a3-`, `-a5-`, plus a
+second `-a3-` one and `-a4-`), the main checkout on `phase-1a-backend`, and a landing
+worktree per push. Collapse a slot's worktree when its commit lands:
+`git worktree remove --force <path>`. A detached worktree is a checkout, not a rev —
+`git rev-parse --abbrev-ref HEAD` there returns the literal string `HEAD`, which is what
+breaks the deploy script's branch detection (§6).
+
+## 8. Known gotchas
+
+The failure modes that have actually cost time on this repo, in one place:
+
+- **zsh eats `:w`.** `"$M:web/src/…"` fails because `:w` is a zsh modifier; brace it as
+  `"${M}:web/src/…"`. `:d` is not a modifier, so `"$M:docs/…"` works — which is why the bug
+  looks intermittent.
+- **`head` truncates, and `cmd 2>/dev/null | head` makes `$?` head's.** Never capture an rc
+  through a pipe.
+- **BSD sed needs `sed -i ''`** on macOS; GNU `head -n -N` does not exist here.
+- **`awk -F'|'` on a `| a | b |` row leaves `$NF` empty** — the last cell is `$(NF-1)`.
+  Reading `$NF` yields an empty status for every markdown table row, which reads as "nothing
+  is open" rather than as a broken extraction.
+- **`git show HEAD:path` reads the checked-out branch, not `main`.** Resolve first:
+  `M=$(git rev-parse refs/heads/main)`, then `git show "$M:path"`.
+- **A case-sensitive grep for `queryId` misses `queryID` and `queryid`.**
+- **A commit message wraps at ~80 columns**, so a scripted `.replace()` whose search string
+  spans a wrap must include the newline in the string.
+- **The message tier is a window, not a census** — it reads the last 40 commit messages, so
+  landing a commit adds its citations *and evicts the oldest message's*.
+- **A citation's range must cover its claim**, and a range's end moves with its start —
+  `515-510` (end before start) is its own failure mode, reported on its own line.

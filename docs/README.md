@@ -41,6 +41,7 @@ separately, so the directory holds exactly what the row asks for and nothing ext
 |---|---|
 | [`agents.md`](agents.md) | The agent specification — the six-slot roster (the cap the brief set at four, amended by the user on 2026-11-22), the saturation rules, each slot's charter, and the §5.1 commit-and-citation rules that are shared contract |
 | [`compatibility-matrix.md`](compatibility-matrix.md) | R13.9's artifact: the compatibility claims as per-cell states (`tested \| fixture \| impossible \| untested`) on two separate axes, PostgreSQL and Kubernetes, instead of one prose sentence |
+| [`HANDOFF.md`](HANDOFF.md) | Session state and restart instructions for the developer picking this up — the phase snapshot, the roster, the push recipe, the deploy entry points |
 | [`implementation/`](implementation/) | The decomposed [`../IMPLEMENTATION.md`](../IMPLEMENTATION.md) — R14.1's shell with R14.2's detail: the per-phase files, the §4 decisions log, the §5 deviations ledger and the conventions file |
 | [`licenses/`](licenses/) | R15.3's third-party license audit — 4 files, listed below; regenerated in CI |
 | [`runbooks/README.md`](runbooks/README.md) | The runbook directory's own index, which explains why there are two sets of runbooks and how the naming scheme works |
@@ -56,6 +57,7 @@ docs/
   architecture.md               the §3.1 diagram + as-built vs target
   compatibility-matrix.md       R13.9 per-cell compatibility states
   ENVIRONMENT.md                the reference environment, observed 2026-11-20
+  HANDOFF.md                  session state + how to restart the agent process
   implementation/               the decomposed ../IMPLEMENTATION.md (R14.1 shell, R14.2 detail)
     README.md                   the directory's own index
     phases/                     19 files — phase-0 … phase-9, plus the proposals and records
