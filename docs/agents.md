@@ -255,10 +255,47 @@ These apply to every slot.
    rest of the index. The other three modes all ship a wrong commit; this one refuses to ship
    anything, so it needs no verify-before-announcing guard, only the add.
 
-   Four modes of rule 1 now, three of them instances in this repo: index sweep (`4e10ed4`),
+   **A fifth mode: a line-count change owns the retargets it forces, wherever the citing files
+   live.** An edit that changes a file's line count invalidates every line-numbered cite pointing
+   into it below the edit — the parity checker grades an unrevved cite against the worktree, so
+   the addresses move whether or not the committer owns the files that cite them. The author of
+   the change owns the whole set of retargets, not the subset inside its own pathspec: `git
+   commit -- <path>` limits what a commit *contains*, and a cite the change broke is in scope
+   whether or not the path is. Two instances. `9e717b1` changed the size of
+   `scripts/check-parity-matrix.py` and retargeted the 31 cites in
+   `docs/reviews/finding-index.md` and the one in `requirements.md` that the shift broke, naming
+   the out-of-pathspec `requirements.md` edit in the message rather than skipping it.
+   `2b8cf35` added 92 lines to `internal/api/server.go`, retargeted the five cites inside its own
+   pathspec and *listed* the remaining eleven in its message with `gates: rc=1` — naming them was
+   right, leaving them was not: the commit shipped a red tip and the fix landed as `6734192`, a
+   commit that could have been the first one; its subject says twelve because it also carried the
+   one cite in `scripts/cardinality-check.py` that `2b8cf35` had not named. No new gate is needed
+   — the `path citations … N wrong` tier already fails the build — the rule binds the author to
+   treat every `wrong` line the checker prints as work in scope. Two mechanical consequences
+   follow: run the checker before announcing the SHA and read its whole dump, not just the count;
+   and where a cited file can be edited without changing its line count, prefer that edit, because
+   a same-length change forces no retargets at all.
+
+   **The quoted-cite case (ruled A3, 2026-12-15).** `6734192` repointed a cite sitting inside a
+   quoted string — `scripts/cardinality-check.py` quoting the metrics package's pre-move header,
+   whose address was `internal/api/server.go:313` — to the symbol's current home, and the report
+   noted the alternative was one token: cite `internal/api/server.go:386`, the line that mentions
+   the metric in prose, and keep the quotation's file. Ruled: the repoint is right and S391 does
+   not reach it. S391 governs a cite that is *right* and graded wrong, where the only two moves
+   are fixing the reader or silencing the check, and it names the exemption's cost ("deletes the
+   claim and stops grading them at all") before taking the fix. Here the reader was right —
+   server.go:313 had stopped holding the metric when it moved — and the cite was stale, which is
+   this mode's ordinary case and takes the retarget. `internal/api/server.go:386` is the `Metrics`
+   field's docblock, a prose mention rather than the declaration, so it grades by substring: the
+   content-side twin of "a line that merely exists is not a fix". And `CONTENT_EXEMPT` is
+   provisional by its own preamble ("correcting the cite means deleting its row"), so a row is
+   owed only by a cite no correct address exists for — and this one has one.
+
+   Five modes of rule 1 now, four of them instances in this repo: index sweep (`4e10ed4`),
    recipe-line reference (`45a69a1`), working-tree content from a silently failed writer
-   (`3b5c774`, wording from A4's postmortem), and the untracked pathspec (no repo instance;
-   reproduced in a scratch repo, wording from A3).
+   (`3b5c774`, wording from A4's postmortem), the untracked pathspec (no repo instance,
+   reproduced in a scratch repo, wording from A3), and the forced retarget set (`9e717b1`,
+   `2b8cf35` and `6734192`, wording from A3).
 2. **One commit per phase**, containing that phase's code **and** its `IMPLEMENTATION.md` update
    (R14.1). Small in-phase commits are fine; the phase-closing commit carries both.
 3. **Attribution is the committing model's own**, and as of 2026-12-15 (ruled A3) the spelling is
