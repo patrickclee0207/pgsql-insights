@@ -985,7 +985,7 @@ dump(path_bad, lambda f, n, kind, msg: f"  {f}:{n} [{kind}] {msg}")
 # A2 and A6. Clearing a baselined defect needs no ceremony: delete the file's row and the count
 # drops with it, so the table drains instead of growing.
 CODE_CITE_BASELINE = {
-    "api/openapi.yaml": (0, 1, 0),
+    # api/openapi.yaml's (0, 1, 0) row drained: its one ambiguous cite now resolves.
     "scripts/cardinality-check.py": (1, 0, 0),
     "scripts/check-parity-matrix.py": (0, 1, 0),
     "scripts/recrawl-cites.py": (0, 0, 2),
