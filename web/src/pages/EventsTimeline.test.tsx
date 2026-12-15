@@ -16,12 +16,12 @@
  * mode is the same one and it is easy to write by accident: `expect(tiles).toBe
  * 5` next to a page that renders `EVENT_CLASSES.length` tiles passes whether or
  * not the counts are right. So the three functions that compute —
- * `countsByClass` (`./EventsTimeline.tsx:179`), `eventsForRender` (`:195`) and
+ * `countsByClass` (`./EventsTimeline.tsx:180`), `eventsForRender` (`:196`) and
  * `deriveEventsPanelState` (`:217`) — are each tested against a *constructed*
  * payload with a hand-written answer, and the rendered DOM is compared against
  * the function's output rather than against a literal copied from the fixture.
  * One of those comparisons found a bug while this file was being written:
- * `labelForClass` (`./EventsTimeline.tsx:161`) returned the entry's `class`
+ * `labelForClass` (`./EventsTimeline.tsx:162`) returned the entry's `class`
  * where its docblock promises its `label`, so every list row rendered `backup`
  * while the tile above it rendered `Backup outcomes` — two names for one class,
  * which is R16.8's objection in the page's own words. The test at §1 below is
@@ -354,7 +354,7 @@ describe("EventsTimelinePage — R10.22's banner", () => {
     // only in its easy form (`./Poolers.test.tsx:436-467`,
     // `./ClientAddresses.test.tsx:359-391`). Two rows served out of a `total` of
     // seven, a cursor for the rest, and a namespace that failed to sync: the
-    // served count comes from `data.length` (`../api/envelope.ts:1480`), never
+    // served count comes from `data.length` (`../api/envelope.ts:1488-1491`), never
     // from `meta.total` — reading `total` here would say "7 events served" above
     // a list of two, which is the bug the fleet suite shipped green.
     const env = envelopeWith(FIXTURE_EVENTS.data.slice(0, 2), {

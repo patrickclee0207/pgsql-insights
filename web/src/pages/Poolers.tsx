@@ -26,7 +26,7 @@
  * page (R10.11) reads its charts from" — and `fetchPoolers:593` is the
  * one-fetcher-per-route half of R10.1. The two payloads meet only on
  * namespace/cluster/pooler, which is why `seriesFor` matches on those labels and
- * why the fixture's `POOLER_LABELS` (`../api/fixtures.ts:346`) exists at all.
+ * why the fixture's `POOLER_LABELS` (`../api/fixtures.ts:395`) exists at all.
  *
  * One metrics request, not nine. `POOLER_METRICS_QUERY` is a single PromQL
  * selector with a regex `__name__` matcher over the nine families, so the page
@@ -582,12 +582,12 @@ export function poolersParamsFrom(
  *  param types (`PoolersParams` and `MetricsQueryParams` share only `from`/`to`)
  *  and one function returning both would be a tuple nobody destructures. The
  *  `parent` string is R8.3's documented form — `namespaces/<ns>/clusters/<name>`
- *  (`../../../api/openapi.yaml:3294-3308`) — not the `namespace`/`cluster` pair the
+ *  (`../../../api/openapi.yaml:3898-3912`) — not the `namespace`/`cluster` pair the
  *  envelope routes take, which is the one place the two routes spell the same
  *  subject differently.
  *
  *  `resource` is left unset: it is the comma-separated label list
- *  (`../../../api/openapi.yaml:3294-3308`'s second scoping param, e.g.
+ *  (`../../../api/openapi.yaml:3913-3925`'s second scoping param, e.g.
  *  `pooler=rw`), and the page wants every pooler's series in one response so
  *  `seriesFor` can distribute them, not one pooler's. */
 export function poolerMetricsParamsFrom(
@@ -630,7 +630,7 @@ export function poolersKey(params: PoolersParams): string {
   return `${params.namespace ?? ""}/${params.cluster ?? ""}`;
 }
 
-/** `fetchPoolers` (`web/src/api/client.ts:599`) and `fetchMetricsSystem` (`../api/client.ts:921`)
+/** `fetchPoolers` (`web/src/api/client.ts:599`) and `fetchMetricsSystem` (`../api/client.ts:927`)
  *  behind R10.22's refetch envelope, as one hook.
  *
  *  One hook for two routes because the requirement is one page: R10.11's charts

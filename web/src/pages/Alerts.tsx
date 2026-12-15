@@ -315,7 +315,7 @@ function sampleOf(answer: PromQLQueryResponse | undefined): SamplePair | null | 
   const first = result[0];
   if (first === undefined) return null;
   // `value` is a vector's sample, `values` a matrix's; both are optional on
-  // `PromQLSeries` (`../api/types.ts:1169-1178`) so that one type serves both
+  // `PromQLSeries` (`../api/types.ts:1232-1246`) so that one type serves both
   // result types. A series with neither is not an answer.
   return first.value ?? first.values?.[0] ?? undefined;
 }
@@ -650,7 +650,7 @@ export interface UseAlerts {
 /** The query params one rule needs, scoped to one cluster.
  *
  *  `parent` is R8.3's documented form — `namespaces/<ns>/clusters/<name>`
- *  (`../../../api/openapi.yaml:3294-3308`) — and `startTime`/`endTime` are left
+ *  (`../../../api/openapi.yaml:3898-3912`) — and `startTime`/`endTime` are left
  *  unset: an alert rule's answer is its *current* value, and the route's
  *  instant-query leg is the one that answers that. The rule's own `for:` is the
  *  window over which the condition must hold, and it is inside the rule, not in
@@ -665,7 +665,7 @@ export function alertQueryFor(
   };
 }
 
-/** `fetchMetricsQuery` (`../api/client.ts:893`) sixteen times behind R10.22's
+/** `fetchMetricsQuery` (`../api/client.ts:899`) sixteen times behind R10.22's
  *  refetch envelope.
  *
  *  One `Promise.all` over `ALERT_RULES`, so the sixteen queries are one

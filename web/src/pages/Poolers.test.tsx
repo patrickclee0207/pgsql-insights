@@ -18,7 +18,7 @@
  * been missed once for being tested only in its easy form: *truncated* and
  * *partial* together. `./ClientAddresses.test.tsx:359-391` carries both that
  * case and the "truncated alone" case; this file carries both too, with the
- * poolers noun, because `POOLER_NOUN` (`../api/envelope.ts:1525`) is what the
+ * poolers noun, because `POOLER_NOUN` (`../api/envelope.ts:1535`) is what the
  * composed sentence counts here and a copy of the fleet's string would pass a
  * test about the wrong noun.
  *
@@ -598,7 +598,7 @@ describe("poolersParamsFrom / poolerMetricsParamsFrom", () => {
   it("derives the metrics params from the poolers params", () => {
     // The two routes scope their subject differently: the envelope routes take
     // `namespace`/`cluster` params, `/metrics/system` takes one `parent` string
-    // (`../../../api/openapi.yaml:3294-3308`). A page that built the second from
+    // (`../../../api/openapi.yaml:3898-3912`). A page that built the second from
     // the first by hand is where that difference gets silently flattened.
     const params = poolersParamsFrom({ ...DEFAULT_STATE, page: "poolers", cluster: CLUSTER_ID }, NOW)!;
     const metrics = poolerMetricsParamsFrom(params);

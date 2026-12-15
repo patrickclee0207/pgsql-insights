@@ -413,7 +413,7 @@ describe("AlertsPage — R10.12's named states", () => {
 
   it("renders the fixture as a partial render, not a ready one", () => {
     // The fixture's sixteen rows include one `unavailable` rule
-    // (`../api/fixtures.ts:504`), so mounting it exercises R10.22's partial
+    // (`../api/fixtures.ts:549-553`), so mounting it exercises R10.22's partial
     // state and not only the easy `ready` one — the state the charter records as
     // having been missed once, for being tested only in its easy form.
     const { container } = renderPage();
@@ -564,7 +564,7 @@ describe("alertQueryFor", () => {
 
   it("scopes the rule's expr to R8.3's parent form", () => {
     // `parent` is `namespaces/<ns>/clusters/<name>`
-    // (`../../../api/openapi.yaml:3294-3308`), not two params: `/metrics/query`
+    // (`../../../api/openapi.yaml:3898-3912`), not two params: `/metrics/query`
     // and `/metrics/system` scope their subject with one string where the
     // envelope routes use two, and a page that built it by hand is where that
     // difference gets flattened.
