@@ -51,26 +51,26 @@ import (
 	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
-// stubExplain is an ExplainSource with a fixed answer, recording all four
-// arguments — the triple and the analyze flag — so the tests can assert the
-// handler passed the *parsed* boolean through rather than a literal false, and
-// read the scope pair out of the query string. The stubQueryPlans pattern, with
-// one extra field because this route has one extra argument.
+// stubExplain is an ExplainSource with a fixed answer, recording all five
+// arguments — the triple, the analyze flag and the allow-analyze-write flag — so
+// the tests can assert the handler passed the *parsed* boolean through rather
+// than a literal false, read the scope pair out of the query string, and check
+// that Config.AllowAnalyzeWrite reached the source, which is S403's threading.
 type stubExplain struct {
 	plan dto.PlanSampleView
 	err  error
 
-	called          int
-	lastNamespace   string
-	lastCluster     string
-	lastFingerprint string
-	lastAnalyze     bool
+	called                             int
+	lastNamespace                      string
+	lastCluster                        string
+	lastFingerprint                    string
+	lastAnalyze, lastAllowAnalyzeWrite bool
 }
 
-func (st *stubExplain) Explain(_ context.Context, namespace, cluster, fingerprint string, analyze bool) (dto.PlanSampleView, error) {
+func (st *stubExplain) Explain(_ context.Context, namespace, cluster, fingerprint string, analyze, allowAnalyzeWrite bool) (dto.PlanSampleView, error) {
 	st.called++
 	st.lastNamespace, st.lastCluster, st.lastFingerprint = namespace, cluster, fingerprint
-	st.lastAnalyze = analyze
+	st.lastAnalyze, st.lastAllowAnalyzeWrite = analyze, allowAnalyzeWrite
 	return st.plan, st.err
 }
 

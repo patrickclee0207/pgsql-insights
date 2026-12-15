@@ -44,9 +44,9 @@
 //
 // R3.10 splits the rule in two and the repo splits it the same way: `?analyze` is
 // the request's half (server.go:547) and `Config.AllowAnalyzeWrite`
-// (server.go:130-152, A1's `2b8cf35`) is the process's. server.go:547 rules that
-// "the handler refuses analyze=true on a non-SELECT while that flag is false,
-// and only asks this method for an ANALYZE once the gate has passed".
+// (server.go:130-152, A1's `2b8cf35`) is the process's. server.go:547 used to
+// rule that "the handler refuses analyze=true on a non-SELECT while that flag is
+// false"; S403 deleted that design and made both halves parameters of Explain.
 //
 // Implementing that literally runs into a fact about the request: it names a
 // fingerprint, and R3.4 makes a fingerprint a hash. The handler has
@@ -68,13 +68,13 @@
 //	true      false, SELECT           a MethodAnalyze plan  200
 //	true      false, not a SELECT     ErrNotSelect          403 Unsupported
 //
-// The flag is load-bearing in the last row and only there: the handler refuses
-// the source's `ErrNotSelect` while the flag is false, and declines to refuse it
-// when the flag is true — which is what "the flag lifts the restriction" means
-// as a handler line. A source that returns `ErrNotSelect` while the flag is true
-// has refused something the process permits, and that falls through to the
-// generic error branch rather than being silently accepted, because a 200 whose
-// `method` contradicts the request is a body the client cannot trust.
+// The flag is load-bearing in the last row and only there, and since S403 it is
+// load-bearing inside the source rather than in this switch: the handler passes
+// s.cfg.AllowAnalyzeWrite to Explain (server.go:557) and the source folds it
+// into the answer it returns. A source answering `ErrNotSelect` while the flag
+// is true has refused something the process permits, and it still maps to 403
+// rather than to a silent 200 whose `method` contradicts the request — which is
+// what S400's removal of `&& !s.cfg.AllowAnalyzeWrite` from the case settled.
 //
 // The route is *not* gated by R12.8's `Config.Actions`. That list is "the
 // mutations the product performs: pg_terminate_backend (R4.5), the
@@ -180,11 +180,11 @@ var ErrNotSelect = errors.New("statement is not a SELECT: EXPLAIN ANALYZE execut
 type emptyExplainSource struct{}
 
 // Explain implements ExplainSource by refusing every request with
-// errNoExplainSource. The four parameters are not validated here for the reason
+// errNoExplainSource. The five parameters are not validated here for the reason
 // emptyTerminateSource gives: a default that knows nothing about the fleet cannot
 // distinguish "no such query" from "no connection", and guessing in a default is
 // more expensive than answering with the one fact it does have.
-func (emptyExplainSource) Explain(context.Context, string, string, string, bool) (dto.PlanSampleView, error) {
+func (emptyExplainSource) Explain(context.Context, string, string, string, bool, bool) (dto.PlanSampleView, error) {
 	return dto.PlanSampleView{}, errNoExplainSource
 }
 
@@ -271,7 +271,7 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// --- the call ---------------------------------------------------------
-	plan, err := s.explainSource().Explain(r.Context(), namespace, cluster, fingerprint, analyze)
+	plan, err := s.explainSource().Explain(r.Context(), namespace, cluster, fingerprint, analyze, s.cfg.AllowAnalyzeWrite)
 	switch {
 	case errors.Is(err, errNoExplainSource):
 		// The keyed-route answer server.go:246 rules: 503 Unavailable, naming
@@ -291,13 +291,13 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 		// a request that asked for the one thing the requirement always permits.
 		//
 		// The flag is not in the condition, and S400 is the ruling that removed
-		// it: the case used to read `&& !s.cfg.AllowAnalyzeWrite`, so an
+		// it from here: the case used to read `&& !s.cfg.AllowAnalyzeWrite`, so an
 		// ErrNotSelect arriving while the flag was true fell through to the 503
 		// below — a source refusing a statement the process permits became an
-		// outage, and a source that answers ErrNotSelect unconditionally turned
-		// every flag-on ANALYZE into "explain is not available". The refusal is
-		// the source's answer about the statement, so the mapping keys on that
-		// answer and not on a config value the source has just contradicted.
+		// outage. S403 then moved the flag into the call above as Explain's sixth
+		// parameter, which is where R3.10's conjunction is evaluated: the source
+		// holds the statement text and now holds the flag, so the mapping keys on
+		// the source's answer and not on a handler's copy of one of its inputs.
 		//
 		// 403 Unsupported is the code dto/clusters.go:117 defines as
 		// "feature gated off by config", which is literally what

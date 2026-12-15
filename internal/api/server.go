@@ -147,8 +147,8 @@ type Config struct {
 	// cmd/pgsi's flag is the carrier (its cmd/pgsi/config.go row cites R3.10,
 	// which is what gives the flag a PGSI_ALLOW_ANALYZE_WRITE spelling and a
 	// `config dump` line under R11.8), and this field is where the resolved value
-	// lands for the API to read per request — the same one-value-per-side shape
-	// Actions has with parseAllowActions.
+	// lands for the API to read per request — S403's fix is that read: the handler
+	// passes it to Explain, exactly as Actions has with parseAllowActions.
 	AllowAnalyzeWrite bool
 
 	// PromQL is R8.3's pair: GET|POST /api/v1/metrics/query and
@@ -543,18 +543,18 @@ type Config struct {
 // response struct would be R16.8's second name for a contract the DTO states.
 //
 // The three scope parameters mirror QueryPlansSource's for R3.4's reason: a
-// fingerprint is canonical within a cluster, so the triple is the row. `analyze`
-// is the request's half of R3.10's rule and Config.AllowAnalyzeWrite above is
-// the process's half — the handler refuses analyze=true on a non-SELECT while
-// that flag is false, and only asks this method for an ANALYZE once the gate has
-// passed, which is why the parameter is on the method rather than on a per-call
-// options struct: there is exactly one knob on the request, and the keyed-route
-// siblings (QueryDetail, QueryPlans, Terminate) all take their scope as
-// parameters and their one extra input as one more.
+// fingerprint is canonical within a cluster, so the triple is the row. The two
+// booleans are R3.10's rule in full: `analyze` is the request's half and
+// `allowAnalyzeWrite` is Config.AllowAnalyzeWrite above, the process's. S403
+// ruled the second one reaches the source as a parameter, not as a copy the
+// handler consults after the call — a conjunction split across two components is
+// evaluated in exactly one of them. Both are parameters rather than a per-call
+// options struct for the reason this paragraph already gave: the keyed-route
+// siblings take their scope as parameters and their extra inputs as one more.
 type ExplainSource interface {
 	// Explain returns the plan for one query: EXPLAIN (FORMAT JSON) of the
-	// statement, or EXPLAIN ANALYZE when analyze is true.
-	Explain(ctx context.Context, namespace, cluster, fingerprint string, analyze bool) (dto.PlanSampleView, error)
+	// statement, or EXPLAIN ANALYZE when analyze is true and the gate permits it.
+	Explain(ctx context.Context, namespace, cluster, fingerprint string, analyze, allowAnalyzeWrite bool) (dto.PlanSampleView, error)
 }
 
 // Server serves the documented endpoints.
