@@ -137,9 +137,9 @@ openapi:
 	go test ./internal/api -run TestGeneratedOpenAPI -update
 
 ## openapi-check: validate api/openapi.yaml (R8.1's "checked in CI" half).
-# The document is the one api/embed.go ships and GET /api/v1/openapi serves, so a
-# broken document is a broken endpoint — R8.1 asks for it validated in CI, and
-# api/embed_test.go's header names this target as the gate. scripts/check-openapi.py
+# The document is the one api/embed.go ships (R8.1) and api.OpenAPIDocument()
+# returns; no route serves it (R8.1 names none — S395), so `make openapi` and
+# `TestGeneratedOpenAPI` are the gate. R8.1c's CI half is check-openapi.py: it
 # parses it (PyYAML when importable, a stdlib line scan otherwise, so it runs on a
 # runner with no pyyaml) and checks what a hand-written 3.0 document actually
 # breaks on: duplicate keys, dangling $refs, missing operationIds, non-/api/v1

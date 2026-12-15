@@ -92,9 +92,9 @@ jobs:
       - name: no short SHAs in scripts (D6)
         run: make sha-check
       # R8.1's "checked in CI" half: the document api/embed.go ships is the one
-      # GET /api/v1/openapi serves, so a broken document is a broken endpoint.
-      # The check is scripts/check-openapi.py; `make openapi-check` is its local
-      # mirror (R11.11: CI runs no command the Makefile lacks).
+      # api.OpenAPIDocument() returns — no route serves it (R8.1 names none, and
+      # S395 rules so). The check is scripts/check-openapi.py; `make openapi-check`
+      # is its local mirror (R11.11: CI runs no command the Makefile lacks).
       - name: OpenAPI document validates (R8.1)
         run: make openapi-check
       # R13.4's assertion half: the exported series count for the fixture cluster set,
