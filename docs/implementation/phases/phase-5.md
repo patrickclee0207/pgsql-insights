@@ -19,7 +19,7 @@ ids split by what they re-validate, and that split is written once in the R14.8 
 
 ## Validation entry (R14.2)
 
-- **Scope, stated as a file list rather than as "Phase 5 reviewed."** The phase's seventy tracked (`A3's S383`: `git ls-files internal/api` is 87, not 56 — `api/` (4) and `internal/metrics/` (7) are right, so the set the sentence counts is 101, not seventy.)
+- **Scope, stated as a file list rather than as "Phase 5 reviewed."** The phase's seventy tracked (`A3's S383`: `git ls-files internal/api` is 84 at `69b101f` — 87 is `33c8834`'s count and 89 is the current tip's (`A3's S393`) — not 56; `api/` (4) and `internal/metrics/` (7) are right, so the set the sentence counts is 95, not seventy.)
   files are `api/` (4), `internal/api/` (56, including `dto/` and `testdata/`),
   `internal/metrics/` (7), `scripts/check-openapi.py`, `Makefile` and `.github/workflows/ci.yml`;
   the table is generated at `5a11629` by `git ls-files api internal/api internal/metrics
