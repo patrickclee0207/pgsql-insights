@@ -7,10 +7,10 @@ description: |
 type: application
 
 # Chart version — bumped by the release pipeline, never by hand during development.
-version: 0.1.1
+version: 0.1.2
 # The pgsi binary version this chart ships (R11.3 keeps this in sync with the
 # ldflags-injected version and the OCI labels).
-appVersion: "0.1.1"
+appVersion: "0.1.2"
 
 kubeVersion: ">=1.24.0-0"
 
