@@ -89,4 +89,4 @@ version:
 | R14.1 | `IMPLEMENTATION.md` is the handoff file, updated in the same commit | `IMPLEMENTATION.md` | **validated** |
 | R14.8 | Requirement→file→status table | §3.3 of this file | **validated** — for Phase 0's IDs; grows one section per phase |
 | R15.1 | License chosen and committed (Apache-2.0) | `LICENSE`, `docs/licenses/` | **validated** |
-| R15.2 | Distribution artifacts named/versioned from day one (tag scheme, chart vs appVersion) | `chart/Chart.yaml`, CI tag pair, `README.md` | **implemented** — `:dev` + SHA scheme in place; the GitHub Release policy lands with P9 |
+| R15.2 | Distribution artifacts named/versioned from day one (tag scheme, chart vs appVersion) | `chart/Chart.yaml`, CI tag pair, `README.md` | **implemented** — `:dev` + SHA scheme in place; the GitHub Release policy landed with Phase 9 (`.github/workflows/release.yml`) |
