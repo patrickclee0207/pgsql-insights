@@ -104,9 +104,9 @@ it cites publishes a different set of metric names than the fixture it cites bes
   produced no finding beyond S230.
 - **Open set.** R5.1's card set, R5.5–R5.8 and R10.10's page half — every
   one of them gated on A4's page or on the `{metric}` sibling route's series DTO (task 5). The
-  R5.3 tier logic was open for a narrower reason — `internal/api/system.go:177` declared
-  `SystemSource` with only `emptySystemSource` — and the source the requirement describes is
-  `internal/api/system_source.go` now, so the chain has an implementation to review.
+  R5.3 tier logic is open for a narrower reason: `internal/api/system.go:177` declares
+  `SystemSource` with only `emptySystemSource`, so the S7 → `metrics.k8s.io` → degraded chain
+  the requirement describes has no implementation to review yet.
 
 | File | Round that read it | Findings filed | Last commit touching it |
 |---|---|---|---|

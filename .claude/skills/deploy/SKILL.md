@@ -8,6 +8,9 @@ description: >
   running on the cluster?", or any change to the chart's image pin. Not for
   implementing a spec (that's `spec-implement`), not for ruling on the spec (that's
   A3), and not for waiting on GitHub CI — CI is step 9 here and opt-in.
+  On a host with no docker daemon — the cmux/orca dev sandbox — step 4 goes
+  through the global `kaniko-builds` skill; see *Building on a host with no
+  docker daemon*.
 ---
 
 # Deploy
@@ -47,6 +50,7 @@ then wondering whether it deployed — has the pipeline upside down.
 | `Makefile:356` `verify` | what step 8 wraps (pods + port-forward + the three endpoints) |
 | `chart/values-default.yaml` | the runtime config; `:25` opens the `image:` block this skill pins |
 | `chart/Chart.yaml` | `version:` `:10` and `appVersion:` `:13`, both written from the release tag |
+| global `kaniko-builds` skill | step 4's build on a host with no docker daemon — see *Building on a host with no docker daemon* |
 
 `deploy.sh` never invents a value that already has a home. Registry, repo, tag,
 namespace, chart dir and builder all default to the Makefile's own (`Makefile:39`,
@@ -140,6 +144,61 @@ git step, so a broken build never produces a deploy commit.
    ref, which can be stale and disagree with what the remote serves — and refuses a
    non-fast-forward without `--force`. CI is printed, not run; `--watch-ci` opts in.
 
+## Building on a host with no docker daemon
+
+Step 4 is `docker buildx`: `scripts/build-push-dev.sh` builds `linux/amd64` and
+`linux/arm64` each to an OCI layout tar, then publishes both through
+`scripts/push-oci.py`. On a host with no docker daemon — the cmux/orca dev sandbox,
+where the nodes run containerd and the dev pod runs `runAsNonRoot`, so there is no
+`/var/run/docker.sock` to mount — that step cannot run, and `deploy.sh` never reaches
+it: step 1's pre-flight loops over `git kubectl helm docker python3` and then calls
+`docker info`, and both `die` unconditionally, before any flag is read. `--skip-image`
+does not rescue it, because the binary check is not conditioned on the flag.
+
+The global **`kaniko-builds`** skill is the local-build route for that case. Kaniko is
+build-as-a-pod: the image is built and pushed by the cluster through the k8s API, so the
+only capability needed is RBAC to create a Job, and nothing has to be installed in the
+sandbox. Fold it in like this:
+
+| Piece | With buildx | With kaniko |
+|---|---|---|
+| Step 4 | `sh scripts/build-push-dev.sh …` | a kaniko Job in the sandbox namespace |
+| Context | the worktree on disk | `git://github.com/syst-m/pgsql-insights.git#<sha>` |
+| Registry | `10.10.111.134:5000` (the Makefile's `REGISTRY`) | the same registry — no pin change needed |
+| Transport | `http`, per `scripts/push-oci.py` | `--insecure` + `--insecure-pull`, **not** `--skip-tls-verify` |
+| Publishing | `scripts/push-oci.py` from the layout dirs | kaniko pushes directly; no layout dirs exist |
+| Tags | `:vX.Y.Z`, then `:dev` re-tagged from the same layout dirs | one build, both tags as two `--destination` flags |
+| Platforms | `linux/amd64,linux/arm64` (R11.2) | **the pod's arch only** — see the deviation below |
+| Steps 5–9 | unchanged | unchanged — step 5 still asks the registry for the digest |
+
+**The deviation to say out loud.** R11.2 makes multi-arch a Phase 0 blocker, and kaniko
+is single-platform: it builds for the arch it runs on and produces no manifest list. A
+kaniko build of this repo therefore yields a single-arch image, and the chart's
+`digest:` names an arch-specific manifest rather than the multi-arch index it is
+normally pinned to. The reference nodes are amd64, so an amd64-only image does run on
+the reference cluster; the arm64 half — what an arm64 laptop needs — simply isn't built.
+File it as a deviation in `docs/implementation/deviations.md` (A3's to write) rather
+than letting the run read as a normal multi-arch release.
+
+**Which context.** Use the git context pinned to the exact sha you are shipping, not a
+branch name. That preserves step 4's guarantee — the image is built from the commit
+whose tree contains the change — and it reorders the flow to *build the commit in a
+worktree → push → kaniko builds that sha*, i.e. the push recipe with the build moved
+after the push. The PVC context (`dir:///workspace/…`) works but inherits the
+workspace volume's `ReadWriteOnce` constraint, so the kaniko pod must be pinned to the
+node that volume is attached to; a tarball context is the fallback for a tree that
+exists nowhere else.
+
+**Do not trust a green Job.** That registry's blob-descriptor cache has a known failure
+where it reports a blob present after the bytes are gone, so a push can exit 0 having
+uploaded nothing. Step 5's read of `Docker-Content-Digest` off the registry is the same
+check the kaniko skill prescribes — which is why step 5 stays in the flow even though
+`scripts/push-oci.py` no longer runs.
+
+**When multi-arch is the point** — a release cut, a chart pin change, anything whose
+acceptance criterion is R11.2 — build on a host that has buildx. The kaniko route serves
+the dev loop and Dockerfile validation, not the artifact a release tag names.
+
 ## Traps
 
 - **A green `check-parity-matrix.sh` is one of ~20 CI steps** (`.github/workflows/ci.yml`).
@@ -155,6 +214,10 @@ git step, so a broken build never produces a deploy commit.
   looks like a dead registry.
 - **Amending a pushed commit breaks the next push** (non-fast-forward). Land the
   fix as a new commit; use `--force` only when you mean a rewrite.
+- **`deploy.sh` asks for docker even when you pass `--skip-image`.** The pre-flight
+  binary loop and the `docker info` probe are unconditional, so on a host with no daemon
+  the script aborts at step 1 whatever the flags say. See *Building on a host with no
+  docker daemon*.
 - **`helm upgrade` failing with `exists and cannot be imported` or an SSA
   `conflict with "kubectl-create"`** means the namespace was built by the plain-yaml
   `kubectl apply` path, not by Helm. Step 7 passes `--force-conflicts` to take those
@@ -178,3 +241,4 @@ tags are never deleted, and `:dev` always points at the newest build. To roll ba
 | Image built already | `--skip-image` — read the digest, pin, roll, verify |
 | Cluster unreachable | `--skip-rollout` — publish and pin; step 9 still lands the commit |
 | Gate red for an unrelated reason | `--skip-gate` — and say so in the commit message |
+| No docker on the host (sandbox, CI runner) | build through the global `kaniko-builds` skill, then run steps 5–9 by hand — `deploy.sh` has no no-docker mode of its own |

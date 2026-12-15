@@ -11,7 +11,7 @@ two disagree, the frontmatter wins on spawn mechanics and this file wins on char
 
 ---
 
-## 1. The cap (from the brief, amended by the user on 2026-11-22, on 2026-12-05 and on 2026-12-15)
+## 1. The cap (from the brief, amended by the user on 2026-11-22 and 2026-12-05)
 
 The brief's original wording:
 
@@ -22,10 +22,10 @@ The user's first amendment (2026-11-22), verbatim:
 
 > *"let's bump up to 6 total subagents max- 3 sonnet, 3 opus - going forward"*
 
-The user's second amendment (2026-12-05) set it at **four agents in parallel including the
-coordinator session (sonnet) plus `a1-backend` (opus), `a3-review` (opus) and
-`a4-frontend` (sonnet)**. The third (2026-12-15) sets it at **two spawned subagents — one
-opus and one sonnet — with the session not counted**, so three processes in parallel.
+The user's second amendment (2026-12-05): the cap is **four agents in parallel including the
+coordinator session — two opus and two sonnet**: the coordinator session (sonnet) plus
+`a1-backend` (opus), `a3-review` (opus) and `a4-frontend` (sonnet). The cap is still **for the
+whole process**, not per phase — it is spent once and stays spent; adding a fifth violates it.
 
 **Consequence worth stating plainly:** once the slots exist, all further work is *reuse*. New
 work goes to an existing slot via `SendMessage`, never to a fresh `Agent` spawn — the
@@ -54,23 +54,23 @@ who owns frontend/Helm/docs, when the phase is assigned to A2).
 
 | Slot | Name | Model | Spawned for | Now owns |
 |---|---|---|---|---|
-| **Coordinator** | *(the session itself)* | sonnet | *(the parent session — not counted against the 2026-12-15 cap of two spawned subagents; it was one of the four under the 2026-12-05 rule)* | Dispatch, verification before forwarding, the shared-tree commit gates |
-| **A1** | `a1-backend` | opus | **vacated 2026-12-15, not merged** — Cloud SQL Query/System Insights research | Go backend: discovery, collector framework, PG version matrix, `cmd/pgsi`, `api/dto`, `internal/api/server.go` |
-| **A2** | `a2-api-metrics` | sonnet | **vacated 2026-12-15, not merged** — CNPG research (done) | API surface: `internal/api/*.go` except `server.go` and `dto/` (the handlers, `auth.go`, `cors.go`, `spa.go`), the OpenAPI document, `internal/metrics/` and the PromQL pair; plus `ci.yml` and the root `Makefile` (D6's pairing). Phases 5 and 7 per §7.2 |
+| **Coordinator** | *(the session itself)* | sonnet | *(not spawned — the parent session the brief's cap counts)* | Dispatch, verification before forwarding, the shared-tree commit gates |
+| **A1** | `a1-backend` | opus | Cloud SQL Query/System Insights research | Go backend: discovery, collector framework, PG version matrix, `cmd/pgsi`, `api/dto`, `internal/api/server.go` |
+| **A2** | `a2-api-metrics` | sonnet | CNPG research (done) | API surface: `internal/api/*.go` except `server.go` and `dto/` (the handlers, `auth.go`, `cors.go`, `spa.go`), the OpenAPI document, `internal/metrics/` and the PromQL pair; plus `ci.yml` and the root `Makefile` (D6's pairing). Phases 5 and 7 per §7.2 |
 | **A3** | `a3-review` | opus | Round-1 adversarial architecture review | Architecture, spec maintenance, per-phase validation, review of every spec change |
 | **A4** | `a4-frontend` | sonnet | Round-1 adversarial product review | `web/` shell + build (`App.tsx`, `routes.ts`, `web/src/api/`, `web/src/lib/`, `web/src/state/`, `styles/`, `dist`, `e2e`, `web/src/test/`, and the `web/*.config.*` + `embed.go` at the `web/` root), `web/src/pages/**` + `web/src/components/**` (folded from A6 on 2026-12-05), Helm chart, packaging, docs |
-| **A5** | `a5-query-store` | opus | **vacated 2026-12-15, not merged** — *(added with the 2026-11-22 cap raise)* | `internal/query/` (normalizer, fingerprints, top-N), `internal/store/` (SQLite query store, retention, rollups), and the `pg_stat_statements` collector; Phase 3 per §7.2, taken from A1 |
+| **A5** | `a5-query-store` | opus | *(added with the 2026-11-22 cap raise)* | `internal/query/` (normalizer, fingerprints, top-N), `internal/store/` (SQLite query store, retention, rollups), and the `pg_stat_statements` collector; Phase 3 per §7.2, taken from A1 |
 
-**The cap's history, and the 2026-12-15 amendment.** The cap went 4 → 6 on 2026-11-22 (the
-amendment quoted in §1), back to 4 on 2026-12-05 — counting the coordinator session as one of
-the four, two opus (`a1-backend`, `a3-review`) and two sonnet (the session, `a4-frontend`) —,
-back to 6 on 2026-12-11 ("6 — full roster"), and to **2** on 2026-12-15: *"Instead of max 6,
-let's keep it to max 2 (one sonnet model and one opus model based subagents of whatever
-specification you think is best for the task at hand)."* That wording enumerates *subagents*, so
-the session is not one of the two: the cap is two spawns (`a3-review` opus, `a4-frontend`
-sonnet) beside the coordinator, three processes in parallel. A1, A2 and A5 are **vacated, not
-merged** — the form the 2026-12-11 refill used for the 2026-12-05 vacancies — and their rows
-stay above so the pathspecs and the exempted `D6` mention keep their home; A6 stays folded.
+**The cap's history, and the 2026-12-11 refill.** The cap went 4 → 6 on 2026-11-22 (the amendment
+quoted in §1), back to 4 on 2026-12-05 — counting the coordinator session as one of the four, two
+opus (`a1-backend`, `a3-review`) and two sonnet (the session, `a4-frontend`) — and back to 6 on
+2026-12-11 on the user's answer to the open question ("6 — full roster"). A2 and A5 were vacated,
+not merged, on 2026-12-05 and are now re-filled: `a2-api-metrics` and `a5-query-store` have both
+been landing commits since (`08fcfe7`, `9ec3ece`), which is what their rows above record. A6 stays
+folded into A4, whose row carries `web/src/pages/**` and `web/src/components/**`. The two roster
+tables agree on six by different sets -- this one counts the session and folds A6, while
+[`requirements.md` §7.1](../requirements.md) counts six spawned agents and omits the session -- and
+that difference is §1's counting rule, not a divergence to reconcile.
 
 Phase → slot assignment is authoritative in [`requirements.md` §7.2](../requirements.md), not here.
 This table is the *who*; §7.2 is the *what*. The roster table in
@@ -462,7 +462,7 @@ When a slot's ownership changes, update **all four** places in one commit:
 | `19eb117:requirements.md:643` § "7.1 Agent allocation (the brief's hard constraint: 4 subagents max — 2 opus + 2 sonnet, amended to 6 — 3 opus + 3 sonnet on 2026-11-22)" | The heading itself states the cap and the table names every slot's agent id. It is spec text, so it is A3's to edit. Written in the checker's durable form on purpose: `check-parity-matrix.py` grades a revved cite against that rev's copy, so the cite cannot go stale when requirements.md is decomposed into docs/requirements/**; the pre-pin form also quoted the heading text, which the B grammar asserted was the text at that line -- the R grammar asserts only that the line exists and is non-blank. |
 | `19eb117:requirements.md:665` § "7.2 Phase table" | The per-phase **Owner** column — a reassigned phase changes a cell here, and this is the authoritative phase→slot map. |
 | `agents.md` § "3. The six slots" (:53) | The *who*, with each slot's current ownership. A3's to edit (ruled 2026-12-11; the grounds sit in [`requirements.md` §7.1](../requirements.md), whose own cell is the one row in this table that already names an owner). |
-| `IMPLEMENTATION.md` § "2. The agent roster (cap: 2 spawned subagents — 1 opus + 1 sonnet, the coordinator session not counted; amended from 6 on 2026-12-05, back to 6 on 2026-12-11, and to 2 spawned on 2026-12-15)" (:41) | The handoff file's roster heading, which the brief requires to exist and stay current (R14.1). Since the de-dup the heading defers here instead of carrying a table (`IMPLEMENTATION.md:43-46`), so the cap cell here and the heading there are one value in two files; A3's to edit, same grounds as the row above. |
+| `IMPLEMENTATION.md` § "2. The agent roster (cap: 6 agents in parallel including the coordinator session — 3 opus + 3 sonnet, amended from 6 on 2026-12-05 and back to 6 on 2026-12-11)" (:41) | The handoff file's roster heading, which the brief requires to exist and stay current (R14.1). Since the de-dup the heading defers here instead of carrying a table (`IMPLEMENTATION.md:43-46`), so the cap cell here and the heading there are one value in two files; A3's to edit, same grounds as the row above. |
 
 Plus the slot's own `.claude/agents/<name>.md` frontmatter `description`, which is what a fresh
 instance of that slot actually reads at spawn time.

@@ -31,17 +31,17 @@ Full text at `1b11199:IMPLEMENTATION.md` §3.11; the short version:
   broken`). A5's own run of `gofmt -l` (empty), `go build ./...`, `go vet ./internal/store/` and
   `go test -count=1 ./internal/store/` is quoted in their report for the same commit and is the
   source for the Go-side result; this entry does not re-run the Go toolchain over a tree A5 owns.
-- **Gap 1 — closed.** Phase 3's scope line names the `pg_stat_statements` collector first, and the
-  rev this entry was measured at is where it had no file: it shipped at `76b0f56` as
-  `internal/collector/statements.go`, which is what the R3.1 row below now records. The store's write
-  path (`internal/store/sink.go`'s `Publish`) was complete and tested against fixtures at that rev.
+- **Gap 1 — no `pg_stat_statements` collector.** Phase 3's scope line names it first, and it is the
+  one Phase 3 artefact with no file. The store's write path (`internal/store/sink.go`'s `Publish`) is
+  complete and tested against fixtures, so the store is correct and unexercised: nothing in a running
+  binary calls it with real rows.
 - **Gap 2 — R9.5 / R9.5b's per-query metrics family is not emitted.** The catalogue documents it
   (`internal/api/promql_catalogue.go` carries the R9.5b fingerprint label) but the exposition at
   `0cced62:internal/api/server.go:762` writes `metricsBody()`: a metric in docs with no code, which is
   R14.7's inverse. Closed since for the body and the composer — the body is
   `internal/store/perquery.go` (`3418da3`) and the composer is `internal/metrics/metrics.go`
-  (`c8f2024`) — and the inverse no longer holds for the running binary: the bundle's per-query
-  family is passed to `metrics.New` from `cmd/pgsi` (`c5c3665`), the half this bullet calls in flight.
+  (`c8f2024`) — and the inverse still holds for the running binary until `6cddd66:internal/api/server.go:416` passes the
+  family to `metrics.New`, which is the half A1 has in flight.
 - **Why ⚠️ and not 🔄** — the store, the normalizer and every read path R3.2–R3.8 name are done and
   reviewed, and the two gaps are the phase's scope line's first and fifth clauses; neither is fixable
   inside Phase 3 without reopening Phase 2's collector set, which is why they are deviations and not
