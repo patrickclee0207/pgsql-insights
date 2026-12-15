@@ -201,11 +201,20 @@ commit is HEAD the mismatch passes, and once anything lands above it, it is unca
 - `make lint` is **not** the recipe. The root `Makefile`'s `lint` target expands it to `vet lint-go openapi-check
   cardinality-check sha-check as-built-check palette-check` — four checks the recipe skips,
   and the parity matrix is not in it. A green `make lint` is not a green push, and vice versa.
-- `golangci-lint` has two versions on this host. `~/go/bin/golangci-lint` is **v1.64.8**,
-  the one this repo's `.golangci.yml` is written for; `/tmp/gobin/golangci-lint` is v2.14.0
-  and exits rc=3 on a v1 config. And `make licenses-check` needs
-  `PATH="$HOME/go/bin:$PATH"` — without it the script exits **rc=2** with `go-licenses is
-  not on PATH`, which reads as a failure but is a missing binary.
+- **The toolchain the recipe names is not the toolchain this container has.** `make` is not on
+  PATH here, so `make lint`, `make render-check`, `make licenses-check` and `make deploy` each
+  exit rc=127; run the Makefile's own body instead — the licenses gate is
+  `GOOS=linux GOARCH=amd64 python3 scripts/gen-licenses.py --check` and the OpenAPI gate is
+  `python3 scripts/check-openapi.py`. `go` is `/opt/go/bin/go`.
+- **`golangci-lint` is not installed here either.** The two paths this file used to name —
+  `~/go/bin/golangci-lint` (v1.64.8) and `/tmp/gobin/golangci-lint` (v2.14.0, which exits rc=3
+  on a v1 config) — are another host's; neither exists in the sandbox image. Install the
+  Makefile's own pin, `GOLANGCI_LINT_VERSION` = v1.64.8, the version `.golangci.yml` is written
+  for, into a throwaway `GOBIN` rather than into a shared `~/go/bin` that other slots may own.
+- **`make licenses-check`'s missing-binary rc is 1, not 2.** `scripts/gen-licenses.py:430` is
+  the `return 1` that the "go-licenses is not on PATH" cause line prints from. This file said
+  rc=2, so a slot that reads rc=1 reports a mismatch instead of recognising the branch it is
+  standing in.
 
 **The commit message is itself a gate input.** The final paragraph must be valid git
 trailers, which means a `Blast radius:` line (which contains a space and so is not a valid
