@@ -31,7 +31,7 @@ contract; the gate grades it.
 **Documentation.** `README.md` (product front door), `docs/architecture.md` (the high-level
 design, as-built vs target), `docs/ENVIRONMENT.md` (the reference k3s + CNPG cluster),
 `docs/research/` (the three research documents), `docs/reviews/` (the two round-1 reviews
-plus the v0.3.0 review and the 300-row finding index), `docs/runbooks/` (28 runbooks),
+plus the v0.3.0 review and the 314-row finding index), `docs/runbooks/` (28 runbooks),
 `docs/compatibility-matrix.md`, `docs/licenses/` (the regenerated license audit), and
 `docs/implementation/` (one file per phase, the decisions log, the deviations ledger, the
 conventions file).
@@ -58,27 +58,30 @@ is its shell. Legend: ⬜ not started · 🔄 in progress · ✅ done · ⚠️ 
 | Phase | Scope | Owner | Status |
 |---|---|---|---|
 | 0 | Packaging, `go.mod`, Makefile, multi-arch Dockerfile, chart skeleton, CI, license audit | A4 | ⚠️ |
-| 1a | Discovery + kube client + `/api/v1/clusters` + `/healthz` + `/readyz` | A1 | 🔄 |
+| 1a | Discovery + kube client + `/api/v1/clusters` + `/healthz` + `/readyz` | A1 | ⚠️ |
 | 1b | Embedded SPA + Fleet page + the visual-regression harness | A4 | ⚠️ |
 | 2 | Collector framework, PG version matrix, the collectors, `/metrics` v1, scheduler budget | A1 | 🔄 |
 | 3 | `pg_stat_statements` collector, normalizer, query store, top-N API, rollups | A5 | ✅ |
-| 4 | ServiceMonitor/PodMonitor, PrometheusRule, cardinality assertion, live scrape | A2 + A4 | 🔄 |
+| 4 | ServiceMonitor/PodMonitor, PrometheusRule, cardinality assertion, live scrape | A2 + A4 | ✅ |
 | 5 | Full API surface, OpenAPI, auth, the PromQL pair, Cluster Overview page | A2 + A4 | 🔄 |
-| 6a | Active queries, blocking chain, wait events, terminate, their pages | A1 | 🔄 |
+| 6a | Active queries, blocking chain, wait events, terminate, their pages | A1 | ⚠️ |
 | 6b | Query Insights UI, percentiles, plan capture, tags, load graphs | A6→A4 | 🔄 |
 | 7 | System Insights: OS + DB families, summary cards, compare, export, log source | A2 | 🔄 |
 | 8 | Pooler insights, bloat/autovacuum/TXID recommenders, events timeline | A1 | 🔄 |
-| 9 | Docs site, runbooks, README, screenshots, lab profile, the release | A4 | 🔄 |
+| 9 | Docs site, runbooks, README, screenshots, lab profile, the release | A4 | ✅ |
 
-Only **Phase 3** is ✅. Phase 0 and 1b are ⚠️ (done with deviations, recorded in
-`docs/implementation/deviations.md`). Everything else is open.
+Three phases are ✅ — **3**, **4** and **9** — and four are ⚠️ (done with deviations,
+recorded in `docs/implementation/deviations.md`): **0**, **1a**, **1b** and **6a**. The
+remaining five — 2, 5, 6b, 7 and 8 — are 🔄. Every cell above is A3's ruling; the four
+flips this revision carries (1a→⚠️, 4→✅, 6a→⚠️, 9→✅) come from the commit that added
+S306–S319.
 
 ## 3. Open work
 
-Two of the four agents dispatched off `02f9cca` have reported — A2 and A4, both folded in
-below. A1 and A3 are still running. A3's rulings on the findings those reports close are
-outstanding, and only A3 may flip a phase status or close a finding row, so the table in §2
-is the pre-report state until A3 lands its own commit.
+All five spawned agents have reported and each slot's delivered work is folded in below.
+The §2 table is now A3's own state rather than a transcription of the other slots' reports:
+A3 owns the only hand that may flip a phase status or close a finding row, and its commit
+ruled the four phases above and added the 14 rows S306–S319.
 
 - **A1** — Phase 1a's remaining validation rows, Phase 2's R13.2 (needs a measured fleet
   artifact), Phase 6a's `web/` half, Phase 8's rendering. R9.6's blocker is closed (the
@@ -93,9 +96,17 @@ is the pre-report state until A3 lands its own commit.
   `collector.DefaultPrefix`, so an unconfigured hub emits byte-identical output. Remaining:
   the `/api/v1/explain` handler (needs an `ExplainSource` in `server.go` and the
   `--allow-analyze-write` flag from A1 first) and Phase 7's R5.10 half.
-- **A3** — the open `Makefile` lint-target ruling, the phase-status rulings that follow from the other
-  slots' reports, the finding-index rows those reports close, and the Phase 1a validation
-  entry (A1 produced the evidence; only A3 may write it).
+- **A3** — **delivered**, and the work spans more than its own pathspec. The `Makefile`
+  lint-target ruling is filed as S306: the parser counts 40 cited lines above the
+  `helm-package` comment, not the 50 the comment claimed, and the `:21 … :317` list it
+  carried was hand-typed against a Makefile that ended at :317. The four phase rulings are
+  in §2. The 14 rows S306–S319 include one **blocking** finding (S319) and three defects in
+  A3's own prior work, all self-reported. S319 is the substantive one: `is_done` compared a
+  label against a tuple of glyphs, so it returned False for every glyph and the release
+  branch could never read `✅ done` — fixed by making the tuple hold labels, which is the
+  only value that site can take. The `Makefile` edit itself sits in A2's pathspec, not
+  A3's: comment-only, and it implements a ruling the coordinator commissioned, but the
+  roster's pathspec rule does not license it.
 - **A4** — the `web/dist` rebuild and the plain-yaml golden regeneration are **done**, and
   both turned out to be defects rather than scheduled work: the goldens still rendered the
   0.1.1 chart after the 0.1.2 bump, which made `make render-check` red — visible in CI only
