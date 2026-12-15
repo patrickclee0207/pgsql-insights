@@ -185,6 +185,16 @@ git worktree remove --force "/tmp/pgsi-x-${h:0:7}"
 On a CAS failure, **never force-push**. Rebuild the commit on top of the new main (the
 "redo clause") — force-pushing discards whoever moved the ref.
 
+**A commit's tree is not its subject.** `git commit` records the **index**, and a linked
+worktree's index can hold a different rev's content than the HEAD it is detached at — so a
+commit whose subject names one file can carry eleven paths and silently revert work that had
+already landed. This happened: the commit that added the deploy skill's no-docker section also
+reverted the two roster commits preceding it, while its own blast-radius line still read "one
+file". After committing, and before pushing, compare `git show --numstat --format= HEAD` with
+the blast-radius line you just wrote. The parity tier grades that line's presence and shape and
+never its truth (the finding index's S341), and it reads only HEAD's message — so while the
+commit is HEAD the mismatch passes, and once anything lands above it, it is uncatchable.
+
 **The seven gates** the recipe runs: the parity matrix, `golangci-lint`, `go build`,
 `go vet`, `gofmt`, `licenses-check`, `check-openapi`. Two traps:
 
