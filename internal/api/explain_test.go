@@ -335,11 +335,15 @@ func TestExplainEmptySourceIsUnavailable(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestExplainAnalyzeGate(t *testing.T) {
-	// The four rows of the table in explain.go's header, pinned one case per row.
-	// The point of the table is that Config.AllowAnalyzeWrite is load-bearing: a
+	// The four rows of the table in explain.go's header, pinned one case per row,
+	// plus the two extra cases the same table carries (the flag lifted, and
+	// ErrNotSelect on a request that never asked for ANALYZE). The header called
+	// the table the proof that Config.AllowAnalyzeWrite was load-bearing here: "a
 	// handler that ignored it and answered 403 for every ErrNotSelect would pass
-	// three of these four rows and fail the third, which is the row the flag exists
-	// to change.
+	// three of these four rows and fail the third". S400 ruled that handler
+	// correct — the flag's reader is the source, and the handler maps whatever the
+	// source answers — so the flag now changes nothing in this switch and the table
+	// pins the mapping rather than the flag.
 	cases := []struct {
 		name       string
 		analyze    bool
@@ -381,13 +385,17 @@ func TestExplainAnalyzeGate(t *testing.T) {
 			wantCode: http.StatusForbidden, wantStr: dto.ErrUnsupported,
 		},
 		{
-			// The flag lifted: the same source error with the flag true is not a
-			// refusal — it is a source refusing something the process permits, so
-			// it falls through to the generic error branch rather than being
-			// accepted with a method that contradicts the request.
+			// The flag lifted, and the row S400's ruling is about: the old gate read
+			// `&& !s.cfg.AllowAnalyzeWrite`, so this triple answered 503 Unavailable
+			// — a source refusing a statement the process permits was reported as an
+			// outage, and a source that returns ErrNotSelect unconditionally made
+			// every flag-on ANALYZE unexplainable. The mapping now keys on the
+			// source's answer alone, so the flag's value changes nothing here and the
+			// answer is the same 403 Unsupported as row 4. The message is the
+			// source's own text, which still names the flag.
 			name: "row 4 with the flag lifted: ErrNotSelect, flag true", analyze: true, allowWrite: true,
 			srcPlan: dto.PlanSampleView{}, srcErr: ErrNotSelect,
-			wantCode: http.StatusServiceUnavailable, wantStr: dto.ErrUnavailable,
+			wantCode: http.StatusForbidden, wantStr: dto.ErrUnsupported,
 		},
 		{
 			// And the gate does not fire on a plain EXPLAIN request: a source that

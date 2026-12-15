@@ -281,15 +281,23 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 			dto.NewError(dto.ErrUnavailable, fmt.Sprintf("explain is not available: %v", err)))
 		return
 
-	case analyze && errors.Is(err, ErrNotSelect) && !s.cfg.AllowAnalyzeWrite:
-		// R3.10's SELECT-only refusal, in the one row where the flag makes it a
-		// refusal. `analyze` is in the condition because R3.10 restricts ANALYZE
-		// and nothing else: a plain EXPLAIN of a write is not a write, so an
-		// ErrNotSelect arriving on a request that did not ask for ANALYZE is a
-		// source refusing something the requirement never asked it to refuse, and
-		// that belongs in the generic branch below rather than in this one. Leaving
-		// `analyze` out would let the handler answer 403 for a request that asked
-		// for the one thing the requirement always permits.
+	case analyze && errors.Is(err, ErrNotSelect):
+		// R3.10's SELECT-only refusal. `analyze` is in the condition because
+		// R3.10 restricts ANALYZE and nothing else: a plain EXPLAIN of a write is
+		// not a write, so an ErrNotSelect arriving on a request that did not ask
+		// for ANALYZE is a source refusing something the requirement never asked
+		// it to refuse, and that belongs in the generic branch below rather than
+		// in this one. Leaving `analyze` out would let the handler answer 403 for
+		// a request that asked for the one thing the requirement always permits.
+		//
+		// The flag is not in the condition, and S400 is the ruling that removed
+		// it: the case used to read `&& !s.cfg.AllowAnalyzeWrite`, so an
+		// ErrNotSelect arriving while the flag was true fell through to the 503
+		// below — a source refusing a statement the process permits became an
+		// outage, and a source that answers ErrNotSelect unconditionally turned
+		// every flag-on ANALYZE into "explain is not available". The refusal is
+		// the source's answer about the statement, so the mapping keys on that
+		// answer and not on a config value the source has just contradicted.
 		//
 		// 403 Unsupported is the code dto/clusters.go:117 defines as
 		// "feature gated off by config", which is literally what
@@ -297,8 +305,9 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 		// gives R4.5's config gate for the argument that file gives at length:
 		// minting an eleventh code for one requirement's two refusals "buys a
 		// distinction nobody acts on", and the message is where R8.5 puts the
-		// detail. The message here carries the flag's name, so a client told the
-		// statement is a write is also told which setting would let it through.
+		// detail. The message is err.Error(), which names the flag — on a
+		// flag-on request the source's own text claims the flag is false, which
+		// is the source's inaccuracy, not this switch's.
 		writeErrorBody(w, http.StatusForbidden, dto.NewError(dto.ErrUnsupported, err.Error()))
 		return
 
@@ -306,10 +315,9 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 		// Two things land here, and both are 503 Unavailable for the same reason
 		// query_plans.go:195 gives: the dependency did not answer, which is a
 		// different fact from "there is no plan" and must not be reported as one.
-		// The second is an ErrNotSelect arriving while AllowAnalyzeWrite is true —
-		// a source refusing something the process permits, which is a contract
-		// violation rather than a refusal, and answering 200 with a `method` that
-		// contradicts the request would be the less honest option.
+		// The second is an ErrNotSelect arriving on a request that did not ask
+		// for ANALYZE — the contract violation the `analyze` term above keeps out
+		// of the 403, and since S400 every other ErrNotSelect is answered there.
 		writeErrorBody(w, http.StatusServiceUnavailable,
 			dto.NewError(dto.ErrUnavailable, fmt.Sprintf("explain is not available: %v", err)))
 		return
