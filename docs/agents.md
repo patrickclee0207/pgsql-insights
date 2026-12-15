@@ -256,25 +256,25 @@ These apply to every slot.
    anything, so it needs no verify-before-announcing guard, only the add.
 
    **A fifth mode: a line-count change owns the retargets it forces, wherever the citing files
-   live.** An edit that changes a file's line count invalidates every line-numbered cite pointing
-   into it below the edit — the parity checker grades an unrevved cite against the worktree, so
-   the addresses move whether or not the committer owns the files that cite them. The author of
-   the change owns the whole set of retargets, not the subset inside its own pathspec: `git
-   commit -- <path>` limits what a commit *contains*, and a cite the change broke is in scope
-   whether or not the path is. Two instances. `9e717b1` changed the size of
-   `scripts/check-parity-matrix.py` and retargeted the 31 cites in
-   `docs/reviews/finding-index.md` and the one in `requirements.md` that the shift broke, naming
-   the out-of-pathspec `requirements.md` edit in the message rather than skipping it.
-   `2b8cf35` added 92 lines to `internal/api/server.go`, retargeted the five cites inside its own
-   pathspec and *listed* the remaining eleven in its message with `gates: rc=1` — naming them was
-   right, leaving them was not: the commit shipped a red tip and the fix landed as `6734192`, a
-   commit that could have been the first one; its subject says twelve because it also carried the
-   one cite in `scripts/cardinality-check.py` that `2b8cf35` had not named. No new gate is needed
-   — the `path citations … N wrong` tier already fails the build — the rule binds the author to
-   treat every `wrong` line the checker prints as work in scope. Two mechanical consequences
-   follow: run the checker before announcing the SHA and read its whole dump, not just the count;
-   and where a cited file can be edited without changing its line count, prefer that edit, because
-   a same-length change forces no retargets at all.
+   live.** An edit that changes a file's line count invalidates every line-numbered cite below it
+   — the checker grades an unrevved cite against the worktree, so the addresses move whoever owns
+   the citing file. One carve-out, as the code states it: `finding_row_revs`
+   (`scripts/check-parity-matrix.py:545`) grades a `docs/reviews/finding-index.md` row's unrevved
+   cites at the rev its `filed in` cell names (`fixed by` only when `filed in` carries none), and
+   `path_citations` pins no other file — so only the unpinned set moves, and `b092d11`'s message
+   records the 86-vs-28 error its first pass made. The author owns the whole moving set, not the
+   subset inside its own pathspec: `git commit -- <path>` limits what a commit *contains*, and a
+   cite it broke is in scope either way. Two instances: `9e717b1` retargeted the 31 ledger cites
+   and the one `requirements.md` cite that resizing `scripts/check-parity-matrix.py` broke, naming
+   the out-of-pathspec `requirements.md` edit rather than skipping it; `2b8cf35` added 92 lines to
+   `internal/api/server.go`, retargeted the five inside its own pathspec and *listed* the
+   remaining eleven with `gates: rc=1` — naming them was right, leaving them was not, and
+   `6734192` shipped the fix as a second commit, its subject saying twelve because it also carried
+   the one cite in `scripts/cardinality-check.py` that `2b8cf35` had not named. No new gate is
+   needed — the `path citations … N wrong` tier already fails the build; treat every `wrong` line
+   it prints as work in scope. Two consequences: run the checker before announcing the SHA and
+   read its whole dump, not just the count; and prefer an edit that leaves a cited file's line
+   count alone — a same-length change forces no retargets.
 
    **The quoted-cite case (ruled A3, 2026-12-15).** `6734192` repointed a cite sitting inside a
    quoted string — `scripts/cardinality-check.py` quoting the metrics package's pre-move header,
