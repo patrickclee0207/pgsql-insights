@@ -206,7 +206,7 @@ func TestRouteTable(t *testing.T) {
 	// are plain strings, which the `want` comparison above already pins; this loop
 	// exists for the twenty-two a text-only generator would read as `"GET "` —
 	// twenty of them in server.go, two in promql.go, counted with the grep below
-	// rather than remembered.
+	// rather than remembered (A3's S405, the row that counted this block).
 	//
 	// The comment here used to say "five of these paths", and name
 	// GET /api/v1/metrics/query as "the control — it is a literal in promql.go".
