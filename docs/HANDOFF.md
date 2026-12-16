@@ -10,8 +10,8 @@ to pick it up. Read this file, then `docs/agents.md` for the roster, then
 | Working branch | `phase-1a-backend` at `f2fc83f` (159 commits behind `main`; it is a historical branch, not the active one) |
 | Deployed | `pgsi` **v0.1.2**, image `sha256:b370e8b293268536de7efb668882d2b09cd67eeccad3aa13950a90c9605a180f`, namespace `pgsi` on the k3s reference cluster |
 | Release tags | `v0.1.0`, `v0.1.1`, `v0.1.2` — all published, all with GitHub Releases |
-| Gate | `bash scripts/check-parity-matrix.sh`, pasted verbatim as this commit's `gates:` line — read the rc there, not here: the message tier grades the very message this row sits in, so any number copied into this row goes stale the moment the message changes. `make lint` and `make render-check` used to have no rc to report on this host because `make` was not on PATH; it is on PATH now, and §5 records when, so both run as real targets — `make lint` exits 0 and `make render-check` exits 2 — while §5 still holds that a green `make lint` is not the recipe. |
-| Agents | The cap is **one opus and two or three sonnets, the coordinator session not counted** — the fourth amendment, 2026-12-16, which raises the sonnet side above the single slot the third amendment set. The live pair is `a3-review` (opus) and `a4-frontend` (sonnet): the two `a2-api-metrics` instances that held the sonnet side an hour ago have both reported and landed, so §3's A2 entries now describe landed work rather than in-flight spawns. §4 is the roster; the cap admits a subset of it, and which slots are live is state that §3 carries. |
+| Gate | `bash scripts/check-parity-matrix.sh`, pasted verbatim as this commit's `gates:` line — read the rc there, not here: the message tier grades the very message this row sits in, so any number copied into this row goes stale the moment the message changes. `make lint` and `make render-check` used to have no rc to report on this host because `make` was not on PATH; it is on PATH now, and §5 records when, so both run as real targets — `make lint` exits 0, and `make render-check` exits 0 under the helm CI pins and 2 under the v3.19.0 this host has, a pinning gap §5 records — while §5 still holds that a green `make lint` is not the recipe. |
+| Agents | The cap is **one opus and two or three sonnets, the coordinator session not counted** — the fourth amendment, 2026-12-16, which raises the sonnet side above the single slot the third amendment set. **No spawn is live right now:** `a3-review` (opus) and `a4-frontend` (sonnet) have both reported and landed, as did the two `a2-api-metrics` instances before them, so every §3 entry now describes landed work rather than an in-flight spawn. §4 is the roster; the cap admits a subset of it, and which slots are live is state that §3 carries. |
 
 **Citation convention in this file.** Every path here is written **without a line number**.
 A backticked `path:N` is a graded citation and the parity matrix resolves it on every push,
@@ -83,7 +83,7 @@ S306–S319.
 
 ## 3. Open work
 
-**Live now.** Two spawns — `a3-review` (opus) and `a4-frontend` (sonnet), with room for one or two more sonnets under the fourth amendment. A3 holds the three row flips the landed commits now require, S409, S418 and S419, plus the pair of divergent deviation-row mirrors in `IMPLEMENTATION.md` and `deviations.md` and the unbackticked prose address in `ci.yml` that A2 reported and correctly left to it. A4 is on R10.17's command palette, the one item §3 lists as A4's remaining work.
+**Live now.** Nothing is spawned; both sides of the cap are idle. A3 reported and landed `39038ed` and `54993ae`, closing S409, S418 and S419 and filing S420, S421 and S422. A4 reported and landed `0bc4cb3` and `f70756e`, closing R10.17's command palette — the last item this section listed as A4's remaining work — and A4's landing also answers the open question over the plain-yaml goldens: neither re-baselining nor restoring, the drift was this host's helm v3.19.0 against the v4.3.1 CI pins, and under v4.3.1 `make render` reproduces `deploy/plain-yaml/` byte for byte. The next thing to dispatch is A1's R13.2, blocked on an A3 ruling over the 50-cluster requirement against the 4-cluster fixture, and A5's `search` route, which the palette has now unblocked.
 **To resume after an interruption:** read `git log -1 --format=%H` for the tip, then this section; resume a slot that has reported by message rather than re-spawning it, and wait for the notification from one that has not — a running spawn has no result worth guessing at.
 Nothing here is the user's approval of anything: the standing authorizations are the push policy and the cap that §5 and §4 record, and every other decision needs asking. The bullets below are the 2026-12-15 round's deliveries, kept as the record of what each slot closed.
 The §2 table is A3's own state rather than a transcription of the other slots' reports — A3 owns the only hand that may flip a phase status or close a finding row — and its commit ruled the four phases above and added the 14 rows S306–S319.
@@ -119,11 +119,11 @@ The §2 table is A3's own state rather than a transcription of the other slots' 
   `web/src`, so the published v0.1.2 image embedded a bundle with no R4.7 link in it. Phase
   6b's `web/` half and Phase 8's rendering were **already built** at `02f9cca`; the brief
   that re-dispatched them was wrong, and `docs/implementation/phases/phase-6.md` still
-  carries prose claiming the R4.7 link half is unbuilt, which A3 owns to correct. Remaining:
-  the R10.17 command palette (which unblocks A5's `/api/v1/search` route).
-- **A5** — Phase 5's three remaining R8.2 routes, all three still blocked: `recommendations`
-  (needs R7.1, Post-0.1 and unscheduled), `explain` (needs A1 + A2 files), `search` (needs
-  A4's palette). Its Phase 8 ask — the `Events` store method — is closed.
+  carries prose claiming the R4.7 link half is unbuilt, which A3 owns to correct. R10.17's
+  command palette, the last item on its list, landed in `0bc4cb3`, its cite repairs in `f70756e`.
+- **A5** — Phase 5's three remaining R8.2 routes: `recommendations` (needs R7.1, Post-0.1 and
+  unscheduled) and `explain` (needs A1 + A2 files) stay blocked; `search` is **unblocked** now
+  that A4's palette has landed. Its Phase 8 ask — the `Events` store method — is closed.
 
 ## 4. The roster, and how to restart it
 
@@ -235,11 +235,11 @@ commit is HEAD the mismatch passes, and once anything lands above it, it is unca
 - `make lint` is **not** the recipe. The root `Makefile`'s `lint` target expands it to `vet lint-go openapi-check
   cardinality-check sha-check as-built-check palette-check` — four checks the recipe skips,
   and the parity matrix is not in it. A green `make lint` is not a green push, and vice versa.
-- **The toolchain this file described went stale on 2026-12-16.** It claimed `make` is not on
-  PATH here and that `make lint`, `make render-check`, `make licenses-check` and `make deploy`
-  each exit rc=127. `/home/cmux/.local/bin/make` (GNU Make 4.3) and `helm` v3.19.0 both appeared
-  that morning. Measured: `make vet`, `make lint`, `make licenses-check` and
-  `make deploy` exits 0 on a dry run, `make render-check` exits 2 — a helm blank-line artifact.
+- **The toolchain this file described went stale on 2026-12-16, and A4's push narrowed it.** It
+  claimed `make` is not on PATH and that `make lint`, `make render-check`, `make licenses-check`
+  and `make deploy` each exit rc=127; `/home/cmux/.local/bin/make` (GNU Make 4.3) and `helm`
+  v3.19.0 both appeared that morning, and all four now exit 0 (`make deploy` on a dry run) —
+  except `make render-check`, which the Makefile leaves unpinned: 2 on helm v3.19.0, 0 on v4.3.1.
 - **`golangci-lint` is not installed here either.** The two paths this file used to name —
   `~/go/bin/golangci-lint` (v1.64.8) and `/tmp/gobin/golangci-lint` (v2.14.0, which exits rc=3
   on a v1 config) — are another host's; neither exists in the sandbox image. Install the
