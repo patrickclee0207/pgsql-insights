@@ -169,9 +169,9 @@ jobs:
       - name: install
         run: npm ci --no-audit --no-fund
         working-directory: web
-      - name: build (tsc --noEmit + vite build, R10.1)
-        run: npm run build
-        working-directory: web
+      - name: build + dist freshness (R10.1, R11.11, §4-D14)
+        run: make dist-check
+        working-directory: .
       # R10.23's palette gate. 1b11199:IMPLEMENTATION.md:1140's R10.23 cell read "the script appears in
       # neither the Makefile nor CI (0 hits in both), so it exists as a command, not as a gate"
       # until A6's 7d8c792 rewrote the row (S160's fix) to name this step; §4:1413 recorded the
@@ -299,7 +299,7 @@ jobs:
         run: make test-integration
 # R11.11 gate. The twelve IMPLEMENTATION.md ci.yml cites were measured 2026-11-24 at
 # 6c0e003; the four counts below were re-measured 2026-11-28 (S163's A2 half, plus the
-# R11.9 step above), again 2026-12-14 at c666c13. Appended at EOF on purpose: the same
+# R11.9 step above), again 2026-12-14 at c666c13, again 2026-12-16. Appended at EOF on purpose: the same
 # block at the top would shift every line below it, and 1b11199:IMPLEMENTATION.md:1221 cites
 # twelve ci.yml line numbers -- three form-A (:40, :139, :238 spelled with the path) and
 # nine bare form-C (:42, :84, :90, :96, :117, :141, :203, :208, :213) that inherit the
@@ -312,9 +312,9 @@ jobs:
 # dot-extension, so an extensionless file was unattachable in form A.
 #
 #   run: lines              29   grep -c '^ *run:' .github/workflows/ci.yml
-#   run: make <target>      14   grep -c '^ *run: make ' .github/workflows/ci.yml
+#   run: make <target>      15   grep -c '^ *run: make ' .github/workflows/ci.yml
 #   run: | block scalars     7   grep -c '^ *run: |' .github/workflows/ci.yml
-#   raw single commands      8   :77, :128, :130, :136, :148, :170, :173, :192
+#   raw single commands      7   :77, :128, :130, :136, :148, :170, :192
 #
 # The ten target names, with their line numbers, are enumerated in IMPLEMENTATION.md's
 # D3 row (:1221); :139 (`go test ./... -count=1`) and :238 (`python3

@@ -40,7 +40,7 @@ REGISTRY ?= 10.10.111.134:5000
 REPO     ?= frankellis/pgsql-insights
 TAG      ?= dev
 
-.PHONY: all build test cover vet lint lint-go openapi openapi-check tidy-check web test-web typecheck-web palette-check \
+.PHONY: all build test cover vet lint lint-go openapi openapi-check tidy-check web dist-check test-web typecheck-web palette-check \
        helm-lint helm-package render render-check kustomize rules-check image image-size push-local licenses \
        licenses-check licenses-selftest deploy verify latency-check first-paint-check test-integration clean help
 
@@ -109,7 +109,7 @@ cover:
 		{ echo "FAIL: coverage $$total% is below the 70% gate (R11.11)"; exit 1; }
 
 ## lint: go vet + the pinned golangci-lint (R11.11)
-lint: vet lint-go openapi-check cardinality-check sha-check as-built-check palette-check
+lint: vet lint-go openapi-check cardinality-check sha-check as-built-check palette-check dist-check
 
 vet:
 	go vet ./...
@@ -424,3 +424,22 @@ test-integration:
 # cited line in this file is :406, so an insertion below it moves none of them.
 first-paint-check:
 	python3 scripts/first_paint.py --namespace $(NS) --samples $${PGSI_PAINT_SAMPLES:-5}
+
+## dist-check: R10.1's committed-bundle half — the gate §4-D14 names in prose and never had.
+# §4-D14 states the check ("the check is `git hash-object` of a fresh build against
+# `git rev-parse <rev>:web/dist/assets/index.js`, not a size comparison", IMPLEMENTATION.md:202)
+# and no Makefile, workflow or script implements it, so a stale web/dist — the artefact go:embed
+# ships (R10.1) — has never failed a build. The dependency on `web:` (Makefile:63) is what makes
+# it a check rather than a tautology: the tree is compared against a fresh build, never against
+# itself, and at this rev the fresh build is byte-identical to the index (all three tracked files
+# hash equal), so the gate is green here by measurement and not green by absence. D14 names one
+# asset; this checks the whole web/dist tree, because web/vite.config.ts:34-38 pins three output
+# names and a chunk split off a source change lands beside index.js, not inside it. The
+# `render-check:` (`Makefile:231`) shape it would otherwise copy uses `git diff --exit-code`,
+# which reports nothing about an untracked file — exactly the new-chunk case above — so the test
+# is on `git status --porcelain` output being empty, which lists modified, deleted and untracked
+# together and always exits 0. Appended at EOF on the rule Makefile:422-424 states for this file:
+# :406 is the highest cited line, so an insertion below it moves none of them.
+dist-check: web
+	@test -z "$$(git status --porcelain -- web/dist)" || \
+		{ echo "FAIL: web/dist is stale — run 'make web' and commit it in the same commit (R10.1, §4-D14)"; exit 1; }
