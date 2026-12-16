@@ -11,7 +11,7 @@ two disagree, the frontmatter wins on spawn mechanics and this file wins on char
 
 ---
 
-## 1. The cap (from the brief, amended by the user on 2026-11-22, on 2026-12-05 and on 2026-12-15)
+## 1. The cap (from the brief, amended by the user on 2026-11-22, on 2026-12-05, on 2026-12-15 and on 2026-12-16)
 
 The brief's original wording:
 
@@ -25,7 +25,7 @@ The user's first amendment (2026-11-22), verbatim:
 The user's second amendment (2026-12-05) set it at **four agents in parallel including the
 coordinator session (sonnet) plus `a1-backend` (opus), `a3-review` (opus) and
 `a4-frontend` (sonnet)**. The third (2026-12-15) sets it at **two spawned subagents — one
-opus and one sonnet — with the session not counted**, so three processes in parallel.
+opus and one sonnet — with the session not counted**, so three processes in parallel. The **fourth (2026-12-16)** raises the sonnet side to **two or three sonnets** beside the single opus slot, the session still uncounted, so an instance may be spawned per task at a disjoint pathspec rather than queued behind one slot.
 
 **Consequence worth stating plainly:** once the slots exist, all further work is *reuse*. New
 work goes to an existing slot via `SendMessage`, never to a fresh `Agent` spawn — the
