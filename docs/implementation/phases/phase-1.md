@@ -98,7 +98,7 @@ R1.1–R1.9, R1.9b, R1.10, R1.11, R8.1, R8.7, R12.1–R12.3, R13.7, R13.8, R16.8
   prefix equals the tag.
 - **Coverage (R11.11's 70% gate)** — the recipe's `awk` had `$3` where a Makefile needs `$$3`, so
   the gate read a blank number and failed on every run; fixed. At the 1a commit the repo read
-  54.4% (§5-D17), and `make cover` at HEAD prints **70.6% and exits 0** — `internal/api` moved (`A3's S374`: 70.6% is the figure this entry struck; the target body at HEAD measures 84.7% — `internal/api` 89.5%, `internal/api/dto` 100.0%, `internal/collector` 94.8%, `internal/kube` 87.2%, `cmd/pgsi` 54.1%, `internal/discovery` 54.6%. `make` is not on PATH in this sandbox, so `Makefile:103-109` was run as its body; the gate passes either way and the recorded figure is 14 points stale.)
+  54.4% (§5-D17), and `make cover` at HEAD prints **70.6% and exits 0** — `internal/api` moved (`A3's S374`: 70.6% is the figure this entry struck; the target body at HEAD measures 84.7% — `internal/api` 89.5%, `internal/api/dto` 100.0%, `internal/collector` 94.8%, `internal/kube` 87.2%, `cmd/pgsi` 54.1%, `internal/discovery` 54.6%. `make` was not on PATH in that sandbox, so `Makefile:103-109` was run as its body (`make` resolves on this host since 2026-12-16 and `make cover` prints the same 84.7%); the gate passes either way and the recorded figure is 14 points stale.)
   53.1% → 89.1%, the empirical answer to §5-D17's own follow-up about the aggregate being hostage to
   whichever package is newest.
 - **A3's code review of the 1a file set** (run 2026-11-22) — DI1 (major, `discovery.go:729-740` the

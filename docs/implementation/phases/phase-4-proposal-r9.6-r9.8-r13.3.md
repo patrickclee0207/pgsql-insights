@@ -109,7 +109,7 @@ family emits no series until the provider lands (the rubric's 5th/6th levels wan
     `# Catalogue families` section. Every insertion is below line 24, so
     `docs/architecture.md:126`'s `internal/metrics/metrics.go:18-24` cite stays byte-correct.
   - `internal/metrics/metrics_test.go` — the tag-family tests **appended at the end** (after
-    `internal/metrics/metrics_test.go:461`), so `cmd/pgsi/targets.go:6`'s `internal/metrics/metrics_test.go:178` cite doesn't move.
+    `696bb85:internal/metrics/metrics_test.go:339`), so `cmd/pgsi/targets.go:6`'s `internal/metrics/metrics_test.go:127` cite doesn't move.
   - `docs/implementation/phases/phase-4.md` — rows `:92` and `:93` (pending Q2). `:97` (R13.3)
     stays `blocked` and is not edited, per §3.
 - **Also in this commit (in-row, line-neutral):** three stale cites inside my own files —
