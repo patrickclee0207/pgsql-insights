@@ -83,7 +83,7 @@ S306–S319.
 
 ## 3. Open work
 
-**Live now.** Nothing is spawned; both sides of the cap are idle. A3 reported and landed `39038ed` and `54993ae`, closing S409, S418 and S419 and filing S420, S421 and S422. A4 reported and landed `0bc4cb3` and `f70756e`, closing R10.17's command palette — the last item this section listed as A4's remaining work — and A4's landing also answers the open question over the plain-yaml goldens: neither re-baselining nor restoring, the drift was this host's helm v3.19.0 against the v4.3.1 CI pins, and under v4.3.1 `make render` reproduces `deploy/plain-yaml/` byte for byte. The next thing to dispatch is A1's R13.2, blocked on an A3 ruling over the 50-cluster requirement against the 4-cluster fixture, and A5's `search` route, which the palette has now unblocked.
+**Live now.** Nothing is spawned; both sides of the cap are idle. A3 has landed twice since — `c5098c0` rules R13.2's fleet substrate as §4-D26 and unblocks A1, `27ecd0d` reconciles the two §5 deviation mirrors and files S423–S427. A4's `0bc4cb3`/`f70756e` closed R10.17's command palette and settled the plain-yaml goldens: the drift was this host's helm v3.19.0 against the v4.3.1 CI pins, and under v4.3.1 `make render` reproduces `deploy/plain-yaml/` byte for byte. What remains dispatchable: A1's Phase 1a validation rows and Phase 8 rendering, A5's `search` route (unblocked by the palette), and A2's `/api/v1/explain` handler, still blocked on A1's `--allow-analyze-write` flag.
 **To resume after an interruption:** read `git log -1 --format=%H` for the tip, then this section; resume a slot that has reported by message rather than re-spawning it, and wait for the notification from one that has not — a running spawn has no result worth guessing at.
 Nothing here is the user's approval of anything: the standing authorizations are the push policy and the cap that §5 and §4 record, and every other decision needs asking. The bullets below are the 2026-12-15 round's deliveries, kept as the record of what each slot closed.
 The §2 table is A3's own state rather than a transcription of the other slots' reports — A3 owns the only hand that may flip a phase status or close a finding row — and its commit ruled the four phases above and added the 14 rows S306–S319.
@@ -117,9 +117,9 @@ The §2 table is A3's own state rather than a transcription of the other slots' 
   0.1.1 chart after the 0.1.2 bump, which made `make render-check` red — visible in CI only
   once a commit without `[ci skip]` landed — and `web/dist` was three commits behind
   `web/src`, so the published v0.1.2 image embedded a bundle with no R4.7 link in it. Phase
-  6b's `web/` half and Phase 8's rendering were **already built** at `02f9cca`; the brief
-  that re-dispatched them was wrong, and `docs/implementation/phases/phase-6.md` still
-  carries prose claiming the R4.7 link half is unbuilt, which A3 owns to correct. R10.17's
+  6b's `web/` half and Phase 8's rendering were **already built** at `75c0b6e` and
+  `7531f5e`, not at `02f9cca` — that sha is the v0.1.2 deploy commit, and the phase-6.md
+  prose this file said was still unbuilt had already been corrected. R10.17's
   command palette, the last item on its list, landed in `0bc4cb3`, its cite repairs in `f70756e`.
 - **A5** — Phase 5's three remaining R8.2 routes: `recommendations` (needs R7.1, Post-0.1 and
   unscheduled) and `explain` (needs A1 + A2 files) stay blocked; `search` is **unblocked** now
