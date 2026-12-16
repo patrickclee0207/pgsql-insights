@@ -2469,7 +2469,7 @@ dump(self_bad, lambda n: f"  {__file__}:{n}: {SELF[n - 1]}", cap=5)
 # printed lines, which let a message claim it matched the output while omitting the one line
 # with nonzero failures -- the report-only non-md tier, 47 wrong at `5a36083`. The line is now
 # emitted here from the same variables the tiers print, and the rc is computed once and shared
-# with sys.exit so the line and the exit code cannot disagree.
+# with sys.exit so the line and the exit code cannot disagree.  A3's S417 renames the generated-target segment below from `above baseline` to `disagreeing`: the tier grades by equality now, so a row sitting *under* its baseline fails too, and `above` was the `>` era's word for the one direction it saw.
 rc = 1 if (bad or missing or cite_bad or path_bad or ambiguous or links_bad or header_bad
               or id_orphans or path_orphans or content_orphans or labels_bad or status_bad
               or phase_bad or ms_bad or finding_bad or unbound_notes
@@ -2483,7 +2483,7 @@ print(f"gates: rc={rc} (path citations {checked_path} resolved, {len(path_bad)} 
       f"non-md path citations (baselined) {code_checked} checked, {len(code_bad)} wrong, "
       f"{len(code_amb)} ambiguous, {len(code_unres)} unresolvable, {len(code_new)} above baseline; "
       f"generated-target cite form (baselined) {sum(ug_actual.values())} unrevved, "
-      f"{len(ug_new)} above baseline; "
+      f"{len(ug_new)} disagreeing; "
       f"non-md id-vs-cite (report-only) {idc_code_checked} checked, "
       f"{len(idc_code_bad)} wrong; "
       f"message tier {msg_scanned} messages, {msg_checked} cites, {len(msg_bad)} wrong, "
