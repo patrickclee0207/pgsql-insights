@@ -1045,20 +1045,20 @@ GENERATED_CITED = {"api/openapi.yaml": "generated from internal/api/openapi_anno
 # ledger needs no row: `finding_row_revs` gives every ledger-row cite a rev, and a C cite inherits
 # its line's first anchored cite's rev, so pinning an A cite fixes the bare `:N` cites beside it
 # for free -- which is why `docs/reviews/finding-index.md` is absent with 27 cites behind it.
+# A3's S407: a row above the actual is silent, so the seven drained entries (A4's five from
+# `7e18f33`, A6's two from `5c0fb31`) are deleted. A3's S408: resolve the path before matching.
 UNREVVED_GENERATED_BASELINE = {
     "cmd/pgsi/main.go": 3,                   # A1
     "scripts/latency-check.py": 2,
-    "web/src/api/client.test.ts": 6,         # A4
-    "web/src/api/client.ts": 23,
-    "web/src/api/envelope.ts": 14,
-    "web/src/api/fixtures.ts": 11,
-    "web/src/api/types.ts": 9,
-    "web/src/components/ChartToolbar.tsx": 4,  # A6
-    "web/src/pages/Poolers.test.tsx": 5,
+    "web/src/pages/Poolers.tsx": 11,         # A6, relative spelling (S408)
+    "web/src/pages/Alerts.tsx": 2,           # A6, relative spelling (S408)
+    "web/src/pages/Poolers.test.tsx": 1,     # A6, relative spelling (S408)
+    "web/src/pages/Alerts.test.tsx": 1,      # A6, relative spelling (S408)
 }
 ug_actual = {}
 for _f, _n, _k, _p, _s, _e, _h, _rv, _off in path_citations(root, files_all):
-    if _p in GENERATED_CITED and _rv is None:
+    _t = resolve_path(files_all, set(files_all), _f, _p)
+    if _t and _t[0] in GENERATED_CITED and _rv is None:
         ug_actual[_f] = ug_actual.get(_f, 0) + 1
 ug_new = sorted(f for f, a in ug_actual.items() if a > UNREVVED_GENERATED_BASELINE.get(f, 0))
 print(f"generated-target cite form (baselined, graded): {sum(ug_actual.values())} unrevved cites "

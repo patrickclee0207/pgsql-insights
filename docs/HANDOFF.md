@@ -212,6 +212,13 @@ git worktree remove --force "/tmp/pgsi-x-${h:0:7}"
 On a CAS failure, **never force-push**. Rebuild the commit on top of the new main (the
 "redo clause") — force-pushing discards whoever moved the ref.
 
+**`<old>` is the ref's value read before the commit is built, not after it** (A3's S404, Ruling 3).
+A slot that commits in the shared checkout moves `refs/heads/main` as a side effect of `git commit`, so
+reading `<old>` afterwards turns the CAS into `update-ref main "$h" "$h"` — a compare against a value the
+commit itself produced, which cannot fail. Building in the detached worktree, as the block above says, is
+what keeps the two apart; a slot that commits in place has to read the ref first (or reset it back to the
+parent before pushing, which is what `5c0fb31` did) for the assertion to mean anything.
+
 **A commit's tree is not its subject.** `git commit` records the **index**, and a linked
 worktree's index can hold a different rev's content than the HEAD it is detached at — so a
 commit whose subject names one file can carry eleven paths and silently revert work that had
