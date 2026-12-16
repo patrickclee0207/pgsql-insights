@@ -83,13 +83,13 @@ S306–S319.
 
 ## 3. Open work
 
-**Live now.** Nothing is spawned; both sides of the cap are idle. A3 has landed twice since — `c5098c0` rules R13.2's fleet substrate as §4-D26 and unblocks A1, `27ecd0d` reconciles the two §5 deviation mirrors and files S423–S427. A4's `0bc4cb3`/`f70756e` closed R10.17's command palette and settled the plain-yaml goldens: the drift was this host's helm v3.19.0 against the v4.3.1 CI pins, and under v4.3.1 `make render` reproduces `deploy/plain-yaml/` byte for byte. What remains dispatchable: A1's Phase 1a validation rows and Phase 8 rendering, A5's `search` route (unblocked by the palette), and A2's `/api/v1/explain` handler, still blocked on A1's `--allow-analyze-write` flag.
+**Live now.** Nothing is spawned; both sides of the cap are idle. The chain since the last revision is `c5098c0` and `27ecd0d` (A3: the §4-D26 ruling, the §5 mirror reconciliation, S423–S427), `7ed3f37` (this file's own sha corrections) and `d829a55` (A1: R13.2's 50-cluster artifact). What remains dispatchable is A1's R5.9 event producers — `phase-transition`, `fencing`, `promotion` and `backup` exist only as const declarations, so the timeline serves one of the five signals R5.9 names — and A5's `search` route, unblocked by A4's palette.
 **To resume after an interruption:** read `git log -1 --format=%H` for the tip, then this section; resume a slot that has reported by message rather than re-spawning it, and wait for the notification from one that has not — a running spawn has no result worth guessing at.
 Nothing here is the user's approval of anything: the standing authorizations are the push policy and the cap that §5 and §4 record, and every other decision needs asking. The bullets below are the 2026-12-15 round's deliveries, kept as the record of what each slot closed.
 The §2 table is A3's own state rather than a transcription of the other slots' reports — A3 owns the only hand that may flip a phase status or close a finding row — and its commit ruled the four phases above and added the 14 rows S306–S319.
 
-- **A1** — Phase 1a's remaining validation rows, Phase 2's R13.2 (needs a measured fleet
-  artifact), Phase 6a's `web/` half, Phase 8's rendering. R9.6's blocker is closed (the
+- **A1** — R13.2's fleet artifact **landed** in `d829a55` under §4-D26; Phase 1a's validation
+  rows and Phase 8's rendering are closed. R9.6's blocker is closed (the
   `cmd/pgsi` assignment landed in `dff8232`); the Phase 4 row can move. A2's
   `metrics.prefix` commit orphaned one cite in `cmd/pgsi/sink_bundle_test.go` — report-only
   tier, A1's file, A1's to fix; the recrawl tool declines to retarget it because the line it
@@ -98,9 +98,9 @@ The §2 table is A3's own state rather than a transcription of the other slots' 
   field, a `WithPrefix` option, a `Hub.Prefix()` accessor, `BuildInfoWithPrefix` with
   `BuildInfo()` delegating to it, and a `RenderContext` threading one resolved value through
   all seven argument-taking renders. Every renderer maps the empty prefix to
-  `collector.DefaultPrefix`, so an unconfigured hub emits byte-identical output. Remaining:
-  the `/api/v1/explain` handler (needs an `ExplainSource` in `server.go` and the
-  `--allow-analyze-write` flag from A1 first) and Phase 7's R5.10 half.
+  `collector.DefaultPrefix`, so an unconfigured hub emits byte-identical output. The
+  `/api/v1/explain` handler is **landed** — `2b8cf35` brought the `--allow-analyze-write`
+  flag and the `ExplainSource` type, `5f660ba` the handler itself. Phase 7's half stands.
 - **A3** — **delivered**, and the work spans more than its own pathspec. The `Makefile`
   lint-target ruling is filed as S306: the parser counts 40 cited lines above the
   `helm-package` comment, not the 50 the comment claimed, and the `:21 … :317` list it
@@ -184,7 +184,7 @@ named the header's Agents row and §4's cap paragraph; this paragraph is the thi
 of the same stale count, which the finding missed.
 
 **Attribution is the committing model's own**, not a fixed string:
-`Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>` from an opus slot,
+`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` from an opus slot,
 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` from a sonnet one. A
 cherry-pick or amend preserves the authoring slot's line, so a coordinator landing an opus
 slot's commit signs it as opus.
