@@ -50,8 +50,8 @@ import { formatTimestamp } from "../lib/format";
 /** The x-range a chart is showing, in epoch **seconds**.
  *
  *  Seconds because that is the unit the contract uses: R8.3's pair takes
- *  `startTime`/`endTime` as RFC 3339 (`api/openapi.yaml:3579`,
- *  `api/openapi.yaml:3592`) and its payload is `[unix_seconds, "value"]`
+ *  `startTime`/`endTime` as RFC 3339 (`a20a874:api/openapi.yaml:3579`,
+ *  `a20a874:api/openapi.yaml:3592`) and its payload is `[unix_seconds, "value"]`
  *  (`web/src/api/types.ts:1248`); R8.4's list routes take the same two bounds as
  *  `?from=`/`?to=`. Milliseconds appear only where Grafana asks for them, in
  *  `grafanaExplore()`. */
@@ -327,9 +327,9 @@ export function prometheusGraph(promql: string, window: TimeWindow): string {
 
 /** Our own R8.3 route, answering the same PromQL in Prometheus response form.
  *  The parameter names are the contract's, not Prometheus': `promqlQuery`
- *  (`api/openapi.yaml:3535-3536`, with `query` as the documented alias),
+ *  (`a20a874:api/openapi.yaml:3535-3536`, with `query` as the documented alias),
  *  `startTime` (`60cedf8:api/openapi.yaml:4990`) and `endTime` (`60cedf8:api/openapi.yaml:4997`),
- *  and `api/openapi.yaml:3585-3587` requires the two bounds together — "one
+ *  and `a20a874:api/openapi.yaml:3585-3587` requires the two bounds together — "one
  *  bound alone is 400" — which is why this function always emits both. */
 export function pgsiMetricsSystem(promql: string, window: TimeWindow): string {
   const params = new URLSearchParams({

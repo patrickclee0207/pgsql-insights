@@ -12,7 +12,7 @@
  * charts *beside* R6.5's configuration", so the suite asserts the pairing as a
  * layout (`PoolerSection` renders both, in that order) and the chart set as an
  * inventory (the nine families, in the order the route's
- * `api/openapi.yaml:1320-1323`/`:1334-1338` catalogue lists them, because R6.2
+ * `d72e464:api/openapi.yaml:1320-1323`/`:1334-1338` catalogue lists them, because R6.2
  * and R6.3 name exactly those nine and a tenth chart would be the page's own
  * idea). And R10.22's banner test has a named case the charter records as having
  * been missed once for being tested only in its easy form: *truncated* and
@@ -154,7 +154,7 @@ describe("PoolersPage — R10.11's layout", () => {
 
 describe("POOLER_CHARTS — the nine families", () => {
   it("declares the four pools_* and five stats_total_* families, in catalogue order", () => {
-    // `api/openapi.yaml:1320-1323` lists the four `pgbouncer_pools_*` families
+    // `d72e464:api/openapi.yaml:1320-1323` lists the four `pgbouncer_pools_*` families
     // and `:1334-1338` the five `pgbouncer_stats_total_*` ones. R6.2 owns the
     // first four and R6.3 the last five, so this list is two requirements'
     // metric sets and the order is the document's.
@@ -265,7 +265,7 @@ describe("seriesOf / seriesFor", () => {
   });
 
   it("falls back to the lone series when it has no __name__", () => {
-    // The two published examples (`api/openapi.yaml:1258-1262`, `:1378-1383`)
+    // The two published examples (`d72e464:api/openapi.yaml:1258-1262`, `:1378-1383`)
     // omit `__name__`, so a one-series response with no name is the shape the
     // contract actually publishes; every chart in that case draws the same
     // series, which is what the fixture's own docblock says to do.
