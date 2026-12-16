@@ -5,7 +5,7 @@
 // web/src/api/types.ts:34 says the series block's "pin is the published example,
 // inlined in client.test.ts, not a fixture: `4cef345` shipped the route without
 // its R16.8 `testdata/api/query-series.json`, and when A2 add one the test should
-// read the file instead of the literal". web/src/api/client.test.ts:238 repeats
+// read the file instead of the literal". 8b046ef:web/src/api/client.test.ts:238 repeats
 // it: "Inlined because there is no fixture to import. R16.8 wants one JSON file
 // per endpoint under `testdata/api/`, and `4cef345` shipped this route with
 // `series.go`, its Go test, the openapi entry and the handler — and no
