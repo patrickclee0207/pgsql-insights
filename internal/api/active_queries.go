@@ -71,6 +71,22 @@ import (
 // when R8.2's catalogue listed `/active-queries` (requirements.md:380).
 const ActiveQueriesPath = "/api/v1/active-queries"
 
+// SortSessionRank is the one sort key the session routes accept, and the name says
+// why there is only one: R4.1 ranks the list itself (collector.TopSessions — active
+// first, then idle-in-transaction, then the rest, each band by duration descending),
+// so `?sort=` has exactly one legal value and the parser's supported list is that one
+// name. S397 is the finding that the two session routes had no spec at all and so
+// accepted and ignored every sort a client sent.
+const SortSessionRank = "rank"
+
+// activeQueriesQuerySpec is this route's R8.4 vocabulary for the shared parser: one
+// sort key, no direction — R4.1's ranking is not reversible, since putting the idlest
+// backend first is a different table rather than the same one descending.
+var activeQueriesQuerySpec = QuerySpec{
+	Sorts:   []string{SortSessionRank},
+	Default: SortSessionRank,
+}
+
 // The action names this route's `Action` column carries — ActionNameTerminate and
 // ActionDisabled — are declared in actions.go, the single home for R12.8's
 // action-name vocabulary (R16.8's one-copy rule, applied across the package's files).
@@ -96,8 +112,13 @@ const ActiveQueriesPath = "/api/v1/active-queries"
 // response, not of the round that produced the rows. TestActiveQueriesHandlerOwnsMeta
 // pins it by handing the handler a source that set meta and checking the served
 // body carries the handler's.
+//
+// The `q ListQuery` parameter is S397's fix: R8.4 gives every list endpoint one
+// parameter set, and this signature was the reason the handler could not pass one —
+// it took the pair the route needs and nothing else, so `?limit=` and `?sort=` had
+// nowhere to go.
 type ActiveQueriesSource interface {
-	ActiveQueries(ctx context.Context, namespace, cluster string) (dto.ActiveQueriesResponse, error)
+	ActiveQueries(ctx context.Context, namespace, cluster string, q ListQuery) (dto.ActiveQueriesResponse, error)
 }
 
 // emptyActiveQueriesSource is the default, and its answer is an empty list.
@@ -122,7 +143,7 @@ type emptyActiveQueriesSource struct{}
 // knows nothing about the fleet cannot distinguish "no such cluster" from "no
 // sessions", and guessing wrong on a route whose real answer is one round away is
 // cheaper than guessing in a store that has the answer.
-func (emptyActiveQueriesSource) ActiveQueries(_ context.Context, _, _ string) (dto.ActiveQueriesResponse, error) {
+func (emptyActiveQueriesSource) ActiveQueries(_ context.Context, _, _ string, _ ListQuery) (dto.ActiveQueriesResponse, error) {
 	return dto.ActiveQueriesResponse{
 		Data:           []dto.SessionView{},
 		Scorecard:      dto.ScorecardView{ByState: map[string]int{}},
@@ -195,10 +216,13 @@ func applyActions(v *dto.ActiveQueriesResponse, action string) {
 // Readiness /readyz answers, so a server that has not synced cannot answer "no
 // sessions" for a cluster it has not read yet), then the rows.
 //
-// # The R8.4 parameter set, and the four this route does not take
+// # The R8.4 parameter set, and what this route does with each
 //
-// R8.4 lists seven parameters for every list endpoint. This route declares two,
-// and each of the five absent ones has a reason rather than an omission:
+// R8.4 lists seven parameters for every list endpoint, and S397 is the finding that
+// this route implemented two of them by hand while the other ten went through
+// paging.go's parser. It now goes through the parser too. The reasons the other five
+// were never meaningful here survive below, because validating a parameter and having
+// something to do with it are different things:
 //
 //	namespace, cluster — required here, not optional as the shared components
 //	  declare them, because pg_stat_activity is per-instance: R4.1's list is one
@@ -211,14 +235,16 @@ func applyActions(v *dto.ActiveQueriesResponse, action string) {
 //	from, to           — R4.2's list is a live snapshot refreshed every 15 s; it
 //	  has no window to name. The 60 s server-side history R4.2 also requires is
 //	  the metrics plane's (R9.7's db_backends family), not this route's.
-//	limit, sort        — R4.1 fixes both: the list is "Cloud SQL's top 50" ranked
-//	  by the collector's own order (activity.go:792's TopSessions), so a `limit`
-//	  above 50 would page past a list that is already the whole top-N and a `sort`
-//	  would reorder rows whose ranking is the requirement. The route therefore
-//	  does not page: `meta.total` is the length of `data`, `truncated` is false by
-//	  construction and `nextCursor` is empty — the three-field agreement dto.Meta
-//	  requires. The pre-cut count is `scorecard.total`, which is the field R4.1's
-//	  header reads when the two differ.
+//	limit, sort        — S397's pair. R4.1 fixes the ranking (activity.go:792's
+//	  TopSessions), so `sort` has one legal value — `rank` — and the parser now
+//	  rejects every other key with that one-name supported list instead of ignoring
+//	  it. `limit` is honoured: the source cuts `data` to it, so `?limit=10` answers
+//	  ten rows instead of the full payload. The route still does not page —
+//	  `truncated` is false by construction and `nextCursor` is empty, the
+//	  three-field agreement dto.Meta requires — because ListQuery's cursor is
+//	  unexported and unreadable outside this package, so there is no second page to
+//	  mint one for. The pre-cut count stays `scorecard.total`, which is the field
+//	  R4.1's header reads when the two differ.
 func (s *Server) handleActiveQueries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	namespace := strings.TrimSpace(q.Get("namespace"))
@@ -229,13 +255,23 @@ func (s *Server) handleActiveQueries(w http.ResponseWriter, r *http.Request) {
 				"so the route names one cluster's sessions and cannot answer for the fleet"))
 		return
 	}
+	// S397: the rest of R8.4's set goes through the shared parser. The required pair
+	// is checked first — a request missing a required parameter should learn that,
+	// not that its limit is also wrong — and the parsed pair is written back so the
+	// source is handed the trimmed values the handler validated.
+	lq, err := parseListQuery(q, activeQueriesQuerySpec)
+	if err != nil {
+		writeErrorBody(w, http.StatusBadRequest, dto.NewError(dto.ErrInvalidRequest, err.Error()))
+		return
+	}
+	lq.Namespace, lq.Cluster = namespace, cluster
 	if !s.readiness.Ready() {
 		writeErrorBody(w, http.StatusServiceUnavailable,
 			dto.NewError(dto.ErrNotReady, "discovery has not completed its first sync"))
 		return
 	}
 
-	resp, err := s.activeQueriesSource().ActiveQueries(r.Context(), namespace, cluster)
+	resp, err := s.activeQueriesSource().ActiveQueries(r.Context(), namespace, cluster, lq)
 	if err != nil {
 		writeErrorBody(w, http.StatusServiceUnavailable,
 			dto.NewError(dto.ErrUnavailable, fmt.Sprintf("active queries are not readable: %v", err)))

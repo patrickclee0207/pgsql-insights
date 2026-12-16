@@ -15,7 +15,7 @@
 //     rollup, and the rollup's cells carry pids; the rows those pids name are
 //     `dto.SessionView`, the same struct R4.1 serves, and it has an `action` field
 //     whose value comes from R12.8's gate on *this* server. The projection leaves
-//     it empty (activity_source.go:603-610 says so for both projections it writes),
+//     it empty (activity_source.go:616-623 says so for both projections it writes),
 //     so a wait-events handler that forwarded its source verbatim would serve
 //     `"action": ""` for a column the fixture spells "disabled".
 //     TestWaitEventsActionColumnIsFilled is the only thing that catches it.
@@ -85,11 +85,13 @@ type stubWaitEvents struct {
 	called        int
 	lastNamespace string
 	lastCluster   string
+	lastQuery     ListQuery
 }
 
-func (st *stubWaitEvents) WaitEvents(_ context.Context, namespace, cluster string) (dto.WaitEventsResponse, error) {
+func (st *stubWaitEvents) WaitEvents(_ context.Context, namespace, cluster string, q ListQuery) (dto.WaitEventsResponse, error) {
 	st.called++
 	st.lastNamespace, st.lastCluster = namespace, cluster
+	st.lastQuery = q
 	return st.resp, st.err
 }
 
@@ -373,7 +375,7 @@ func TestWaitEventsHandlerOwnsMeta(t *testing.T) {
 func TestWaitEventsActionColumnIsFilled(t *testing.T) {
 	// The field R4.3's route inherits from R4.1's row type and cannot ignore.
 	// dto.SessionView.Action is filled by the API server, not the projection
-	// (activity_source.go:603-610), because its value is R12.8's gate — a runtime
+	// (activity_source.go:616-623), because its value is R12.8's gate — a runtime
 	// flag on this process — and not a fact about the session. The fixture spells
 	// every row "disabled"; a handler that forwarded the projection's empty string
 	// would serve `""` here and the fixture comparison would fail on the sessions

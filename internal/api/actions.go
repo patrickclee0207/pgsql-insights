@@ -22,7 +22,7 @@
 // membership test on one variable, which is what its body already is.
 //
 // Two gates read the set, from two packages, and both already import this one:
-// actionFor (active_queries.go:158) answers "is this one action allowed" for R4.1's
+// actionFor (active_queries.go:179) answers "is this one action allowed" for R4.1's
 // `Action` column and for R4.5's terminate route, and parseAllowActions
 // (cmd/pgsi/enable.go) validates a whole flag value for the CLI.
 //

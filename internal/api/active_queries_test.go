@@ -85,11 +85,13 @@ type stubActiveQueries struct {
 	called        int
 	lastNamespace string
 	lastCluster   string
+	lastQuery     ListQuery
 }
 
-func (st *stubActiveQueries) ActiveQueries(_ context.Context, namespace, cluster string) (dto.ActiveQueriesResponse, error) {
+func (st *stubActiveQueries) ActiveQueries(_ context.Context, namespace, cluster string, q ListQuery) (dto.ActiveQueriesResponse, error) {
 	st.called++
 	st.lastNamespace, st.lastCluster = namespace, cluster
+	st.lastQuery = q
 	return st.resp, st.err
 }
 

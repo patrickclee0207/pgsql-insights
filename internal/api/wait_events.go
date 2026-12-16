@@ -46,7 +46,7 @@
 //
 // The interface is why the last two are separable at all. Every source interface in
 // this package is declared next to its handler — ActiveQueriesSource at
-// active_queries.go:99, EventsSource at events.go:225, TerminateSource at
+// active_queries.go:120, EventsSource at events.go:225, TerminateSource at
 // sessions.go:141, QueryListSource at queries.go:250 — and server.go only declares
 // the field typed by it. So the handler file is the interface's home, the field is
 // server.go's, and neither compiles without the other.
@@ -85,10 +85,20 @@ import (
 // with two documents that already agree.
 const WaitEventsPath = "/api/v1/insights/wait-events"
 
+// waitEventsQuerySpec is this route's R8.4 vocabulary for the shared parser. It
+// names the one sort key active_queries.go declares rather than minting a second
+// "rank" constant (S397, and R16.8's one-copy rule): R4.3's rows are R4.1's top-50
+// cut, so the two routes rank the same rows the same way, and the buckets have no
+// order a client can choose — they are count desc, then type, then event.
+var waitEventsQuerySpec = QuerySpec{
+	Sorts:   []string{SortSessionRank},
+	Default: SortSessionRank,
+}
+
 // WaitEventsSource is the read side of R4.3's rollup as this route needs it:
 // given a cluster, the response body minus its meta.
 //
-// The signature is cmd/pgsi/activity_source.go:476's, verbatim —
+// The signature is cmd/pgsi/activity_source.go:484's, verbatim —
 // `WaitEvents(ctx, namespace, cluster) (dto.WaitEventsResponse, error)` — and it
 // returns the whole response rather than a bucket slice for the reason
 // ActiveQueriesSource returns its whole response rather than a row slice: the
@@ -97,15 +107,19 @@ const WaitEventsPath = "/api/v1/insights/wait-events"
 // receive. The source leaves `meta` zero and the handler fills it, which is the
 // division every other route makes (dto/wait_events.go:135-139 states it for this
 // type specifically).
+//
+// The `q ListQuery` parameter is S397's fix, for the reason ActiveQueriesSource
+// gives: the route had no parsed parameter set to pass down, so R8.4's `?limit=` and
+// `?sort=` were accepted and dropped.
 type WaitEventsSource interface {
-	WaitEvents(ctx context.Context, namespace, cluster string) (dto.WaitEventsResponse, error)
+	WaitEvents(ctx context.Context, namespace, cluster string, q ListQuery) (dto.WaitEventsResponse, error)
 }
 
 // emptyWaitEventsSource is the default, and its answer is an empty rollup over an
 // empty session set.
 //
 // It exists for the same reason emptyActiveQueriesSource exists
-// (active_queries.go:103-117) and for the same reason the keyed routes have their
+// (active_queries.go:124-138) and for the same reason the keyed routes have their
 // own versions: an `api`-only role with no collector has no `pg_stat_activity` to
 // read, and the documented route must still answer. It follows the list routes
 // rather than the keyed ones — "no wait events" is a complete answer to "what is
@@ -115,7 +129,7 @@ type WaitEventsSource interface {
 // The empty response is not a zero value. `buckets` and `sessions` are both
 // initialised to empty rather than nil, because encoding/json renders nil as
 // `null` and dto's contract is that its list fields are never null — dto's own
-// header says it for this type at wait_events.go:142-145 and :156.
+// header says it for this type at wait_events.go:156-159 and :156.
 type emptyWaitEventsSource struct{}
 
 // WaitEvents implements WaitEventsSource by reporting nothing waiting on any
@@ -123,7 +137,7 @@ type emptyWaitEventsSource struct{}
 // emptyActiveQueriesSource gives: a default that knows nothing about the fleet
 // cannot distinguish "no such cluster" from "no sessions", and guessing is
 // costlier than answering empty one round away from the real source.
-func (emptyWaitEventsSource) WaitEvents(_ context.Context, _, _ string) (dto.WaitEventsResponse, error) {
+func (emptyWaitEventsSource) WaitEvents(_ context.Context, _, _ string, _ ListQuery) (dto.WaitEventsResponse, error) {
 	return dto.WaitEventsResponse{
 		Buckets:  []dto.WaitEventBucketView{},
 		Sessions: []dto.SessionView{},
@@ -150,14 +164,14 @@ func (s *Server) waitEventsSource() WaitEventsSource {
 //
 // The field's rule is actionFor's, declared once in actions.go (R16.8's home for
 // the R12.8 vocabulary), and the reason this is a second function rather than a
-// call to active_queries.go:174's applyActions is that the two response types
+// call to active_queries.go:195's applyActions is that the two response types
 // share no type: applyActions walks ActiveQueriesResponse's four sites (data, the
 // scorecard's two pointers, each chain's blocked session and blockers) and this
 // walks WaitEventsResponse's one. The rule is one copy; the walks are per-type,
 // and folding them into one function would mean one function taking two unrelated
 // structs.
 //
-// The handler owns the field and the source does not: activity_source.go:603-610
+// The handler owns the field and the source does not: activity_source.go:616-623
 // says so for both projections it writes ("The `action` column is deliberately not
 // filled here… The handler owns it and fills every copy of it… a projection that
 // set it would be a second answer, and the handler would overwrite it anyway"),
@@ -177,10 +191,12 @@ func applyWaitEventActions(v *dto.WaitEventsResponse, action string) {
 // Readiness /readyz answers, so a server that has not synced cannot answer "no
 // wait events" for a cluster it has not read), then the payload.
 //
-// # The R8.4 parameter set, and the four this route does not take
+// # The R8.4 parameter set, and what this route does with each
 //
-// The sibling route's header (active_queries.go:198-221) argues the case for all
-// seven; this route's answer is the same on six of them and worse on one:
+// The sibling route's header (active_queries.go:219-247) argues the case for all
+// seven, and S397 moved this route's implementation onto the same parser. The
+// reasons the five non-required ones mean nothing here survive below, because
+// validating a parameter and having something to do with it are different things:
 //
 //	namespace, cluster — required, inline rather than $refs, because the rollup is
 //	  computed over one cluster's `pg_stat_activity` read. web/src/routes.ts:245-253
@@ -190,20 +206,22 @@ func applyWaitEventActions(v *dto.WaitEventsResponse, action string) {
 //	  not a scope; the rollup is over the instance's backends.
 //	from, to           — R4.3's rollup is a live snapshot, the same one R4.1's list
 //	  reads. It has no window to name.
-//	limit, sort        — fixed by the collector: the rows are R4.1's top-50 cut
+//	limit, sort        — S397's pair. The rows are R4.1's top-50 cut
 //	  (collector.TopSessions, activity.go:801) and the buckets are ordered count
-//	  desc, then type, then event (activity.go:713).
+//	  desc, then type, then event (activity.go:713), so `sort` has the one legal
+//	  value active_queries.go declares and `limit` is now passed to the source,
+//	  which cuts `sessions` to it while `buckets` keeps counting every backend.
 //
 // `meta.total` follows the package convention — `total = len(sessions)`,
 // `truncated = false`, empty cursor — the three fields every other list route
-// sets the same way (active_queries.go:259-261) and the value the fixture shows
+// sets the same way (active_queries.go:295-297) and the value the fixture shows
 // (4 sessions, `meta.total: 4`). It is not the count the rollup was computed
 // over: R4.1's top-50 cut caps `sessions` at 50 rows while the buckets count
 // every backend. The field that carries the pre-cut count is
 // dto.WaitEventsResponse.PreCutSessions (dto/wait_events.go:163-171), which the
 // source sets and this handler passes through untouched — this route has no
 // scorecard, so where ActiveQueriesResponse answers with `scorecard.total`
-// (active_queries.go:218-221) this one has its own field.
+// (active_queries.go:243-247) this one has its own field.
 func (s *Server) handleWaitEvents(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	namespace := strings.TrimSpace(q.Get("namespace"))
@@ -214,13 +232,22 @@ func (s *Server) handleWaitEvents(w http.ResponseWriter, r *http.Request) {
 				"cluster's pg_stat_activity read, so the route names a cluster and cannot answer for the fleet"))
 		return
 	}
+	// S397: the rest of R8.4's set goes through the shared parser, with the required
+	// pair checked first for the reason handleActiveQueries gives, and the parsed
+	// pair written back so the source is handed the trimmed values.
+	lq, err := parseListQuery(q, waitEventsQuerySpec)
+	if err != nil {
+		writeErrorBody(w, http.StatusBadRequest, dto.NewError(dto.ErrInvalidRequest, err.Error()))
+		return
+	}
+	lq.Namespace, lq.Cluster = namespace, cluster
 	if !s.readiness.Ready() {
 		writeErrorBody(w, http.StatusServiceUnavailable,
 			dto.NewError(dto.ErrNotReady, "discovery has not completed its first sync"))
 		return
 	}
 
-	resp, err := s.waitEventsSource().WaitEvents(r.Context(), namespace, cluster)
+	resp, err := s.waitEventsSource().WaitEvents(r.Context(), namespace, cluster, lq)
 	if err != nil {
 		writeErrorBody(w, http.StatusServiceUnavailable,
 			dto.NewError(dto.ErrUnavailable, fmt.Sprintf("wait events are not readable: %v", err)))

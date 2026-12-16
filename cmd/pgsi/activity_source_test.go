@@ -16,6 +16,14 @@ import (
 	"github.com/syst-m/pgsql-insights/internal/kube"
 )
 
+// listQueryFor is the api.ListQuery the session-source tests hand the two
+// parameterised methods for a target they name: the pair itself, at
+// api.DefaultLimit. S397 added the parameter; a test that wants another page size
+// builds the struct inline rather than calling this.
+func listQueryFor(namespace, cluster string) api.ListQuery {
+	return api.ListQuery{Namespace: namespace, Cluster: cluster, Limit: api.DefaultLimit}
+}
+
 // The fakes in this file answer; the fake in main_test.go does not.
 //
 // `fakeSQLOpener` (`cmd/pgsi/main_test.go:21`) exists to be non-nil — its Begin
@@ -247,7 +255,7 @@ func TestActivitySourceActiveQueriesReturnsTheCollectorsRows(t *testing.T) {
 
 	// The action column is the handler's, not the projection's, and the wired server
 	// has to show it: a blank `action` on a row from a server that allows terminate
-	// is the second-copy failure active_queries.go:174's walk exists to prevent.
+	// is the second-copy failure active_queries.go:195's walk exists to prevent.
 	if got.Data[0].Action != api.ActionNameTerminate {
 		t.Errorf("data[0].action = %q, want %q (applyActions must fill every copy on a server that allows the action)",
 			got.Data[0].Action, api.ActionNameTerminate)
@@ -272,7 +280,7 @@ func TestActivitySourceActiveQueriesReturnsTheCollectorsRows(t *testing.T) {
 // rule (`internal/collector/activity.go:697`) and the chart's, enforced here in
 // the only place both keys are built. And the opener call count is asserted
 // because the method's whole claim is one read
-// (`cmd/pgsi/activity_source.go:339`): a WaitEvents that queried once per key
+// (`cmd/pgsi/activity_source.go:344`): a WaitEvents that queried once per key
 // would return a body whose cells and rows came from two different snapshots,
 // which is the failure the sibling projection exists to prevent.
 func TestActivitySourceWaitEventsRollsUpTheRowsItRead(t *testing.T) {
@@ -308,7 +316,7 @@ func TestActivitySourceWaitEventsRollsUpTheRowsItRead(t *testing.T) {
 		opener, collector.SQLConfig{}, staticTargets(testPrimary), nil,
 	)
 
-	got, err := src.WaitEvents(context.Background(), testPrimary.Namespace, testPrimary.Cluster)
+	got, err := src.WaitEvents(context.Background(), testPrimary.Namespace, testPrimary.Cluster, listQueryFor(testPrimary.Namespace, testPrimary.Cluster))
 	if err != nil {
 		t.Fatalf("WaitEvents: %v", err)
 	}
@@ -427,7 +435,7 @@ func TestProjectSessionCopiesEveryField(t *testing.T) {
 	// The scorecard's two pointer fields, and the aliasing rule. projectScorecard
 	// copies through a local and takes the local's address; taking the address of the
 	// collector's own element would let the handler's later write to `action`
-	// (active_queries.go:180) mutate a collector value.
+	// (active_queries.go:201) mutate a collector value.
 	sc := projectScorecard(collector.Summarize(sessions), nil)
 	if sc.LongestQuery == nil {
 		t.Fatal("scorecard.longestQuery is nil, want the one active session")
@@ -445,7 +453,7 @@ func TestProjectSessionCopiesEveryField(t *testing.T) {
 // TestActivitySourceUnknownClusterAnswersEmpty pins the list-route rule for the one
 // input the collector cannot be asked about: a cluster this process has never seen.
 //
-// The rule and its reason are `internal/api/active_queries.go:103-112`'s — a
+// The rule and its reason are `internal/api/active_queries.go:124-133`'s — a
 // cluster with no backends is a cluster that exists, so the answer is "no sessions"
 // and not an error — and it is why `probePresenceSource`
 // (`internal/api/probe_presence.go:112`) returns nil for the same input. The keyed
@@ -470,7 +478,7 @@ func TestActivitySourceUnknownClusterAnswersEmpty(t *testing.T) {
 		opener, collector.SQLConfig{}, staticTargets(testPrimary), nil,
 	)
 
-	got, err := src.ActiveQueries(context.Background(), "other", "cluster")
+	got, err := src.ActiveQueries(context.Background(), "other", "cluster", listQueryFor("other", "cluster"))
 	if err != nil {
 		t.Fatalf("ActiveQueries(unknown cluster) = %v, want nil (the list route answers empty for a target it does not have)", err)
 	}
@@ -576,7 +584,7 @@ func TestActivitySourceFillsR47Fingerprint(t *testing.T) {
 		opener, collector.SQLConfig{}, staticTargets(testPrimary), ids,
 	)
 
-	got, err := src.ActiveQueries(context.Background(), testPrimary.Namespace, testPrimary.Cluster)
+	got, err := src.ActiveQueries(context.Background(), testPrimary.Namespace, testPrimary.Cluster, listQueryFor(testPrimary.Namespace, testPrimary.Cluster))
 	if err != nil {
 		t.Fatalf("ActiveQueries: %v", err)
 	}
@@ -641,7 +649,7 @@ func TestActivitySourceFingerprintFailureIsFatal(t *testing.T) {
 		&stubQueryIDs{err: boom},
 	)
 
-	got, err := src.ActiveQueries(context.Background(), testPrimary.Namespace, testPrimary.Cluster)
+	got, err := src.ActiveQueries(context.Background(), testPrimary.Namespace, testPrimary.Cluster, listQueryFor(testPrimary.Namespace, testPrimary.Cluster))
 	if !errors.Is(err, boom) {
 		t.Fatalf("ActiveQueries err = %v, want it to wrap %v", err, boom)
 	}

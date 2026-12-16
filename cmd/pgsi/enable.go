@@ -72,7 +72,7 @@ import (
 //
 // It lives here because this is the package that parses the flag, and because the
 // two consumers ask different questions: the API asks "is this one action allowed"
-// (`internal/api/active_queries.go:158`), which needs a membership test, while
+// (`internal/api/active_queries.go:179`), which needs a membership test, while
 // parseAllowActions needs the whole set to validate a name it has never seen.
 //
 // The set itself is api.KnownActions (`internal/api/actions.go:69`) — the single
@@ -127,7 +127,7 @@ func parseAllowActions(v string) ([]string, error) {
 }
 
 // actionAllowed is the gate question this command asks: may this process perform
-// `action`. It is the same membership test `internal/api/active_queries.go:158` runs for R4.1's
+// `action`. It is the same membership test `internal/api/active_queries.go:179` runs for R4.1's
 // Action column, reached from the other side — that one returns the column's value
 // ("terminate" or "disabled"), this one returns a bool for a command that has to
 // choose between applying a patch and refusing.

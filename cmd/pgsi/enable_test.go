@@ -98,7 +98,7 @@ func TestParseAllowActions(t *testing.T) {
 // Both names are A2's now (`internal/api/actions.go:47` and `:62`) and
 // api.KnownActions (`:69`) is the set this file aliases, so the two lists this test
 // compared collapsed into one declaration — which is the fix the test was written
-// to make unnecessary. The API's actionFor (`internal/api/active_queries.go:158`)
+// to make unnecessary. The API's actionFor (`internal/api/active_queries.go:179`)
 // answers for the first name, runEnable's gate for the second, and both read one
 // []string off api.Config. If a name were in one list and not the other, the flag
 // would accept an action no handler implements, or refuse one that does — and no
