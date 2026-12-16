@@ -376,7 +376,7 @@ agent. **No phase starts before the previous phase's validation entry is written
 `IMPLEMENTATION.md`** (R14.2) — 1a and 1b are one phase with two owners, so they share a single
 validation entry covering both halves.
 
-### 7.1 Agent allocation (the brief's hard constraint: 4 subagents max — 2 opus + 2 sonnet, amended to 6 — 3 opus + 3 sonnet on 2026-11-22, to 4 including the session on 2026-12-05, back to 6 on 2026-12-11, and to 2 — 1 opus + 1 sonnet, the session uncounted — on 2026-12-15)
+### 7.1 Agent allocation (the brief's hard constraint: 4 subagents max — 2 opus + 2 sonnet, amended to 6 — 3 opus + 3 sonnet on 2026-11-22, to 4 including the session on 2026-12-05, back to 6 on 2026-12-11, to 2 — 1 opus + 1 sonnet, the session uncounted — on 2026-12-15, and to 1 opus + 2–3 sonnets, the session still uncounted, on 2026-12-16)
 
 | Slot | Model | Spawned as | Now owns |
 |---|---|---|---|

@@ -38,7 +38,7 @@ anything.
 
 ---
 
-## 2. The agent roster (cap: 2 spawned subagents — 1 opus + 1 sonnet, the coordinator session not counted; amended from 6 on 2026-12-05, back to 6 on 2026-12-11, and to 2 spawned on 2026-12-15)
+## 2. The agent roster (cap: 1 opus + 2–3 sonnets, the coordinator session not counted; amended from 6 on 2026-12-05, back to 6 on 2026-12-11, to 2 spawned on 2026-12-15, and to 1 opus + 2–3 sonnets on 2026-12-16)
 
 The roster table that used to sit here is in [docs/agents.md](docs/agents.md) §3, beside
 the cap (§1), the saturation rule (§2), the per-slot charters (§4) and the shared operating

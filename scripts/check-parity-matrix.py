@@ -1053,7 +1053,7 @@ UNREVVED_GENERATED_BASELINE = {
     "web/src/pages/Poolers.tsx": 0,                     # A6, relative spelling (S408)
     "web/src/pages/Alerts.tsx": 0,                      # A6, relative spelling (S408)
     "web/src/pages/Poolers.test.tsx": 0, "web/src/pages/Alerts.test.tsx": 0,   # A6 (S408)
-    "docs/reviews/finding-index.md": 3,                 # A3 (S409/S412 rows, S415)
+    "docs/reviews/finding-index.md": 1,                 # A3 (S412 row; S409 revved by dfd1d3a)
 }
 ug_actual = {}
 for _f, _n, _k, _p, _s, _e, _h, _rv, _off in path_citations(root, files_all):
