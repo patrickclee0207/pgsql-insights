@@ -165,7 +165,7 @@ export const FIXTURE_USERS: Envelope<UserView> = apiUsersJson;
 export const FIXTURE_CLIENT_ADDRESSES: Envelope<ClientAddressView> = apiClientAddressesJson;
 
 /** GET /api/v1/poolers — R8.2's pgbouncer poolers, flattened out of the cluster
- *  nesting (`api/openapi.yaml:969` `listPoolers`, `da2d4dc`). One row and
+ *  nesting (`0147824:api/openapi.yaml:969` `listPoolers`, `da2d4dc`). One row and
  *  `meta.total: 1` equal to `data.length`, so the page is whole — the pairing
  *  every envelope fixture is asserted on rather than trusted. Assigned, not
  *  cast: the same one-line drift check `FIXTURE_ENVELOPE` is, so a json tag
@@ -179,14 +179,14 @@ export const FIXTURE_POOLERS: Envelope<PoolerView> = apiPoolersJson;
 
 /** GET /api/v1/insights/system — R5.3's four OS families and R5.2's ten DB ones,
  *  one row each. `network` carries `value: null` so the nullable case is in the
- *  fixture and not only in the type (`api/openapi.yaml:5793` marks it nullable for
+ *  fixture and not only in the type (`0cced62:api/openapi.yaml:5793` marks it nullable for
  *  the same reason); the Go side byte-compares the same file in
  *  `TestSystemFixtureIsCanonical` (dto/system_test.go:135). */
 export const FIXTURE_SYSTEM: Envelope<SystemGroupView> = apiSystemJson;
 
 /** GET /api/v1/events — R5.9's timeline, R8.2's last catalogue row, served by
- *  `17abc98` (`api/openapi.yaml:2666`, whose response `$ref`s the
- *  `EventsEnvelope` at `api/openapi.yaml:6249`). Five rows, one per
+ *  `17abc98` (`17abc98:api/openapi.yaml:2666`, whose response `$ref`s the
+ *  `EventsEnvelope` at `17abc98:api/openapi.yaml:6249`). Five rows, one per
  *  `EventClass`, newest first, and `meta.total: 5` equal to `data.length` — the
  *  pairing every envelope fixture is asserted on rather than trusted. Assigned,
  *  not cast: the same one-line drift check `FIXTURE_ENVELOPE` is, so a json tag
@@ -350,7 +350,7 @@ export const FIXTURE_UNAVAILABLE: FleetResponse =
 /* ── the PromQL pair (R8.3) ─────────────────────────────────────────────────── */
 
 /** The `/metrics/query` fixture: the published example at
- *  `api/openapi.yaml:1254-1263`, written out in TS.
+ *  `d72e464:api/openapi.yaml:1254-1263`, written out in TS.
  *
  *  There is no `testdata/api/metrics-query.json` — the Go side has not minted
  *  one — so this is the *other* pin pattern the file already uses.
@@ -406,8 +406,8 @@ const POOLER_LABELS: Record<string, string> = {
  *  `__name__` is here because a recorded series always carries it — the
  *  catalogue's entries are recording rules (`internal/api/promql_catalogue.go:417`
  *  is the one R6.2's row names) and Prometheus puts the rule's output name in
- *  the label set. The two published examples omit it (`api/openapi.yaml:1258-1262`
- *  and `api/openapi.yaml:1378-1383`), which is why `Poolers.tsx`'s `seriesFor`
+ *  the label set. The two published examples omit it (`d72e464:api/openapi.yaml:1258-1262`
+ *  and `d72e464:api/openapi.yaml:1378-1383`), which is why `Poolers.tsx`'s `seriesFor`
  *  falls back to the lone series when a response has one and no `__name__`
  *  rather than requiring the label. */
 function poolerSeries(name: string, end: number, values: readonly string[]): PromQLSeries {
@@ -421,7 +421,7 @@ function poolerSeries(name: string, end: number, values: readonly string[]): Pro
 
 /** The `/metrics/system` fixture, and the reason it is a matrix.
  *
- *  The published example (`api/openapi.yaml:1374-1384`) is a one-point vector —
+ *  The published example (`d72e464:api/openapi.yaml:1374-1384`) is a one-point vector —
  *  `open-webui-pg`'s `pgsi_cnpg_pg_status` value, one sample. R10.11 asks for
  *  *charts*, and a chart needs a range, so this fixture is the range form of the
  *  same shape: `resultType: matrix`, and each series carries `values` instead of
@@ -430,8 +430,8 @@ function poolerSeries(name: string, end: number, values: readonly string[]): Pro
  *
  *  Nine series, and the nine are not a free choice: they are the four
  *  `pgbouncer_pools_*` families the route's own `x-promql-catalogue` lists at
- *  `api/openapi.yaml:1320-1323` and the five `pgbouncer_stats_total_*` families
- *  it lists at `api/openapi.yaml:1334-1338` — which is exactly R6.2's metric set
+ *  `d72e464:api/openapi.yaml:1320-1323` and the five `pgbouncer_stats_total_*` families
+ *  it lists at `d72e464:api/openapi.yaml:1334-1338` — which is exactly R6.2's metric set
  *  (utilisation) and R6.3's (throughput), and therefore exactly the chart set
  *  R10.11 renders. The values are the fixture's own, chosen to be internally
  *  consistent with the pooler's parameters in `poolers.json`: six hourly points
@@ -480,7 +480,7 @@ export const FIXTURE_METRICS_SYSTEM: PromQLQueryResponse = {
  *  sample, which is what an instant evaluation of a rule's `expr` returns.
  *
  *  The labels are the cluster pair and nothing else — the shape the published
- *  examples use (`api/openapi.yaml:1258-1262`). No `__name__`: a rule's `expr`
+ *  examples use (`d72e464:api/openapi.yaml:1258-1262`). No `__name__`: a rule's `expr`
  *  is an expression, not necessarily a recorded series, and `deriveAlertState`
  *  keys off the Record, not the labels. */
 function promqlVector(labels: Record<string, string>, at: number, value: string): PromQLQueryResponse {

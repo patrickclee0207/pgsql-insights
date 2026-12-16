@@ -566,7 +566,7 @@ export async function fetchTags(
  *  envelope instantiation only where Go names one too — `QuerySeriesEnvelope`
  *  mirrors `internal/api/series.go:96`'s alias, and it is the one of the document's eight
  *  `*Envelope` schemas with a TS counterpart. `dto` has no `PoolerEnvelope`
- *  alias (`api/openapi.yaml:4143` says so in as many words: the schema exists
+ *  alias (`17abc98:api/openapi.yaml:4143` says so in as many words: the schema exists
  *  because OpenAPI 3.0 cannot `$ref` a generic), so minting a `PoolersResponse`
  *  here would be the invention `TerminateResponse`'s header forbids — a name
  *  invented on this side for a body the contract never names — and
@@ -706,7 +706,7 @@ export async function terminateSession(
 /* ── the databases route ──────────────────────────────────────────────────── */
 
 /** `GET /api/v1/insights/databases` — R3.7's by-database rollup over HTTP,
- *  R10.3's Databases tab (`api/openapi.yaml:2142`).
+ *  R10.3's Databases tab (`5f660ba:api/openapi.yaml:2142`).
  *
  *  The first of three dimensions.go fetchers, and the last published list route
  *  to get one. The route has had a Go handler since `0147824`, a document entry
@@ -766,7 +766,7 @@ export async function fetchDatabases(
 /* ── the users route ──────────────────────────────────────────────────────── */
 
 /** `GET /api/v1/insights/users` — R3.7's by-user rollup over HTTP, R10.3's Users
- *  tab (`api/openapi.yaml:2149`).
+ *  tab (`0147824:api/openapi.yaml:2149`).
  *
  *  Same shape as `fetchDatabases:744`, which carries the reasoning for the pair:
  *  the generic envelope written inline because `dto` names no `UsersEnvelope`
@@ -776,7 +776,7 @@ export async function fetchDatabases(
  *
  *  The one spelling note worth carrying here, because it is the field a caller
  *  gets wrong: the param and the row key are `userName`, not `user`. The route's
- *  own description at `api/openapi.yaml:2163-2164` settles it — the field names
+ *  own description at `0147824:api/openapi.yaml:2163-2164` settles it — the field names
  *  the `pg_roles`/`pg_stat_activity` role column, `TagView`'s `user` is the other
  *  vocabulary's spelling of the same idea, and the entry keeps both because two
  *  strings answer two questions. A caller that passes `{ user: "app" }` to this
@@ -811,14 +811,14 @@ export async function fetchUsers(
 /* ── the client-addresses route ───────────────────────────────────────────── */
 
 /** `GET /api/v1/insights/client-addresses` — R3.7's by-client-address rollup
- *  over HTTP, R10.3's Client Addresses tab (`api/openapi.yaml:2273`).
+ *  over HTTP, R10.3's Client Addresses tab (`0147824:api/openapi.yaml:2273`).
  *
  *  The third dimensions.go fetcher, same shape as `fetchDatabases:744` and
  *  `fetchUsers:790`; the sort keys are the ten json tags starting at
  *  `clientAddress` (`internal/api/dto/dimensions.go:133`).
  *
- *  This is R6.4's (b) — the dimension the entry at `api/openapi.yaml:2291-2292`
- *  quotes Cloud SQL as modelling separately — and `api/openapi.yaml:2295-2297` is
+ *  This is R6.4's (b) — the dimension the entry at `0147824:api/openapi.yaml:2291-2292`
+ *  quotes Cloud SQL as modelling separately — and `0147824:api/openapi.yaml:2295-2297` is
  *  explicit that whether a row's address is a real IP, the literal `local`, or
  *  absent is decided by `--pooler-attribution` when the rows are produced, not
  *  here. So this fetcher's job is the envelope and nothing else: no address
@@ -861,8 +861,8 @@ export async function fetchClientAddresses(
  *  contract names them.
  *
  *  One type for two routes because the two routes publish one identical list:
- *  `/metrics/query`'s `parameters:` at `api/openapi.yaml:1240-1245` and
- *  `/metrics/system`'s at `api/openapi.yaml:1362-1367` are the same five `$ref`s
+ *  `/metrics/query`'s `parameters:` at `d72e464:api/openapi.yaml:1240-1245` and
+ *  `/metrics/system`'s at `d72e464:api/openapi.yaml:1362-1367` are the same five `$ref`s
  *  in the same order (`PromQLQuery`, `Parent`, `Resource`, `StartTime`,
  *  `EndTime`), so a second type would be a second copy of a published contract
  *  with nothing in it that differs — the thing R16.8 exists to stop. The
@@ -872,7 +872,7 @@ export async function fetchClientAddresses(
  *
  *  `promqlQuery` is required (the route's only required param) and its value is
  *  a catalogue name from the route's own `x-promql-catalogue` list or the exact
- *  PromQL behind one — `api/openapi.yaml:1237` says so for `/metrics/query`, and
+ *  PromQL behind one — `d72e464:api/openapi.yaml:1237` says so for `/metrics/query`, and
  *  anything else is 404 `PromQLUnavailable` unless a Prometheus is configured.
  *  `parent`/`resource` are the cluster pair every R8.3 read is scoped to, in the
  *  same shape `clusterPairFrom` already produces for the envelope routes. */
@@ -890,7 +890,7 @@ export type MetricsSystemParams = MetricsQueryParams;
 
 /** `GET /api/v1/metrics/query` — R8.3's first half: the query-side PromQL
  *  surface, whose catalogue is the per-query (top-N) rollups plus the derived
- *  cache-hit ratio (`api/openapi.yaml:1236`).
+ *  cache-hit ratio (`d72e464:api/openapi.yaml:1236`).
  *
  *  The pgbouncer families are *not* in this route's catalogue — they are
  *  catalogued under `/metrics/system` — so a page that wants pooler metrics
@@ -905,7 +905,7 @@ export async function fetchMetricsQuery(
     // Params ignored on this arm, as every fixture arm ignores them: one
     // fixture per route, and there is no `testdata/api/metrics-query.json` —
     // fixtures.ts composes both from the published examples
-    // (`api/openapi.yaml:1254-1263` here, `api/openapi.yaml:1374-1384` for the
+    // (`d72e464:api/openapi.yaml:1254-1263` here, `d72e464:api/openapi.yaml:1374-1384` for the
     // system half), which is the inlined-example pattern `client.test.ts`
     // documents for `QuerySeriesEnvelope` until the Go side mints the files.
     await delay(cfg);
@@ -917,12 +917,12 @@ export async function fetchMetricsQuery(
 
 /** `GET /api/v1/metrics/system` — R8.3's second half: R9.7's system family,
  *  which is R5.2's DB metric set plus the parsed `cnpg_*` values re-exported
- *  under `pgsi_` (`api/openapi.yaml:1485-1487`).
+ *  under `pgsi_` (`33c8834:api/openapi.yaml:1485-1487`).
  *
  *  This is the route the Poolers page (R10.11) reads its charts from: the four
  *  `pgbouncer_pools_*` and five `pgbouncer_stats_total_*` families R6.1/R6.3
  *  name are in this route's `x-promql-catalogue` at
- *  `api/openapi.yaml:1320-1323` and `api/openapi.yaml:1334-1338`, not in
+ *  `d72e464:api/openapi.yaml:1320-1323` and `d72e464:api/openapi.yaml:1334-1338`, not in
  *  `/metrics/query`'s. */
 export async function fetchMetricsSystem(
   cfg: ClientConfig,
@@ -941,7 +941,7 @@ export async function fetchMetricsSystem(
 /* ── the events route ─────────────────────────────────────────────────────── */
 
 /** R8.4's eight, `$ref`'d from `components/parameters` at
- *  `api/openapi.yaml:2712-2719`, every one of them `required: false`. That is
+ *  `17abc98:api/openapi.yaml:2712-2719`, every one of them `required: false`. That is
  *  this route's decision and not a default inherited from the component:
  *  `internal/api/events.go:140` says so in as many words — "the route takes all
  *  eight shared parameters with none inlined as required" — because a
@@ -957,7 +957,7 @@ export async function fetchMetricsSystem(
  *  exactly the five `EventView` json tags, `class`, `at`, `reason`, `subject`,
  *  `detail`, curated by being the field list — where poolers' spec lists seven
  *  and databases' ten. `sort` stays a plain string for the reason
- *  `QueryListParams:351` gives: the `Sort` component (`api/openapi.yaml:3319`)
+ *  `QueryListParams:351` gives: the `Sort` component (`17abc98:api/openapi.yaml:3319`)
  *  is `type: string` with no `enum:`, so an enum here would be stricter than the
  *  published contract, and the route's default (`-at`, newest first, from
  *  `internal/api/events.go:130-131`) is the server's, not something this side
@@ -974,7 +974,7 @@ export type EventsParams = {
 };
 
 /** `GET /api/v1/events` — R5.9's timeline, R8.2's last catalogue row, served by
- *  `17abc98` (`api/openapi.yaml:2666`).
+ *  `17abc98` (`17abc98:api/openapi.yaml:2666`).
  *
  *  The body is the generic `Envelope<EventView>` and this signature says so
  *  inline. Go does name an alias for it — `internal/api/events.go:99`'s
@@ -1019,7 +1019,7 @@ export type QueryPlansParams = {
 };
 
 /** `GET /api/v1/insights/queries/{fingerprint}/plans` — R3.10's captured plans.
- *  The entry is `api/openapi.yaml:1902` (`operationId: getQueryPlans`); the
+ *  The entry is `1c78f88:api/openapi.yaml:1902` (`operationId: getQueryPlans`); the
  *  handler stopped answering from `internal/api/query_plans.go:130`'s
  *  `emptyQueryPlansSource` when `74c0cd7` added `internal/store/query_plans.go`
  *  and `cmd/pgsi/main.go:913` assigned it to `Config.QueryPlans`, which is what
@@ -1028,9 +1028,9 @@ export type QueryPlansParams = {
  *  `QueryPlansParams` is its own type and not an alias of `QueryDetailParams`
  *  (`fetchQueryDetail:408`'s params), even though all three fields match. The two
  *  routes are separate contract entries and this one's `namespace` is
- *  `required: true` (`api/openapi.yaml:1962-1969`) — inline rather than a `$ref`
+ *  `required: true` (`1c78f88:api/openapi.yaml:1962-1969`) — inline rather than a `$ref`
  *  "because the shared Namespace and Cluster components say `required: false` and
- *  this route requires both" (`api/openapi.yaml:1941-1942`) — while
+ *  this route requires both" (`1c78f88:api/openapi.yaml:1941-1942`) — while
  *  `QueryListParams` makes all eight of its params optional. An alias would fuse
  *  two param shapes that evolve apart the day one route gains a `limit`;
  *  `TagsParams`/`QueryListParams` are the precedent for two same-shaped types
@@ -1038,7 +1038,7 @@ export type QueryPlansParams = {
  *
  *  The return is the generic `Envelope<PlanSampleView>` written inline, the way
  *  `fetchEvents:1001` writes `Envelope<EventView>` and declines the Go alias:
- *  `api/openapi.yaml:5148`'s `QueryPlansEnvelope` exists only so the document has
+ *  `1c78f88:api/openapi.yaml:5148`'s `QueryPlansEnvelope` exists only so the document has
  *  something to `$ref`, and a TS alias over `Envelope<T>` would be a second
  *  hand-written copy of R8.4's envelope.
  *

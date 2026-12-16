@@ -399,7 +399,7 @@ describe("parseQuerySeries", () => {
     // payload where both nullable fields carry values. R8.3's ruling at
     // `7cecc49` (A1's `d0ea2c4`) made `lockTimeSeconds` and `ioTimeSeconds`
     // `*float64` — `dto/series.go:75-76`, `nullable: true` at
-    // `api/openapi.yaml:2958` and `:2968` — so a fingerprint with no lock waits
+    // `ae05c96:api/openapi.yaml:2958` and `:2968` — so a fingerprint with no lock waits
     // answers with a null, and until this commit that response failed the parse:
     // `typeof null === "object"`, which is not `"number"`.
     const point = { ...EXAMPLE.points[0]!, lockTimeSeconds: null, ioTimeSeconds: null };
@@ -407,7 +407,7 @@ describe("parseQuerySeries", () => {
   });
 
   it("checks ioTimeSeconds, the field this parser never checked", () => {
-    // `dto/series.go:69-76` declares seven fields and `api/openapi.yaml:2930-2937`
+    // `dto/series.go:69-76` declares seven fields and `ae05c96:api/openapi.yaml:2930-2937`
     // requires seven; the parser checked six, and `ioTimeSeconds` was the
     // missing one (A2 filed it). Before this commit a point with no
     // `ioTimeSeconds` key parsed, and the returned row asserted a field its own
@@ -2130,7 +2130,7 @@ describe("parsePlanSampleView", () => {
   });
 
   it("enforces the one cross-field rule the contract states in words", () => {
-    // `api/openapi.yaml:5244-5247`: "Present whenever there is a plan; its
+    // `1c78f88:api/openapi.yaml:5244-5247`: "Present whenever there is a plan; its
     // absence on an available plan is a bug, not a state." The type cannot carry
     // it — `planHash?: string` says nothing about *when* it is required — so the
     // parser enforces it and this test is what makes that true rather than merely
@@ -2165,10 +2165,10 @@ describe("fetchQueryPlans", () => {
   it("puts the fingerprint in the path and the scope in the query string", async () => {
     stub(FIXTURE_QUERY_PLANS);
     await fetchQueryPlans(http, params);
-    // The route's own `parameters:` list (`api/openapi.yaml:1953-1976`) and not a
+    // The route's own `parameters:` list (`1c78f88:api/openapi.yaml:1953-1976`) and not a
     // shape invented here: the fingerprint is the `{fingerprint}` path segment and
     // namespace+cluster are query params, `namespace` required inline
-    // (`api/openapi.yaml:1962-1969`) because the shared component is optional.
+    // (`1c78f88:api/openapi.yaml:1962-1969`) because the shared component is optional.
     // R3.4 makes a fingerprint canonical only *within* a cluster, so the pair is
     // part of the address rather than a filter on it — the same split
     // `web/src/api/client.ts:408` makes for the detail route.

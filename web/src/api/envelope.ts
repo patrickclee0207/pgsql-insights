@@ -200,7 +200,7 @@ export function parseClusterView(raw: unknown): ClusterView {
 
 /** Check one pooler row and name it in the error.
  *
- *  The row type of `GET /api/v1/poolers` (R8.2, `api/openapi.yaml:969`
+ *  The row type of `GET /api/v1/poolers` (R8.2, `0147824:api/openapi.yaml:969`
  *  `listPoolers`, `da2d4dc`). `parseClusterView:146` requires `poolers` as an
  *  array and never opens it — the rule `parseQuerySeries:574` states and
  *  `parseClusterView`'s own `instanceList` follows — so this is the first place
@@ -409,10 +409,10 @@ export function parseQueryDetailView(raw: unknown): QueryDetailView {
  *
  *  Required and nullable are two questions, and this note used to answer the
  *  first with the second. `dto/series.go:69-76` declares seven fields, every one
- *  with a plain json tag and no `omitempty`, and `api/openapi.yaml:2930-2937`
+ *  with a plain json tag and no `omitempty`, and `ae05c96:api/openapi.yaml:2930-2937`
  *  lists all seven under `required` — so an absent key is a contract break for
  *  every field. Two of the seven are separately marked `nullable: true`
- *  (`api/openapi.yaml:2958` and `:2968`), because R8.3's ruling at `7cecc49` —
+ *  (`ae05c96:api/openapi.yaml:2958` and `:2968`), because R8.3's ruling at `7cecc49` —
  *  shipped in Go by A1's `d0ea2c4` — made `lockTimeSeconds` and `ioTimeSeconds`
  *  `*float64` (`dto/series.go:75-76`): the wire says "no value" with `null`, not
  *  with a sentinel number. So a null is a contract break for five fields and the
@@ -562,7 +562,7 @@ export function parseTagView(raw: unknown): TagView {
  *
  *  The first of the three `dto/dimensions.go` parsers, and the last published row
  *  type to get one. `web/src/api/types.ts:934` has had the type and `web/src/api/fixtures.ts:152` the
- *  fixture since the fixture set landed, and `api/openapi.yaml:2142` has carried
+ *  fixture since the fixture set landed, and `5f660ba:api/openapi.yaml:2142` has carried
  *  `x-status: implemented` since the Go handler did — but `parseEnvelope` had no
  *  parser for the payload, so the route's only client-side type check was the
  *  cast this module exists to remove.
@@ -1068,7 +1068,7 @@ export function parseExtensionPresenceView(raw: unknown): ExtensionPresenceView 
 /** Check the body of `GET /api/v1/insights/queries` — the third named, non-envelope
  *  body this file validates, after `web/src/api/envelope.ts:956` (`parseActiveQueriesResponse`) and
  *  `web/src/api/envelope.ts:1003` (`parseTerminateResponse`). The route's body is `dto.QueriesResponse`
- *  (`api/openapi.yaml:4613`), which replaced the `QueriesEnvelope` alias over
+ *  (`17abc98:api/openapi.yaml:4613`), which replaced the `QueriesEnvelope` alias over
  *  `dto.Envelope[dto.QueryView]` because "a route with a named struct has a name
  *  already, so keeping both would be two names for one body".
  *
@@ -1165,7 +1165,7 @@ export function parsePromQLQueryResponse(raw: unknown): PromQLQueryResponse {
  *
  *  Go holds the body as `json.RawMessage` (`internal/api/promql.go:120`) and the
  *  schema narrows it to `oneOf: [array of PromQLSeries, number, string]`
- *  (`api/openapi.yaml:4081-4086`); `types.ts` mirrors that union, and this is the
+ *  (`d72e464:api/openapi.yaml:4081-4086`); `types.ts` mirrors that union, and this is the
  *  check that the mirror is honest — anything else is a contract break, not a
  *  shape to be forgiving about. */
 function parsePromQLResult(raw: unknown): PromQLResult {
@@ -1233,7 +1233,7 @@ function parsePromQLSeries(raw: unknown, index: number): PromQLSeries {
 }
 
 /** The `[unix_seconds, "value"]` tuple (`internal/api/promql.go:146`,
- *  `api/openapi.yaml:4120`). Go marshals a struct into this array; here the array
+ *  `d72e464:api/openapi.yaml:4120`). Go marshals a struct into this array; here the array
  *  *is* the type, so the check is length and element types. The value stays a
  *  `string`, not a `number` — see the note on `SamplePair` in `types.ts`. */
 function parseSamplePair(raw: unknown, where: string): SamplePair {
@@ -1252,7 +1252,7 @@ function parseSamplePair(raw: unknown, where: string): SamplePair {
 
 /** Check one `/api/v1/events` row and name it in the error.
  *
- *  The row type of R5.9's timeline (`api/openapi.yaml:6962`'s `EventView`,
+ *  The row type of R5.9's timeline (`33c8834:api/openapi.yaml:6962`'s `EventView`,
  *  served by `17abc98`). All five of `dto.EventView`'s json tags are
  *  non-`omitempty` — `internal/api/dto/events.go:44-51` says so in as many
  *  words, and the reason is the `subject: ""` case: an omitted subject means
@@ -1335,10 +1335,10 @@ export function parseEventView(raw: unknown): EventView {
  *  required, `sql`, `plan`, `planHash` and `message` all have one and are
  *  type-checked only when present — the `require`/`requireIfPresent` split
  *  `parsePoolerView:219` documents. The document agrees in its own vocabulary:
- *  `api/openapi.yaml:5202` is `required: [capturedAt, method, availability]`.
+ *  `1c78f88:api/openapi.yaml:5202` is `required: [capturedAt, method, availability]`.
  *
  *  `method` and `availability` are checked as strings and not against the
- *  published enums (`api/openapi.yaml:5211-5218` and `api/openapi.yaml:5219-5226`),
+ *  published enums (`1c78f88:api/openapi.yaml:5211-5218` and `1c78f88:api/openapi.yaml:5219-5226`),
  *  following `parseClusterView:188`'s treatment of `credentialSource` rather than
  *  `parseQuerySeries:791-795`'s of `instanceRole`. The reason is in the mirrored
  *  type: `web/src/api/types.ts:600-601` documents the field as `string` with the
@@ -1350,7 +1350,7 @@ export function parseEventView(raw: unknown): EventView {
  *
  *  One cross-field rule is enforced, because it is the one the contract states in
  *  words: `planHash` must exist whenever `plan` does
- *  (`api/openapi.yaml:5244-5247`, "Present whenever there is a plan; its absence
+ *  (`1c78f88:api/openapi.yaml:5244-5247`, "Present whenever there is a plan; its absence
  *  on an available plan is a bug, not a state"). The plan↔availability pairing is
  *  *not* checked — the schema states no such rule, and
  *  `testdata/api/query-plans.json`'s second row is an
@@ -1407,7 +1407,7 @@ export function parsePlanSampleView(raw: unknown): PlanSampleView {
   }
   requireIfPresent("planHash");
   // The documented coupling, enforced here rather than in a type: a sample with a
-  // plan and no hash is the bug `api/openapi.yaml:5244-5247` names.
+  // plan and no hash is the bug `1c78f88:api/openapi.yaml:5244-5247` names.
   if (raw.plan !== undefined && raw.planHash === undefined) {
     throw new ContractError(`plan sample ${where}: has a "plan" but no "planHash"`);
   }

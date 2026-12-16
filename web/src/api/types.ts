@@ -547,7 +547,7 @@ export interface QueryView extends LoadColumns {
  *  Reachable from a fetcher as of this commit: `QueryResponse` at `:1002` carries
  *  it as `pgStatStatements` — the ruling being to extend the presentation type and
  *  keep the name, the `FleetResponse` precedent at `:977-980` and the published
- *  `api/openapi.yaml:4502` both saying so. That adoption is what the Go struct's
+ *  `d72e464:api/openapi.yaml:4502` both saying so. That adoption is what the Go struct's
  *  docblock dated, and the reason this type came one step ahead of it. */
 export interface ExtensionPresenceView {
   namespace: string;
@@ -1169,9 +1169,9 @@ export function clusterId(c: ClusterView): string {
 
 /* ── wire: internal/api/promql.go (package api, not dto) ─────────────────── */
 
-/* R8.3's two PromQL routes (`api/openapi.yaml:1216` `/api/v1/metrics/query`,
- * `api/openapi.yaml:1306` `/api/v1/metrics/system`) publish their payload as
- * `components/schemas/PromQLQueryResponse` (`api/openapi.yaml:4045`), which is
+/* R8.3's two PromQL routes (`d72e464:api/openapi.yaml:1216` `/api/v1/metrics/query`,
+ * `d72e464:api/openapi.yaml:1306` `/api/v1/metrics/system`) publish their payload as
+ * `components/schemas/PromQLQueryResponse` (`d72e464:api/openapi.yaml:4045`), which is
  * the second package-`api` type with no dto file — the first being the
  * `Envelope<T>` shell above. This block is at the end of the file rather than
  * inside the dto sequence because it is not a dto type; the section markers
@@ -1190,7 +1190,7 @@ export function clusterId(c: ClusterView): string {
  *  `internal/api/promql.go:94-97` gives the reason ("the MCP's two tools return
  *  the same field, and a second type with the same fields would be a second
  *  name for one shape"), and the schema publishes it once at
- *  `api/openapi.yaml:4045` for both routes. */
+ *  `d72e464:api/openapi.yaml:4045` for both routes. */
 export interface PromQLQueryResponse {
   /** Nullable on purpose, and the Go docblock at `internal/api/promql.go:99-102`
    *  is unusually explicit about why: an error answer has no result at all (it
@@ -1203,7 +1203,7 @@ export interface PromQLQueryResponse {
 }
 
 /** The Prometheus result envelope: a `resultType` plus the body that type
- *  licenses (`internal/api/promql.go:108`, `api/openapi.yaml:4057`). */
+ *  licenses (`internal/api/promql.go:108`, `d72e464:api/openapi.yaml:4057`). */
 export interface PromQLResult {
   /** `vector` or `matrix` for everything the catalogue generates. In proxy mode
    *  it is whatever Prometheus reported, which can also be `scalar` or `string`;
@@ -1216,14 +1216,14 @@ export interface PromQLResult {
    *  proxied answer keeps the exact bytes Prometheus wrote
    *  (`internal/api/promql.go:115-119`); there is no marshal step on this side
    *  to undo that, so the TS side types the union the schema publishes —
-   *  `api/openapi.yaml:4081-4086` `oneOf: [array of PromQLSeries, number,
+   *  `d72e464:api/openapi.yaml:4081-4086` `oneOf: [array of PromQLSeries, number,
    *  string]`, which exists because OpenAPI 3.0 cannot tie a property's type to
    *  a sibling's value. */
   result: PromQLSeries[] | number | string;
 }
 
 /** One series in a result: a label set plus its sample(s)
- *  (`internal/api/promql.go:128`, `api/openapi.yaml:4088`).
+ *  (`internal/api/promql.go:128`, `d72e464:api/openapi.yaml:4088`).
  *
  *  Prometheus's vocabulary puts `value` on a vector and `values` on a matrix;
  *  both are optional here so one type serves both result types, and
@@ -1246,7 +1246,7 @@ export interface PromQLSeries {
 }
 
 /** Prometheus's `[unix_seconds, "value"]` tuple (`internal/api/promql.go:146`,
- *  `api/openapi.yaml:4120`).
+ *  `d72e464:api/openapi.yaml:4120`).
  *
  *  The Go type is a struct whose `MarshalJSON` emits the two-element array
  *  (`internal/api/promql.go:151-158`) because neither Prometheus's JSON nor
