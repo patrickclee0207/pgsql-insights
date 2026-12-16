@@ -40,7 +40,7 @@
  * a sample, four answering `result: []`, one with no answer at all.
  *
  * One query per rule, not one query for all of them. `/metrics/query` takes a
- * single `query` param (`../../../api/openapi.yaml:1237`) and each rule's `expr`
+ * single `query` param (`d72e464:api/openapi.yaml:1237`) and each rule's `expr`
  * is its own PromQL, so sixteen rules are sixteen requests; there is no batch
  * leg of the route to collapse them into. That is the same constraint the Poolers
  * page met and answered the other way (`./Poolers.tsx`'s `POOLER_METRICS_QUERY`):
@@ -650,7 +650,7 @@ export interface UseAlerts {
 /** The query params one rule needs, scoped to one cluster.
  *
  *  `parent` is R8.3's documented form — `namespaces/<ns>/clusters/<name>`
- *  (`../../../api/openapi.yaml:4048-4062`) — and `startTime`/`endTime` are left
+ *  (`5f660ba:api/openapi.yaml:4048-4062`) — and `startTime`/`endTime` are left
  *  unset: an alert rule's answer is its *current* value, and the route's
  *  instant-query leg is the one that answers that. The rule's own `for:` is the
  *  window over which the condition must hold, and it is inside the rule, not in

@@ -21,7 +21,7 @@
  *
  * So the page reads a second route: R8.3's `/metrics/system`, whose
  * `x-promql-catalogue` lists the nine pgbouncer families R6.1/R6.2/R6.3 name
- * (`../../../api/openapi.yaml:1320-1323` and `../../../api/openapi.yaml:1334-1338`).
+ * (`d72e464:api/openapi.yaml:1320-1323` and `d72e464:api/openapi.yaml:1334-1338`).
  * `../api/client.ts:921`'s docblock says so outright — "This is the route the Poolers
  * page (R10.11) reads its charts from" — and `fetchPoolers:593` is the
  * one-fetcher-per-route half of R10.1. The two payloads meet only on
@@ -31,7 +31,7 @@
  * One metrics request, not nine. `POOLER_METRICS_QUERY` is a single PromQL
  * selector with a regex `__name__` matcher over the nine families, so the page
  * asks once per render rather than once per chart: the route takes one `query`
- * param (`../../../api/openapi.yaml:1237`), and a nine-request fan-out would be nine
+ * param (`d72e464:api/openapi.yaml:1237`), and a nine-request fan-out would be nine
  * requests to answer one sentence of the requirement.
  *
  * ── the charts, and the dataviz rules that shape them ───────────────────────
@@ -124,8 +124,8 @@ interface PoolerChart {
 /** The nine charts R10.11 asks for, in the order the route's own catalogue lists
  *  the families.
  *
- *  The order is not a choice. `../../../api/openapi.yaml:1320-1323` publishes the four
- *  `pgbouncer_pools_*` families and `../../../api/openapi.yaml:1334-1338` the five
+ *  The order is not a choice. `d72e464:api/openapi.yaml:1320-1323` publishes the four
+ *  `pgbouncer_pools_*` families and `d72e464:api/openapi.yaml:1334-1338` the five
  *  `pgbouncer_stats_total_*` ones — R6.2's utilisation set then R6.3's
  *  throughput set — and `../api/fixtures.ts:380-395` builds `FIXTURE_METRICS_SYSTEM`
  *  from the same two lists in the same order, so the chart set, the catalogue and
@@ -174,7 +174,7 @@ export const POOLER_CHARTS: readonly PoolerChart[] = [
   {
     metric: "pgsi_pgbouncer_stats_total_wait_time",
     label: "Wait time",
-    // The family is in seconds (`../../../api/openapi.yaml:1337`'s unit), the formatter
+    // The family is in seconds (`d72e464:api/openapi.yaml:1337`'s unit), the formatter
     // takes milliseconds — the same conversion `RollupTable`'s load cells do.
     format: (v) => formatDurationMs(v * 1000),
   },
@@ -203,7 +203,7 @@ export const POOLER_METRICS_QUERY: string = `{__name__=~"${POOLER_CHARTS.map(
  *  means "not an answer", and the empty case is `result: []`), and `result`
  *  itself is `PromQLSeries[] | number | string` (`../api/types.ts:1150`) because
  *  OpenAPI 3.0 cannot tie a property's type to a sibling's value
- *  (`../../../api/openapi.yaml:4081-4086`). A `scalar` or `string` answer has no
+ *  (`0cced62:api/openapi.yaml:4081-4086`). A `scalar` or `string` answer has no
  *  series to plot, which is what `Array.isArray` decides here — not a type
  *  workaround. */
 export function seriesOf(
@@ -226,8 +226,8 @@ export function seriesOf(
  *     still labels its series, and a pooler renamed in the DTO but not yet in
  *     Prometheus should draw the line rather than draw nothing;
  *  3. a lone series with no `__name__` — the published example's shape
- *     (`../../../api/openapi.yaml:1258-1262` and
- *     `../../../api/openapi.yaml:1378-1383` both omit the label, as
+ *     (`d72e464:api/openapi.yaml:1258-1262` and
+ *     `d72e464:api/openapi.yaml:1378-1383` both omit the label, as
  *     `../api/fixtures.ts:358-363` notes), which a response with exactly one
  *     series can be;
  *  4. nothing — an empty array, which the caller renders as the empty line
@@ -582,12 +582,12 @@ export function poolersParamsFrom(
  *  param types (`PoolersParams` and `MetricsQueryParams` share only `from`/`to`)
  *  and one function returning both would be a tuple nobody destructures. The
  *  `parent` string is R8.3's documented form — `namespaces/<ns>/clusters/<name>`
- *  (`../../../api/openapi.yaml:4048-4062`) — not the `namespace`/`cluster` pair the
+ *  (`5f660ba:api/openapi.yaml:4048-4062`) — not the `namespace`/`cluster` pair the
  *  envelope routes take, which is the one place the two routes spell the same
  *  subject differently.
  *
  *  `resource` is left unset: it is the comma-separated label list
- *  (`../../../api/openapi.yaml:3913-3925`'s second scoping param, e.g.
+ *  (`33c8834:api/openapi.yaml:3913-3925`'s second scoping param, e.g.
  *  `pooler=rw`), and the page wants every pooler's series in one response so
  *  `seriesFor` can distribute them, not one pooler's. */
 export function poolerMetricsParamsFrom(
