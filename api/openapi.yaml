@@ -1342,18 +1342,18 @@ paths:
   # ---------------------------------------------------------------------------
   /api/v1/metrics/query:
     x-promql-catalogue:
-      - aggregate.cache_hit_ratio
-      - aggregate.execution_time
-      - aggregate.io_time
-      - aggregate.lock_time
-      - aggregate.rows
-      - aggregate.shared_blocks_hit
-      - aggregate.shared_blocks_read
-      - perquery.execution_time
-      - perquery.lock_time
-      - perquery.rows
-      - perquery.shared_blocks_hit
-      - perquery.shared_blocks_read
+      - {name: aggregate.cache_hit_ratio, unit: dimensionless}
+      - {name: aggregate.execution_time, unit: seconds}
+      - {name: aggregate.io_time, unit: seconds}
+      - {name: aggregate.lock_time, unit: seconds}
+      - {name: aggregate.rows, unit: count}
+      - {name: aggregate.shared_blocks_hit, unit: count}
+      - {name: aggregate.shared_blocks_read, unit: count}
+      - {name: perquery.execution_time, unit: seconds}
+      - {name: perquery.lock_time, unit: seconds}
+      - {name: perquery.rows, unit: count}
+      - {name: perquery.shared_blocks_hit, unit: count}
+      - {name: perquery.shared_blocks_read, unit: count}
     get:
       tags: [metrics]
       operationId: getQueryMetrics
@@ -1432,50 +1432,50 @@ paths:
 
   /api/v1/metrics/system:
     x-promql-catalogue:
-      - system.backends_by_application_name
-      - system.backends_by_state
-      - system.blks_hit
-      - system.blks_read
-      - system.checkpoints_requested
-      - system.checkpoints_timed
-      - system.cnpg_pg_is_in_recovery
-      - system.cnpg_pg_replication_lag_seconds
-      - system.cnpg_pg_status
-      - system.database_size_bytes
-      - system.deadlocks
-      - system.mxid_age
-      - system.pgbouncer_pools_cl_waiting
-      - system.pgbouncer_pools_client_server_ratio
-      - system.pgbouncer_pools_saturation
-      - system.pgbouncer_pools_sv_active
-      - system.pgbouncer_stats_avg_bind_count
-      - system.pgbouncer_stats_avg_client_parse_count
-      - system.pgbouncer_stats_avg_query_count
-      - system.pgbouncer_stats_avg_query_time
-      - system.pgbouncer_stats_avg_recv
-      - system.pgbouncer_stats_avg_sent
-      - system.pgbouncer_stats_avg_server_parse_count
-      - system.pgbouncer_stats_avg_wait_time
-      - system.pgbouncer_stats_avg_xact_count
-      - system.pgbouncer_stats_avg_xact_time
-      - system.pgbouncer_stats_total_query_count
-      - system.pgbouncer_stats_total_received
-      - system.pgbouncer_stats_total_sent
-      - system.pgbouncer_stats_total_wait_time
-      - system.pgbouncer_stats_total_xact_count
-      - system.temp_bytes
-      - system.temp_files
-      - system.tps
-      - system.tuples_deleted
-      - system.tuples_fetched
-      - system.tuples_inserted
-      - system.tuples_returned
-      - system.tuples_updated
-      - system.txid_age
-      - system.wal_generated_bytes
-      - system.wal_size_bytes
-      - system.xact_commit
-      - system.xact_rollback
+      - {name: system.backends_by_application_name, unit: count}
+      - {name: system.backends_by_state, unit: count}
+      - {name: system.blks_hit, unit: count}
+      - {name: system.blks_read, unit: count}
+      - {name: system.checkpoints_requested, unit: count}
+      - {name: system.checkpoints_timed, unit: count}
+      - {name: system.cnpg_pg_is_in_recovery, unit: dimensionless}
+      - {name: system.cnpg_pg_replication_lag_seconds, unit: seconds}
+      - {name: system.cnpg_pg_status, unit: dimensionless}
+      - {name: system.database_size_bytes, unit: bytes}
+      - {name: system.deadlocks, unit: count}
+      - {name: system.mxid_age, unit: xid}
+      - {name: system.pgbouncer_pools_cl_waiting, unit: count}
+      - {name: system.pgbouncer_pools_client_server_ratio, unit: dimensionless}
+      - {name: system.pgbouncer_pools_saturation, unit: count}
+      - {name: system.pgbouncer_pools_sv_active, unit: count}
+      - {name: system.pgbouncer_stats_avg_bind_count, unit: count}
+      - {name: system.pgbouncer_stats_avg_client_parse_count, unit: count}
+      - {name: system.pgbouncer_stats_avg_query_count, unit: count}
+      - {name: system.pgbouncer_stats_avg_query_time, unit: microseconds}
+      - {name: system.pgbouncer_stats_avg_recv, unit: bytes}
+      - {name: system.pgbouncer_stats_avg_sent, unit: bytes}
+      - {name: system.pgbouncer_stats_avg_server_parse_count, unit: count}
+      - {name: system.pgbouncer_stats_avg_wait_time, unit: microseconds}
+      - {name: system.pgbouncer_stats_avg_xact_count, unit: count}
+      - {name: system.pgbouncer_stats_avg_xact_time, unit: microseconds}
+      - {name: system.pgbouncer_stats_total_query_count, unit: count}
+      - {name: system.pgbouncer_stats_total_received, unit: bytes}
+      - {name: system.pgbouncer_stats_total_sent, unit: bytes}
+      - {name: system.pgbouncer_stats_total_wait_time, unit: microseconds}
+      - {name: system.pgbouncer_stats_total_xact_count, unit: count}
+      - {name: system.temp_bytes, unit: bytes}
+      - {name: system.temp_files, unit: count}
+      - {name: system.tps, unit: tx/s}
+      - {name: system.tuples_deleted, unit: count}
+      - {name: system.tuples_fetched, unit: count}
+      - {name: system.tuples_inserted, unit: count}
+      - {name: system.tuples_returned, unit: count}
+      - {name: system.tuples_updated, unit: count}
+      - {name: system.txid_age, unit: txn}
+      - {name: system.wal_generated_bytes, unit: bytes}
+      - {name: system.wal_size_bytes, unit: bytes}
+      - {name: system.xact_commit, unit: count}
+      - {name: system.xact_rollback, unit: count}
     get:
       tags: [metrics]
       operationId: getSystemMetrics

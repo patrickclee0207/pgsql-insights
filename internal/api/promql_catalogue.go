@@ -96,6 +96,14 @@ type CatalogueEntry struct {
 	// are listed in one place, TestCatalogueIsWellFormed's derivedNoMetric, so
 	// another derived entry has to be named there to exist.
 	Metric string
+	// Unit is what the entry's value is measured in, mirrored into the OpenAPI
+	// document's x-promql-catalogue beside the name (A3's S409: the spec names
+	// the families and the window but not the unit, so a client had to parse the
+	// metric-name suffix itself to know what an answer means). The entries with
+	// a Metric carry the unit MetricUnit derives from the metric name; the three
+	// in derivedUnits below carry an authored unit, because there is no name
+	// suffix to derive one from.
+	Unit string
 	// ResultType is ResultTypeVector or ResultTypeMatrix.
 	ResultType string
 	// Query is the exact PromQL behind the name, window included.
@@ -109,6 +117,66 @@ type CatalogueEntry struct {
 	// surface (the R9.11 rule set, and the collector's naming table for the
 	// system family). false means the name is provisional until it is minted.
 	Implemented bool
+}
+
+// derivedUnits is the authored half of the unit answer: the three entries with
+// no Metric, whose unit is a property of the expression rather than of a name
+// suffix -- cache_hit_ratio and R6.2's client/server ratio are dimensionless,
+// and io_time is a rate of two *_seconds_total counters and so is seconds. It
+// is keyed by entry name so TestCatalogueIsWellFormed can hold it to the same
+// triple as derivedNoMetric there: the names allowed to lack a metric and the
+// names allowed to carry an authored unit must be the same set (A3's S409).
+var derivedUnits = map[string]string{
+	FamilyAggregate + ".cache_hit_ratio":                  "dimensionless",
+	FamilyAggregate + ".io_time":                          "seconds",
+	FamilySystem + ".pgbouncer_pools_client_server_ratio": "dimensionless",
+}
+
+// MetricUnit derives a catalogue entry's unit from the metric name it reads.
+// R9.7's naming rule is a suffix rule plus a name-word half: *_seconds_total
+// and *_seconds are seconds; the byte families -- including R6.3's
+// total_received, avg_recv, total_sent and avg_sent -- are bytes; a quotient
+// is dimensionless; and the *_total and *_count families count. The suffix
+// half classifies 30 of the 47 metric strings the catalogue reads; the other
+// 17 are name words no shared suffix covers -- the four R6.3/R10.19 *_time
+// families are microseconds, the two *_size_bytes families are bytes, the two
+// backends_by_* families count, and db_tps is a rate (tx/s) while txid_age
+// counts transactions (txn) and mxid_age counts multixacts (xid). The two
+// cnpg status re-exports are 0/1 state (dimensionless) and the two pool-
+// utilisation families are per-pool counts. A suffix-only rule would leave
+// those 17 unclassified, so the exact-name table below is the other half of
+// R9.7's rule, not an exception list to it. A metric matching nothing returns
+// "", and TestCatalogueIsWellFormed fails the entry carrying one.
+func MetricUnit(metric string) string {
+	switch {
+	case strings.HasSuffix(metric, "_seconds_total"), strings.HasSuffix(metric, "_seconds"):
+		return "seconds"
+	case strings.HasSuffix(metric, "_bytes_total"), strings.HasSuffix(metric, "_bytes"),
+		strings.HasSuffix(metric, "_received"), strings.HasSuffix(metric, "_recv"),
+		strings.HasSuffix(metric, "_sent"):
+		return "bytes"
+	case strings.HasSuffix(metric, "_ratio"):
+		return "dimensionless"
+	case strings.HasSuffix(metric, "_total"), strings.HasSuffix(metric, "_count"):
+		return "count"
+	case strings.HasSuffix(metric, "_time"):
+		return "microseconds"
+	case strings.Contains(metric, "_backends_by_"):
+		return "count"
+	}
+	switch metric {
+	case "pgsi_db_txid_age":
+		return "txn"
+	case "pgsi_db_mxid_age":
+		return "xid"
+	case "pgsi_db_tps":
+		return "tx/s"
+	case "pgsi_pg_status", "pgsi_pg_is_in_recovery":
+		return "dimensionless"
+	case "pgsi_pgbouncer_pools_cl_waiting", "pgsi_pgbouncer_pools_sv_active":
+		return "count"
+	}
+	return ""
 }
 
 // DefaultCatalogue is the fixed catalogue R8.3 requires: R9.4's aggregate family
@@ -139,6 +207,7 @@ func DefaultCatalogue() *Catalogue {
 			Name:   FamilyAggregate + "." + a.name,
 			Family: FamilyAggregate,
 			Metric: a.metric,
+			Unit:   MetricUnit(a.metric),
 			// R9.4's aggregate is per (cluster, db, user), so the `by` clause
 			// carries namespace/cluster/datname/usename and deliberately drops
 			// pod: an aggregate over a cluster's instances has no single
@@ -163,6 +232,7 @@ func DefaultCatalogue() *Catalogue {
 			Name:   FamilyPerQuery + "." + a.name,
 			Family: FamilyPerQuery,
 			Metric: a.metric,
+			Unit:   MetricUnit(a.metric),
 			// R9.5's family is top-N per cluster, so the query pins the same N
 			// the exporter exports (metrics.topN default 50) — asking for the
 			// top 50 series of a family that only exports 50 per cluster is the
@@ -263,6 +333,7 @@ func DefaultCatalogue() *Catalogue {
 			Name:        FamilySystem + "." + s.name,
 			Family:      FamilySystem,
 			Metric:      s.metric,
+			Unit:        MetricUnit(s.metric),
 			Query:       "sum by (namespace, cluster, pod, instance_role, datname) (" + s.metric + ")",
 			ResultType:  ResultTypeVector,
 			Endpoint:    SystemMetricsPath,
@@ -378,6 +449,7 @@ func DefaultCatalogue() *Catalogue {
 			Name:        FamilySystem + "." + pb.name,
 			Family:      FamilySystem,
 			Metric:      pb.metric,
+			Unit:        MetricUnit(pb.metric),
 			Query:       query,
 			ResultType:  ResultTypeVector,
 			Endpoint:    SystemMetricsPath,
@@ -424,6 +496,7 @@ func DefaultCatalogue() *Catalogue {
 			Name:   FamilySystem + "." + p.name,
 			Family: FamilySystem,
 			Metric: p.metric,
+			Unit:   MetricUnit(p.metric),
 			// sum, not avg: these are counts per pool, so two pooler pods
 			// serving one (database, user) have six waiting clients between
 			// them, not three averaged. The stats_* table above uses avg for
@@ -456,6 +529,7 @@ func DefaultCatalogue() *Catalogue {
 		Name:   FamilySystem + ".pgbouncer_pools_client_server_ratio",
 		Family: FamilySystem,
 		Metric: "",
+		Unit:   derivedUnits[FamilySystem+".pgbouncer_pools_client_server_ratio"],
 		// The ruling's expression is `pgsi_pgbouncer_pools_cl_waiting /
 		// pgsi_pgbouncer_pools_sv_active`, "the two series the row itself names,
 		// in the order it names them". clamp_min on the denominator is the
@@ -483,6 +557,7 @@ func DefaultCatalogue() *Catalogue {
 		Name:   FamilySystem + ".pgbouncer_pools_saturation",
 		Family: FamilySystem,
 		Metric: "pgsi_pgbouncer_pools_cl_waiting",
+		Unit:   MetricUnit("pgsi_pgbouncer_pools_cl_waiting"),
 		// The ruling's expression verbatim: `min_over_time(pgsi_pgbouncer_pools_cl_waiting[5m]) > 0`,
 		// "5m being the window the catalogue uses throughout". The table's by
 		// clause cannot wrap it the way it wraps the two rows above -- a range
@@ -511,6 +586,7 @@ func DefaultCatalogue() *Catalogue {
 		Name:        FamilyAggregate + ".cache_hit_ratio",
 		Family:      FamilyAggregate,
 		Metric:      "",
+		Unit:        derivedUnits[FamilyAggregate+".cache_hit_ratio"],
 		Query:       "sum(rate(pgsi_query_shared_blocks_hit_total[5m])) / clamp_min(sum(rate(pgsi_query_shared_blocks_hit_total[5m]) + rate(pgsi_query_shared_blocks_read_total[5m])), 1)",
 		ResultType:  ResultTypeVector,
 		Endpoint:    QueryMetricsPath,
@@ -536,6 +612,7 @@ func DefaultCatalogue() *Catalogue {
 		Name:   FamilyAggregate + ".io_time",
 		Family: FamilyAggregate,
 		Metric: "",
+		Unit:   derivedUnits[FamilyAggregate+".io_time"],
 		Query: "sum by (namespace, cluster, datname, usename) (rate(pgsi_query_shared_blk_read_time_seconds_total[5m]))" +
 			" + sum by (namespace, cluster, datname, usename) (rate(pgsi_query_shared_blk_write_time_seconds_total[5m]))",
 		ResultType:  ResultTypeVector,

@@ -191,11 +191,11 @@ def update_catalogue(entry: dict, facts: dict, path: str, indent: int, stripped:
     """Follow an `x-promql-catalogue:` list as the scanner walks past it.
 
     The list is a run of `- name` lines all at one indent, and the run ends at
-    the first line that is not another item at that indent. The first version of
-    this scanner only looked for the `- ` prefix, so it kept appending long after
-    the list ended: every `- $ref:` under the path's own `parameters:` block, and
-    one `- metric:` from inside the response example, turned up as catalogue
-    entries — which the R8.3 name pattern then (correctly) rejected.
+    the first line that is not another item at that indent. Each item is one `-
+    {name: <name>, unit: <unit>}` mapping since S409, resolved to `name` here.
+    The first version only matched the `- ` prefix, so it appended past the list's
+    end: `- $ref:` under the path's `parameters:`, and one `- metric:` from a
+    response example, turned up as entries the R8.3 name pattern rejected.
     """
     if entry["catalogue"] is None:
         if stripped.endswith("x-promql-catalogue:"):
@@ -212,7 +212,7 @@ def update_catalogue(entry: dict, facts: dict, path: str, indent: int, stripped:
         entry["catalogue"] = None  # the run ended; facts keeps the finished list
         entry["catalogue_indent"] = None
         return
-    entry["catalogue"].append(stripped[2:].strip())
+    entry["catalogue"].append(_catalogue_name(stripped[2:].strip()))
 
 
 def check_scan(facts: dict) -> list[str]:
@@ -447,6 +447,36 @@ def main() -> int:
                   f"{len(facts.get('refs', []))} $refs, {n_cat} catalogue entries "
                   f"[parse: {'pyyaml' if yaml is not None else 'line-scan only'}]")
     return 1 if total else 0
+
+
+# --- S409's catalogue-item shape, at the foot of the file ---------------------------
+#
+# `x-promql-catalogue` entries became `{name: ..., unit: ...}` flow mappings under
+# S409's ruling. The block sits at the foot of the file rather than beside
+# CATALOGUE_NAME at the top because the cites into this file are line-numbered:
+# the S409 row in the finding index pins
+# `scripts/check-openapi.py:191-202`, and the S92 row and the Phase 5 page pin
+# `scripts/check-openapi.py:446`. An insertion above the last cited line retargets
+# cites this commit did not author; below it, an insertion moves nothing.
+
+# One flow mapping per catalogue entry: the shape `internal/api/openapi_gen.go`
+# emits and `promql_test.go`'s catalogueItemRE matches on the Go side.
+CATALOGUE_ITEM = re.compile(r"\{name: ([^,{}]+), unit: ([^{}]+)\}")
+
+
+def _catalogue_name(item: str) -> str:
+    """One `x-promql-catalogue` item resolved to the name the checks grade.
+
+    The unit the mapping carries is not graded here: agreement between the
+    document's units and the Go catalogue is TestCatalogueIsWellFormed's to
+    assert against MetricUnit, and a unit vocabulary copied into this file
+    would be a second copy of that contract. An item that does not match the
+    mapping passes through unchanged; the R8.3 name pattern then grades it
+    as a name, so the pre-S409 bare-string shape stays legal here even
+    though the generator never writes it.
+    """
+    m = CATALOGUE_ITEM.fullmatch(item)
+    return m.group(1) if m else item
 
 
 if __name__ == "__main__":

@@ -974,6 +974,21 @@ func TestCatalogueIsWellFormed(t *testing.T) {
 			if e.Metric == "" && !derivedNoMetric[e.Name] {
 				t.Errorf("entry %q has no metric and is not one of the derived members", e.Name)
 			}
+			// A3's S409: every entry carries a unit. The entries with a metric
+			// derive it from the name; the derived members take the authored
+			// table; either way the field must not be empty, and it must equal
+			// exactly the one of the two derivations that applies.
+			if e.Unit == "" {
+				t.Errorf("entry %q has no unit", e.Name)
+			}
+			if e.Metric != "" && e.Unit != MetricUnit(e.Metric) {
+				t.Errorf("entry %q: unit %q disagrees with MetricUnit(%q) = %q",
+					e.Name, e.Unit, e.Metric, MetricUnit(e.Metric))
+			}
+			if e.Metric == "" && e.Unit != derivedUnits[e.Name] {
+				t.Errorf("entry %q: unit %q is not derivedUnits[%q] = %q",
+					e.Name, e.Unit, e.Name, derivedUnits[e.Name])
+			}
 			if e.ResultType != ResultTypeVector && e.ResultType != ResultTypeMatrix {
 				t.Errorf("resultType %q is not vector or matrix", e.ResultType)
 			}
@@ -1002,6 +1017,24 @@ func TestCatalogueIsWellFormed(t *testing.T) {
 	if len(q)+len(s) != len(c.Entries()) {
 		t.Errorf("For() covers %d of %d entries", len(q)+len(s), len(c.Entries()))
 	}
+	// The authored-unit table and the derived set are the same set written
+	// twice (A3's S409): every derived member must appear in derivedUnits and
+	// every derivedUnits key must be a derived member, so a fourth derived
+	// entry cannot exist without being named in both places.
+	if len(derivedUnits) != len(derivedNoMetric) {
+		t.Errorf("derivedUnits has %d entries and derivedNoMetric has %d; the two sets must be equal",
+			len(derivedUnits), len(derivedNoMetric))
+	}
+	for name := range derivedUnits {
+		if !derivedNoMetric[name] {
+			t.Errorf("derivedUnits names %q, but %q has a Metric (it is not a derived member)", name, name)
+		}
+	}
+	for name := range derivedNoMetric {
+		if _, ok := derivedUnits[name]; !ok {
+			t.Errorf("derived member %q has no row in derivedUnits", name)
+		}
+	}
 	if got := c.For("/api/v1/nope"); got != nil {
 		t.Errorf("For(unknown endpoint) = %d entries, want none", len(got))
 	}
@@ -1020,11 +1053,18 @@ func TestCatalogueIsWellFormed(t *testing.T) {
 // name that passes the Go tests cannot fail the CI document check.
 var catalogueNameRE = regexp.MustCompile(`^(aggregate|perquery|system)\.[a-z0-9_]+$`)
 
+// catalogueItemRE is the flow-mapping shape openapi_gen.go emits for each
+// x-promql-catalogue item: `{name: <family>.<metric>, unit: <unit>}`. The
+// item carries its unit because the document cannot quote a Go rule -- the
+// client reads the unit off the entry instead of parsing the metric-name
+// suffix itself (A3's S409).
+var catalogueItemRE = regexp.MustCompile(`^\{name: ([^,{}]+), unit: ([^{}]+)\}$`)
+
 // TestCatalogueMatchesOpenAPIDocument is R8.3's last sentence made executable:
 // "The catalogue must be enumerated in the OpenAPI doc." It reads the *embedded*
 // document (the bytes a running binary serves, per R8.1/D13) and requires the
 // x-promql-catalogue list under each route to be exactly the set of names the
-// Go catalogue serves there.
+// Go catalogue serves there, each carrying the same unit.
 func TestCatalogueMatchesOpenAPIDocument(t *testing.T) {
 	doc, err := openapi.OpenAPIDocument()
 	if err != nil {
@@ -1037,20 +1077,30 @@ func TestCatalogueMatchesOpenAPIDocument(t *testing.T) {
 	}
 	for _, endpoint := range []string{QueryMetricsPath, SystemMetricsPath} {
 		want := namesOf(DefaultCatalogue().For(endpoint))
-		got := docs[endpoint]
-		sort.Strings(got)
-		if strings.Join(got, ",") != strings.Join(want, ",") {
+		pairs := make([]string, 0, len(docs[endpoint]))
+		for _, item := range docs[endpoint] {
+			m := catalogueItemRE.FindStringSubmatch(item)
+			if m == nil {
+				t.Errorf("%s catalogue: document item %q is not a {name:, unit:} mapping", endpoint, item)
+				continue
+			}
+			pairs = append(pairs, m[1]+"="+m[2])
+		}
+		sort.Strings(pairs)
+		if strings.Join(pairs, ",") != strings.Join(want, ",") {
 			t.Errorf("%s catalogue differs from the Go catalogue\nin doc: %s\nin go: %s",
-				endpoint, strings.Join(got, ","), strings.Join(want, ","))
+				endpoint, strings.Join(pairs, ","), strings.Join(want, ","))
 		}
 	}
 }
 
 // docCatalogues pulls the x-promql-catalogue lists out of the document without a
 // YAML parser (the api package has no yaml dependency and this test should not
-// add one). A list is the run of `- name` lines at exactly keyIndent+2 after the
-// key — the same bounding rule scripts/check-openapi.py uses, which is what
-// keeps a path's own `parameters:` items from reading as more entries.
+// add one). A list is the run of `- {name:, unit:}` lines at exactly
+// keyIndent+2 after the key — the same bounding rule scripts/check-openapi.py
+// uses, which is what keeps a path's own `parameters:` items from reading as
+// more entries. Each item arrives raw; the caller parses it with
+// catalogueItemRE.
 func docCatalogues(t *testing.T, text string) map[string][]string {
 	t.Helper()
 	out := map[string][]string{}
@@ -1087,10 +1137,13 @@ func docCatalogues(t *testing.T, text string) map[string][]string {
 	return out
 }
 
+// namesOf renders the Go side in the shape the document carries: one
+// `<name>=<unit>` string per entry, so the comparison above compares names and
+// units together instead of trusting the document to spell either the same way.
 func namesOf(entries []CatalogueEntry) []string {
 	out := make([]string, 0, len(entries))
 	for _, e := range entries {
-		out = append(out, e.Name)
+		out = append(out, e.Name+"="+e.Unit)
 	}
 	sort.Strings(out)
 	return out
