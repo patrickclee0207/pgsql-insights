@@ -4,17 +4,17 @@ package main
 // it.
 //
 // The gap these close is narrow and worth stating precisely, because
-// TestOpenSinkProfiles (cmd/pgsi/main_test.go:236) already exercises both
+// TestOpenSinkProfiles (`cmd/pgsi/main_test.go:236`) already exercises both
 // constructors. What it checks is that each field is non-nil and of the right
 // type — and two different *store.Store values satisfy every one of those
 // assertions. That is the exact failure sinkBundle's own docblock names
-// (cmd/pgsi/main.go:1137-1140: "a process that fills them with three different
+// (`cmd/pgsi/main.go:1171-1172`: "a process that fills them with three different
 // objects reports the size of one store while serving queries from another"), so
 // the property the type exists to enforce was the property no test checked.
 // TestSinkBundleFieldsResolveToOneStore compares each field against the bundle's
 // own store field, which makes identity — not type — the thing under test.
 //
-// The second half is cmd/pgsi/main.go:889, `cfg.PerQueryMetrics = bundle.perQuery`.
+// The second half is `cmd/pgsi/main.go:913`, `cfg.PerQueryMetrics = bundle.perQuery`.
 // Nothing tested either side of that assignment: the field existed, but no test
 // built an api.Config from a bundle and read the result back.
 // TestPerQueryMetricsFieldFeedsTheHub seeds rows, renders the bundle's family,
@@ -112,13 +112,13 @@ func TestSinkBundleFieldsResolveToOneStore(t *testing.T) {
 }
 
 // TestPerQueryMetricsFieldFeedsTheHub covers the assignment at
-// cmd/pgsi/main.go:889 from the other side: it builds an api.Config the way
+// `cmd/pgsi/main.go:913` from the other side: it builds an api.Config the way
 // buildConfig does, serves /metrics, and requires the body to carry the bundle's
 // own render.
 //
 // Comparing rendered bytes rather than "the response mentions pgsi_query" is
 // what makes this a test of the wiring. The hub appends the family's RenderPerQuery
-// output verbatim (internal/metrics/metrics.go:397), so a body that contains
+// output verbatim (`internal/metrics/metrics.go:481`), so a body that contains
 // exactly those bytes could only have got them from the object the config field
 // names — a server configured with a different store, or with no family at all,
 // renders a body that does not contain them.
