@@ -667,7 +667,7 @@ func (s *Server) Handler() http.Handler {
 	// web/src/routes.ts:249 cannot spell it four ways (R14.7), and the
 	// api/x-planned-paths.yaml line it occupied is deleted in this same commit.
 	mux.HandleFunc("GET "+WaitEventsPath, s.handleWaitEvents)
-	mux.HandleFunc("GET /api/v1/clusters", s.handleClusters)
+	mux.HandleFunc("GET "+ClustersPath, s.handleClusters)
 	// R8.2's `/clusters/{ns}/{name}` (cluster_detail.go) — Phase 5's first new
 	// route. Same inline-listing reason as the series route below, and the path
 	// comes from ClusterDetailPath so the registration and api/openapi.yaml
@@ -774,7 +774,7 @@ func (s *Server) Handler() http.Handler {
 	// cannot spell them two ways.
 	mux.HandleFunc("GET "+PoolersPath, s.handlePoolers)
 	mux.HandleFunc("GET "+PoolerDetailPath, s.handlePoolerDetail)
-	mux.HandleFunc("GET /api/v1/version", s.handleVersion)
+	mux.HandleFunc("GET "+VersionPath, s.handleVersion)
 	// R8.3's pair registers four patterns of its own (GET and POST on each of
 	// /api/v1/metrics/query and /api/v1/metrics/system), so it mounts here
 	// instead of being listed — same shape as CORS and Auth: an unconfigured
@@ -991,3 +991,20 @@ func (s *Server) metricsBody(ctx context.Context) string {
 		// nil-ness is already handled by Up() one line above.
 		metrics.WithScheduler(s.cfg.Scheduler.Metrics())).RenderContext(ctx)
 }
+
+// ClustersPath and VersionPath are the two api/v1 routes that had no constant to
+// register through (S399): the file's other nineteen registrations are built
+// from a …Path const and these two lines carried the path inline, which is the
+// one spelling R14.7's pairing cannot cross-check — a rename on either side
+// diverges silently, in the one direction the annotation layer exists to catch.
+// The convention puts a path const beside its handler (DatabasesPath in
+// databases.go, PoolersPath in poolers.go), and VersionPath follows it because
+// handleVersion is in this file; ClustersPath does not, because clusters.go is
+// A2's and the finding assigns the pair here. They sit at the file's end rather
+// than beside the registrations because any placement above the first one moves
+// every line-numbered cite below it (docs/agents.md rule 1's fifth mode), and
+// the two lines being replaced are themselves cited at :670 and :777.
+const (
+	ClustersPath = "/api/v1/clusters"
+	VersionPath  = "/api/v1/version"
+)
