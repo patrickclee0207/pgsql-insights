@@ -1040,32 +1040,32 @@ dump(content_orphans,
 GENERATED_CITED = {"api/openapi.yaml": "generated from internal/api/openapi_annotations.go"}
 
 # Grandfathered, measured, and draining -- the CODE_CITE_BASELINE shape one tier over: existing
-# unrevved cites are counted per file and a file over its row (or with cites and no row) fails, so
-# the rule binds new cites immediately while the existing set shrinks as each owner sweeps. The
-# ledger needs no row: `finding_row_revs` gives every ledger-row cite a rev, and a C cite inherits
-# its line's first anchored cite's rev, so pinning an A cite fixes the bare `:N` cites beside it
-# for free -- which is why `docs/reviews/finding-index.md` is absent with 27 cites behind it.
+# unrevved cites are counted per file and a file whose measured actual is not exactly its row
+# fails, so the rule binds new cites immediately while the existing set shrinks as each owner
+# sweeps. A3's S415: the claim that the ledger needs no row was false -- `finding_row_revs`
+# pins only rows whose `filed in`/`fixed by` cells carry a sha, so a row reading `this review`
+# or `this commit` yields none and its cites into a generated target land here unrevved.
 # A3's S407: a row above the actual is silent, so the seven drained entries (A4's five from
 # `7e18f33`, A6's two from `5c0fb31`) are deleted. A3's S408: resolve the path before matching.
 UNREVVED_GENERATED_BASELINE = {
-    "cmd/pgsi/main.go": 3,                   # A1
-    "scripts/latency-check.py": 2,
-    "web/src/pages/Poolers.tsx": 11,         # A6, relative spelling (S408)
-    "web/src/pages/Alerts.tsx": 2,           # A6, relative spelling (S408)
-    "web/src/pages/Poolers.test.tsx": 1,     # A6, relative spelling (S408)
-    "web/src/pages/Alerts.test.tsx": 1,      # A6, relative spelling (S408)
+    "cmd/pgsi/main.go": 3,                              # A1
+    "scripts/latency-check.py": 0,                      # A3 (S402 sweep; was 2)
+    "web/src/pages/Poolers.tsx": 0,                     # A6, relative spelling (S408)
+    "web/src/pages/Alerts.tsx": 0,                      # A6, relative spelling (S408)
+    "web/src/pages/Poolers.test.tsx": 0, "web/src/pages/Alerts.test.tsx": 0,   # A6 (S408)
+    "docs/reviews/finding-index.md": 3,                 # A3 (S409/S412 rows, S415)
 }
 ug_actual = {}
 for _f, _n, _k, _p, _s, _e, _h, _rv, _off in path_citations(root, files_all):
     _t = resolve_path(files_all, set(files_all), _f, _p)
     if _t and _t[0] in GENERATED_CITED and _rv is None:
         ug_actual[_f] = ug_actual.get(_f, 0) + 1
-ug_new = sorted(f for f, a in ug_actual.items() if a > UNREVVED_GENERATED_BASELINE.get(f, 0))
+ug_new = sorted(f for f in set(ug_actual) | set(UNREVVED_GENERATED_BASELINE)
+                if ug_actual.get(f, 0) != UNREVVED_GENERATED_BASELINE.get(f, 0))
 print(f"generated-target cite form (baselined, graded): {sum(ug_actual.values())} unrevved cites "
-      f"into {len(GENERATED_CITED)} generated target(s) · {len(ug_new)} file(s) above baseline "
-      f"(failed)")
-dump(ug_new, lambda f: f"  {f}: {ug_actual[f]} unrevved vs "
-     f"{UNREVVED_GENERATED_BASELINE.get(f, 0)} baselined", cap=10)
+      f"into {len(GENERATED_CITED)} generated target(s) · {len(ug_new)} file(s) whose row "
+      f"disagrees with the measured actual (failed)")
+dump(ug_new, lambda f: f"  {f}: {ug_actual.get(f, 0)} unrevved vs {UNREVVED_GENERATED_BASELINE.get(f, 0)} baselined", cap=10)
 
 # --- commit-message citations (A3's S51) ---
 # Every tier above checks cites that live in a file. A commit message is the last place a
@@ -2054,31 +2054,31 @@ FINDING_CITE_RE = re.compile(r"\bA3's\s+(S\d{1,3})\b")
 FINDING_EXTS = CITE_EXTS | {".tsx", ".ts", ".py"}
 
 def finding_rows(root):
-    """{id: (line, status cell)} for every ledger row, first row per id wins (A3's S229).
-
-    finding_ledger() below returns the id set every other tier grades against; this is the same
-    parse plus the two cells the exemption check needs. An id alone cannot answer the question
-    the print next to it asks -- "its status column says whether that is expected" names a
-    column no code used to read, which is the S80 class (a sentence describing a check).
-    """
+    """{id: (line, status cell, cell count)} for every ledger row, first row per id (A3's S229).
+    The third field is A3's S410: reading the status at the fixed index 5 graded a cell that is
+    not the status column on any row of the wrong width -- seven rows did that, S383's yielding
+    `69b101f` as both its status and its rev; the header's width is returned beside it so the
+    caller names the width a row disagrees with instead of inventing one."""
     p = root / FINDING_DOC
     if not p.is_file():
         print(f"GUARD: {FINDING_DOC} missing -- it is the definition of every \"A3's S<NN>\" "
               f"cite in the tree; deleting it is not a pass")
         sys.exit(2)
+    lines = p.read_text(errors="replace").splitlines()
     out = {}
-    for line in p.read_text(errors="replace").splitlines():
+    width = max([len(split_row_esc(l)) for l in lines if l.startswith("| id |")], default=0)
+    for line in lines:
         m = FINDING_ROW_RE.match(line)
         if not m or m.group(1) in out: continue
         cells = split_row_esc(line)
-        out[m.group(1)] = (line, cells[5] if len(cells) > 5 else "")
+        out[m.group(1)] = (line, cells[5] if len(cells) > 5 else "", len(cells))
     if not out:
         print(f"GUARD: {FINDING_DOC} parsed 0 finding ids -- the table shape changed, not a pass")
         sys.exit(2)
-    return out
+    return out, width
 
 def finding_ledger():
-    return set(finding_rows(root))
+    return set(finding_rows(root)[0])
 
 def finding_cites():
     out = []
@@ -2094,17 +2094,18 @@ def finding_cites():
             out.append((rel, text.count("\n", 0, m.start()) + 1, m.group(1)))
     return out
 
-frows = finding_rows(root)
+frows, fwidth = finding_rows(root)
 ledger_ids = finding_ledger()
 fcites = finding_cites()
 cited_f = {t for _, _, t in fcites}
 finding_bad = sorted({(f, n, t) for f, n, t in fcites if t not in ledger_ids})
-uncited_f = sorted(ledger_ids - cited_f, key=lambda s: int(s[1:]))
-print(f"finding ids: {len(ledger_ids)} in {FINDING_DOC} \u00b7 {len(cited_f)} cited across "
-      f"{len({f for f, _, _ in fcites})} files \u00b7 {len(finding_bad)} cites with no row \u00b7 "
-      f"{len(uncited_f)} rows never cited")
+uncited_f, row_width_bad = sorted(ledger_ids - cited_f, key=lambda s: int(s[1:])), sorted(t for t in frows if frows[t][2] != fwidth)
+print(f"finding ids: {len(ledger_ids)} in {FINDING_DOC} · {len(cited_f)} cited across "
+      f"{len({f for f, _, _ in fcites})} files · {len(finding_bad)} cites with no row · "
+      f"{len(uncited_f)} rows never cited · {len(row_width_bad)} of the wrong width")
 dump(finding_bad, lambda f, n, t: f"  {f}:{n}: {t} is cited but has no row in {FINDING_DOC}")
 dump(uncited_f, lambda t: f"  {t} has a row and no cite -- its status column says whether that is expected")
+dump(row_width_bad, lambda t: f"  {t} parses to {frows[t][2]} cells, the header has {fwidth}")
 
 # The status column that sentence points at now has a documented vocabulary and a parser
 # (A3's S229). An uncited row is legal only if its status grants the exemption: `open` and
@@ -2113,8 +2114,7 @@ dump(uncited_f, lambda t: f"  {t} has a row and no cite -- its status column say
 # write the reason in the two-form grammar below, generalised from S40's `fixed -- <reason>`.
 # The artifact half of `cite owed in` must be a token the row itself names, so the reason
 # cannot be invented; `msg-only` names the commit whose message carries the cite that the file
-# scan does not count. A row WITH a cite needs neither form, which is why S40's row keeps its
-# prose reason: this grades uncited rows only.
+# scan does not count. A row WITH a cite needs neither form.
 UNCITED_EXEMPT_RE = re.compile(
     r"^(fixed|ruled|rejected) -- (?:cite owed in `(?P<art>[^`]+)`|msg-only: `(?P<sha>[0-9a-f]{7,40})`)$")
 
@@ -2122,7 +2122,7 @@ def uncited_without_exemption(rows, cited):
     """Uncited rows whose status cell grants no exemption (A3's S229)."""
     bad = []
     for t in sorted(set(rows) - cited, key=lambda s: int(s[1:])):
-        line, st = rows[t]
+        line, st, _ncells = rows[t]
         if st in ("open", "unresolvable"): continue
         m = UNCITED_EXEMPT_RE.match(st)
         if m and (m.group("art") is None or m.group("art") in line): continue
@@ -2476,7 +2476,7 @@ rc = 1 if (bad or missing or cite_bad or path_bad or ambiguous or links_bad or h
               or width_bad or idc_bad or ve_dangling or ve_orphans or ve_misaddressed
               or h2_gaps or self_bad or msg_bad or msg_amb or msg_orphans
               or d_ns_bad or d_bad or d_orphans
-              or blast_bad or msg_fid_bad or uncited_bad or code_new or ug_new) else 0
+              or blast_bad or msg_fid_bad or uncited_bad or code_new or ug_new or row_width_bad) else 0
 print(f"gates: rc={rc} (path citations {checked_path} resolved, {len(path_bad)} wrong, "
       f"{len(unresolved)} unresolvable, {len(ambiguous)} ambiguous, {exempt_path} exempt, "
       f"{len(content_pairs)} content-exempt, {len(path_orphans)} orphan exemptions; "
@@ -2490,7 +2490,7 @@ print(f"gates: rc={rc} (path citations {checked_path} resolved, {len(path_bad)} 
       f"{len(msg_unres)} unresolvable, {len(msg_amb)} ambiguous, {msg_ex} exempt, "
       f"{len(msg_orphans)} orphan exemptions; "
       f"finding ids {len(ledger_ids)}, {len(finding_bad)} cites with no row, "
-      f"{len(uncited_f)} rows never cited; "
+      f"{len(uncited_f)} rows never cited, {len(row_width_bad)} of the wrong width; "
       f"finding header {len(header_bad)} declared counts disagreeing; "
       f"blast radius {1 if blast_sha else 0} scanned, {1 if blast_present else 0} present, "
       f"{len(blast_bad)} defects)")

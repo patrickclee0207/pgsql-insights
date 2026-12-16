@@ -299,7 +299,7 @@ ENDPOINTS: list[Endpoint] = [
     # row needs no param source.
     Endpoint("GET /api/v1/events", "R8.2", "cached"),
     # R4.3's wait-event rollup — `internal/api/wait_events.go:1`'s own header, and
-    # the path `api/openapi.yaml:363` files under `paths`. Its source is
+    # the path `e7377af:api/openapi.yaml:363` files under `paths`. Its source is
     # `cmd/pgsi/activity_source.go:244`'s WaitEvents, which runs the same live
     # `CollectSessions` round as the active-queries row above rather than reading a
     # stored rollup, so this row's latency is a PG round plus the projection — the
@@ -540,7 +540,7 @@ def documented_paths(path: str = "api/openapi.yaml") -> set[str]:
 def planned_paths(path: str = "api/openapi.yaml") -> set[str]:
     """Every path under `x-planned-paths:` — documented routes that are not in code.
 
-    The two blocks are disjoint on purpose: `api/openapi.yaml:3230-3233` states the
+    The two blocks are disjoint on purpose: `8e2d5f3:api/openapi.yaml:3230-3233` states the
     rule ("a planned path that is implemented is a second name for a route that
     exists, and R14.7 counts one"), so a caller asking "is this route known?" needs
     both sets and must not merge them into one. The block is a map of requirement

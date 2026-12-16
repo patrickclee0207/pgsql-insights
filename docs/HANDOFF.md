@@ -217,7 +217,7 @@ A slot that commits in the shared checkout moves `refs/heads/main` as a side eff
 reading `<old>` afterwards turns the CAS into `update-ref main "$h" "$h"` — a compare against a value the
 commit itself produced, which cannot fail. Building in the detached worktree, as the block above says, is
 what keeps the two apart; a slot that commits in place has to read the ref first (or reset it back to the
-parent before pushing, which is what `5c0fb31` did) for the assertion to mean anything.
+parent before pushing, which is what `5c0fb31` did) for the assertion to mean anything. **Ruling 4 (`419a799`, this round): the unpiped push on line 203 is the stronger guard — a non-forced push the remote accepts *is* the remote's own compare-and-set, and it checks a ref the local `update-ref` cannot see — so Ruling 3's reason (ii) retires and the worktree stands on reason (i) alone.**
 
 **A commit's tree is not its subject.** `git commit` records the **index**, and a linked
 worktree's index can hold a different rev's content than the HEAD it is detached at — so a
