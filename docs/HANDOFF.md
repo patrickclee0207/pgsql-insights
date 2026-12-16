@@ -1,6 +1,6 @@
 # Session handoff
 
-The state of the build as of **2026-12-15**, and the instructions another developer needs
+The state of the build as of **2026-12-16**, and the instructions another developer needs
 to pick it up. Read this file, then `docs/agents.md` for the roster, then
 `docs/implementation/README.md` for per-phase status.
 
@@ -11,7 +11,7 @@ to pick it up. Read this file, then `docs/agents.md` for the roster, then
 | Deployed | `pgsi` **v0.1.2**, image `sha256:b370e8b293268536de7efb668882d2b09cd67eeccad3aa13950a90c9605a180f`, namespace `pgsi` on the k3s reference cluster |
 | Release tags | `v0.1.0`, `v0.1.1`, `v0.1.2` — all published, all with GitHub Releases |
 | Gate | `bash scripts/check-parity-matrix.sh`, pasted verbatim as this commit's `gates:` line — read the rc there, not here: the message tier grades the very message this row sits in, so any number copied into this row goes stale the moment the message changes. `make lint` and `make render-check` have no rc to report on this host — `make` is not on PATH, which is §5's own finding — so both run as their Makefile bodies, and §5 lists what those bodies are. |
-| Agents | The cap is **two spawned subagents — one opus and one sonnet — with the coordinator session not counted** (the third amendment, 2026-12-15), so three processes in parallel. The live pair is `a3-review` (opus) and `a4-frontend` (sonnet); **A1, A2 and A5 are vacated 2026-12-15, not merged**, and A6 folded into A4 on 2026-12-05. §4 carries the roster as it was. |
+| Agents | The cap is **two spawned subagents — one opus and one sonnet — with the coordinator session not counted** (the third amendment, 2026-12-15), so three processes in parallel. The live pair is `a3-review` (opus) and `a2-api-metrics` (sonnet). The 2026-12-15 marking of **A1, A2 and A5 as vacated** has lapsed — all three have committed since, as have A4 and A6 — so §4 now lists the full six-slot roster rather than the two that were then running. §3 carries what each slot is doing now. |
 
 **Citation convention in this file.** Every path here is written **without a line number**.
 A backticked `path:N` is a graded citation and the parity matrix resolves it on every push,
@@ -83,10 +83,10 @@ S306–S319.
 
 ## 3. Open work
 
-All five spawned agents have reported and each slot's delivered work is folded in below.
-The §2 table is now A3's own state rather than a transcription of the other slots' reports:
-A3 owns the only hand that may flip a phase status or close a finding row, and its commit
-ruled the four phases above and added the 14 rows S306–S319.
+**Live now.** Two spawns, at the cap — `a3-review` (opus) and `a2-api-metrics` (sonnet): A3 flipping S413 to `fixed` on `502e881`, ruling A2's `ci.yml` double `npm ci`, and retargeting one stale `IMPLEMENTATION.md` address; A2 on S409's `x-promql-catalogue` shape change.
+**To resume after an interruption:** read `git log -1 --format=%H` for the tip, then this section; resume a slot that has reported by message rather than re-spawning it, and wait for the notification from one that has not — a running spawn has no result worth guessing at.
+Nothing here is the user's approval of anything: the standing authorizations are the push policy and the cap that §5 and §4 record, and every other decision needs asking. The bullets below are the 2026-12-15 round's deliveries, kept as the record of what each slot closed.
+The §2 table is A3's own state rather than a transcription of the other slots' reports — A3 owns the only hand that may flip a phase status or close a finding row — and its commit ruled the four phases above and added the 14 rows S306–S319.
 
 - **A1** — Phase 1a's remaining validation rows, Phase 2's R13.2 (needs a measured fleet
   artifact), Phase 6a's `web/` half, Phase 8's rendering. R9.6's blocker is closed (the
@@ -143,12 +143,12 @@ filled:
 | A3 | opus | `docs/agents.md` §3, `docs/implementation/**`, `docs/reviews/finding-index.md`, `IMPLEMENTATION.md`, `scripts/check-parity-matrix.py` |
 | A4 | sonnet | `web/`, `chart/`, packaging incl. root `Dockerfile`, docs, `release.yml` |
 | A5 | opus | `internal/query/`, `internal/store/`, the `pg_stat_statements` collector |
+| A6 | sonnet | `web/src/pages`, `web/src/components` |
 
-Three of the five spawned slots in that table — **A1**, **A2** and **A5** — are marked
-**vacated 2026-12-15, not merged** in `docs/agents.md`'s roster table. The table lists the
-roster as it was, not as it runs: under the third amendment the two live spawns are
-`a3-review` (opus) and `a4-frontend` (sonnet), which is the pair `git worktree list` shows
-(§7).
+The table is the roster, not the running set: the cap admits **two** of the six spawned slots at a time,
+so which two are live is state, recorded in §3. The 2026-12-15 marking of **A1**, **A2** and **A5** as
+*vacated, not merged* has lapsed — all three have committed since, as have A4 and A6. **A slot is a
+standing role, not a process**, so the roster survives any turn and work resumes by continuing it.
 
 Two ownership axes exist and they are not the same list: a slot's **Now owns** column is the
 commit pathspec (who may commit a path), while `requirements.md` §7.2's **Owner** column is
