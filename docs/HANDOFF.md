@@ -202,6 +202,10 @@ cd "/tmp/pgsi-x-${h:0:7}" && bash scripts/check-parity-matrix.sh   # capture rc
 git merge-base --is-ancestor refs/heads/main "$h"                  # ancestry, before pushing
 git push origin "${h}:refs/heads/main"                             # unpiped — never pipe it
 git update-ref refs/heads/main "$h" <old>                          # CAS: fails if main moved
+# Clear the index artefact the update-ref leaves behind, scoped to this commit's own paths.
+# Never `.`: a bare checkout reverts every other slot's in-flight work to HEAD. (S404)
+git -C <main checkout> show --name-only --format= "$h" > "/tmp/pgsi-x-${h:0:7}.paths"
+git -C <main checkout> restore --staged --worktree --pathspec-from-file="/tmp/pgsi-x-${h:0:7}.paths"
 git worktree remove --force "/tmp/pgsi-x-${h:0:7}"
 ```
 
