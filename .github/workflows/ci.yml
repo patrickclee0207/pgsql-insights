@@ -166,9 +166,6 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: install
-        run: npm ci --no-audit --no-fund
-        working-directory: web
       - name: build + dist freshness (R10.1, R11.11, §4-D14)
         run: make dist-check
         working-directory: .
@@ -299,11 +296,13 @@ jobs:
         run: make test-integration
 # R11.11 gate. The twelve IMPLEMENTATION.md ci.yml cites were measured 2026-11-24 at
 # 6c0e003; the four counts below were re-measured 2026-11-28 (S163's A2 half, plus the
-# R11.9 step above), again 2026-12-14 at c666c13, again 2026-12-16. Appended at EOF on purpose: the same
-# block at the top would shift every line below it, and 1b11199:IMPLEMENTATION.md:1221 cites
-# twelve ci.yml line numbers -- three form-A (:40, :139, :238 spelled with the path) and
-# nine bare form-C (:42, :84, :90, :96, :117, :141, :203, :208, :213) that inherit the
-# path from the line's first citation. The checker's form-A rule
+# R11.9 step above), again 2026-12-14 at c666c13, again 2026-12-16, and again after
+# A3's S418 deleted the web job's install step. Appended at EOF on purpose: the same
+# block at the top would shift every line below it, and `1b11199:IMPLEMENTATION.md:1469`
+# (retargeted 2026-12-16 from the unbackticked :1221 it was written with -- A3's S419)
+# cites twelve ci.yml line numbers -- three form-A (:40, :139, :238 spelled with the
+# path) and nine bare form-C (:42, :84, :90, :96, :117, :141, :203, :208, :213) that
+# inherit the path from the line's first citation. The checker's form-A rule
 # (scripts/check-parity-matrix.py:405) fails a cite only when its number exceeds the
 # file's length, so a top insertion would leave all twelve "resolving" while pointing
 # at the wrong lines. That is the ed58452 class named at the top of that script. The four
@@ -311,12 +310,12 @@ jobs:
 # 8582636 taught P (:346) to alternate over CITE_NAMES -- before that P required a
 # dot-extension, so an extensionless file was unattachable in form A.
 #
-#   run: lines              29   grep -c '^ *run:' .github/workflows/ci.yml
+#   run: lines              28   grep -c '^ *run:' .github/workflows/ci.yml
 #   run: make <target>      15   grep -c '^ *run: make ' .github/workflows/ci.yml
 #   run: | block scalars     7   grep -c '^ *run: |' .github/workflows/ci.yml
-#   raw single commands      7   :77, :128, :130, :136, :148, :170, :192
+#   raw single commands      6   :77, :128, :130, :136, :148, :189
 #
 # The ten target names, with their line numbers, are enumerated in IMPLEMENTATION.md's
-# D3 row (:1221); :139 (`go test ./... -count=1`) and :238 (`python3
+# D3 row (`1b11199:IMPLEMENTATION.md:1469`); :139 (`go test ./... -count=1`) and :238 (`python3
 # scripts/image-size.py --max-mb 100 dist.oci.tar`) are recorded there as raw-command
 # exceptions -- Makefile:58 and Makefile:247 exist, CI does not call them.
