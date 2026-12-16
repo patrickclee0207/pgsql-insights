@@ -176,8 +176,8 @@ describe("POOLER_CHARTS — the nine families", () => {
     // Nine families in five units (a count, a ratio, a boolean, a byte count, a
     // duration). One formatter for all nine is the R16.8 bug class on the chart
     // side: `stats_total_received` rendered as `8,412,093` where the pooler
-    // means 8.4 MB, and `wait_time` — seconds in the DTO, milliseconds in
-    // `formatDurationMs` — rendered as `1042` where it means 1.7 seconds.
+    // means 8.4 MB, and `wait_time` — microseconds in the family, milliseconds
+    // in `formatDurationMs` — rendered as `1,042 ms` where it means 1.04 ms.
     const byMetric = new Map(POOLER_CHARTS.map((c) => [c.metric, c.format]));
     expect(byMetric.get("pgsi_pgbouncer_pools_cl_waiting")!(7)).toBe("7");
     // Two decimals, because the ratio is the one value the fixture carries at
@@ -190,11 +190,11 @@ describe("POOLER_CHARTS — the nine families", () => {
     expect(byMetric.get("pgsi_pgbouncer_stats_total_received")!(8412093)).toBe(
       formatSize(8412093),
     );
-    // The DTO's `wait_time` is in seconds; `formatDurationMs` takes
-    // milliseconds, so the chart multiplies. A formatter that passed the raw
-    // value would render "1,042" for what the pooler reports as 17m 22s.
+    // The family is in microseconds (the exporter's HELP line, at
+    // `web/src/pages/Poolers.tsx:177`); `formatDurationMs` takes ms, so the chart
+    // divides. A formatter that multiplied would render "17m 23s" for 1.04 ms.
     expect(byMetric.get("pgsi_pgbouncer_stats_total_wait_time")!(1042.5)).toBe(
-      formatDurationMs(1042.5 * 1000),
+      formatDurationMs(1042.5 / 1000),
     );
   });
 

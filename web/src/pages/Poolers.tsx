@@ -50,7 +50,7 @@
  * on a one-series plot. Status colours stay reserved. Each frame's values get
  * `formatValue` from `POOLER_CHARTS` — counts through `formatNumber`, the ratio
  * at two digits, bytes through `formatSize`, `wait_time` through
- * `formatDurationMs` (the family is in seconds, the formatter takes ms), and
+ * `formatDurationMs` (the family is in microseconds, the formatter takes ms), and
  * `saturation` through a yes/no formatter because plotting a boolean as a
  * 0/1 line and labelling it "0" would be a chart that lies about its own units.
  *
@@ -174,9 +174,9 @@ export const POOLER_CHARTS: readonly PoolerChart[] = [
   {
     metric: "pgsi_pgbouncer_stats_total_wait_time",
     label: "Wait time",
-    // The family is in seconds (`d72e464:api/openapi.yaml:1337`'s unit), the formatter
-    // takes milliseconds — the same conversion `RollupTable`'s load cells do.
-    format: (v) => formatDurationMs(v * 1000),
+    // The family is in microseconds (`testdata/cnpg-metrics/ai-api-gateway__rev-proxy-pg-pooler-86b4bdd84d-n9vlv__9127.txt:211`);
+    // the formatter takes ms, so the chart divides rather than multiplies.
+    format: (v) => formatDurationMs(v / 1000),
   },
   {
     metric: "pgsi_pgbouncer_stats_total_xact_count",
