@@ -32,6 +32,7 @@ import {
   FIXTURE_METRICS_QUERY,
   FIXTURE_METRICS_SYSTEM,
   FIXTURE_EVENTS,
+  FIXTURE_SEARCH,
 } from "./fixtures";
 import {
   ApiError,
@@ -47,6 +48,7 @@ import {
   fetchQueries,
   fetchQueryDetail, fetchQueryPlans,
   fetchQuerySeries,
+  fetchSearch,
   fetchTags,
   fetchUsers,
   resolveConfig,
@@ -84,6 +86,10 @@ import OPENAPI_YAML from "../../../api/openapi.yaml?raw";
 // the two-key body below it, or the three-key one `ae9cc86` produced — has to
 // name the json: the presentation type has already renamed `data` to `queries`.
 import apiQueriesJson from "../../../testdata/api/queries.json";
+// And the same move for R10.17's body, for the reason the comment above gives: two
+// of `SearchResponse`'s four sections have had `data` renamed on the way through
+// `parseSearchResponse`, so the wire body is the json and `FIXTURE_SEARCH` is not.
+import apiSearchJson from "../../../testdata/api/search.json";
 import * as api from "./client";
 
 describe("resolveConfig", () => {
@@ -2256,6 +2262,102 @@ describe("fetchQueryPlans", () => {
   });
 });
 
+/* R10.17's route, and the only fetcher whose body is not one envelope.
+ *
+ * `SearchResponse` is the four sections side by side plus the term the request
+ * asked for, so both of this file's standing questions land here in a form they
+ * have not applied to before: what the body is when it is not an `Envelope<Row>`,
+ * and what a *missing section* means. The second is R8.4's `?? []` defect one level
+ * up — four sections that each look like an empty page, composed into one answer
+ * that reads as an empty fleet.
+ */
+describe("fetchSearch", () => {
+  const emptyMeta = { total: 0, truncated: false, generatedAt: FIXTURE_GENERATED_AT };
+
+  it("puts `q` first in the query string", async () => {
+    stub(apiSearchJson);
+    await fetchSearch(http, { q: "gateway", namespace: "ai-api-gateway" });
+    // `q` first because it is the route's own parameter and the one a caller reading
+    // the URL is looking for; the scope keys follow in the order the fetcher
+    // spreads them.
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toBe(
+      "/api/v1/search?q=gateway&namespace=ai-api-gateway",
+    );
+  });
+
+  it("sends no `q` at all when the palette has not typed one", async () => {
+    stub(apiSearchJson);
+    await fetchSearch(http, {});
+    // `search` drops the undefined keys, so the browse-all list is the absence of a
+    // parameter rather than an empty one. `?q=` would say the same thing twice —
+    // once by omission and once as the empty term the route documents.
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toBe("/api/v1/search");
+  });
+
+  it("returns the parsed corpus for a valid 200", async () => {
+    stub(apiSearchJson);
+    // The json the route answers with, through the fetcher's own arm — and the
+    // object it agrees with is the fixture the parser built from the same json,
+    // which is the property `FIXTURE_ENVELOPE`'s header argues for the file. Each
+    // section comes back as the presentation type its own route serves, which is
+    // what makes one request's database page the same object `/insights/databases`
+    // returns.
+    await expect(fetchSearch(http, {})).resolves.toEqual(FIXTURE_SEARCH);
+  });
+
+  it("returns the term the server echoed rather than the term requested", async () => {
+    // R8.2's echo clause (`dfd1d3a:api/openapi.yaml:7120-7122`), and the only pair of
+    // assertions here that separates an echo from a passthrough: one request for
+    // `tea` against the `gateway` the json carries. The wire arm hands back the
+    // server's word — it does not overwrite the echo with the request's — and the
+    // fixture arm substitutes the requested term, because no server is there to
+    // answer for it. `internal/api/search.go:179` makes the same two moves on the
+    // same parameter, so the two agree by construction rather than by luck.
+    stub(apiSearchJson);
+    await expect(fetchSearch(http, { q: "tea" })).resolves.toEqual(FIXTURE_SEARCH);
+    await expect(fetchSearch(fixture, { q: "tea" })).resolves.toEqual({ ...FIXTURE_SEARCH, query: "tea" });
+  });
+
+  it("throws ContractError on a body missing one of the four sections", async () => {
+    // Three sections and no fourth. `parseSearchResponse` names the one that is
+    // absent rather than letting `parseEnvelope` report "expected an Envelope
+    // object from the API, got undefined" about an index the caller never named —
+    // the `?? []` class, caught at the section the payload omitted.
+    const missing: Record<string, unknown> = { ...apiSearchJson };
+    delete missing.databases;
+    stub(missing);
+    const err = await fetchSearch(http, {}).catch((e: unknown) => e);
+    expect((err as Error).message).toMatch(/SearchResponse\.databases is absent/);
+  });
+
+  it("treats an empty section as the empty answer, never a missing key", async () => {
+    // The case above's twin: every section present and empty. Zero rows is a fact
+    // the route states, and the fetcher has to hand back four empty lists rather
+    // than four absent ones — R10.12's "Nothing to search yet" is only honest if
+    // the key was there saying so.
+    stub({
+      query: "",
+      clusters: { data: [], meta: emptyMeta },
+      databases: { data: [], meta: emptyMeta },
+      users: { data: [], meta: emptyMeta },
+      queries: { data: [], meta: emptyMeta, pgStatStatements: [] },
+    });
+    const corpus = await fetchSearch(http, {});
+    expect(corpus.clusters.clusters).toEqual([]);
+    expect(corpus.databases.data).toEqual([]);
+    expect(corpus.users.data).toEqual([]);
+    expect(corpus.queries.queries).toEqual([]);
+  });
+
+  it("serves the search fixture on the fixture arm, and the browse-all term with it", async () => {
+    // The whole fixture with the requested term substituted — including the absent
+    // one. `params.q ?? ""` is the only place that default lives and it is the
+    // client's fold of the route's own: an empty `q` is the browse-all list, not a
+    // missing parameter.
+    await expect(fetchSearch(fixture, {})).resolves.toEqual({ ...FIXTURE_SEARCH, query: "" });
+  });
+});
+
 describe("the fixture payload", () => {
   it("is served with the four clusters the contract promises", () => {
     expect(FIXTURE_FLEET.clusters).toHaveLength(FIXTURE_CLUSTERS.length);
@@ -2328,7 +2430,7 @@ describe("the fixture payload", () => {
  *
  * So this block compares code against the contract instead of code against
  * code: it reads the `paths:` keys out of api/openapi.yaml and requires every
- * path the fifteen fetchers build to be one of them. The yaml comes in through
+ * path the sixteen fetchers build to be one of them. The yaml comes in through
  * vite's `?raw` suffix rather than a parser, so there is no new dependency and
  * no second copy of the list to drift — the file the Go emitter writes is the
  * file this test reads.
@@ -2501,6 +2603,15 @@ describe("every fetcher path is a contract path", () => {
           namespace: FIXTURE_QUERY_DETAIL.namespace,
           cluster: FIXTURE_QUERY_DETAIL.cluster,
         }),
+    },
+    // R10.17's route — the sixteenth fetcher, and the one whose body is the four
+    // sections composed rather than one envelope. `apiSearchJson` for the reason the
+    // import at the top of the file gives: `FIXTURE_SEARCH` has already had `data`
+    // renamed, so it is the parsed body and not the one a stub serves.
+    {
+      name: "fetchSearch",
+      body: apiSearchJson,
+      call: () => fetchSearch(http, { q: "gateway" }),
     },
   ];
 

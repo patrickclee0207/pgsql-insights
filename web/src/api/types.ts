@@ -1259,3 +1259,44 @@ export interface PromQLSeries {
  *  `parsePromQLQueryResponse` in envelope.ts, which is the R16.8 runtime half
  *  of this pin the way `parseQuerySeries` is for `series.go`. */
 export type SamplePair = readonly [timestamp: number, value: string];
+
+/* ── wire: internal/api/search.go (package api, not dto) ─────────────────── */
+
+/** R10.17's payload, mirrored from `internal/api/search.go:120` — the third
+ *  package-`api` arrival in this file, after the `Envelope<T>` shell and the
+ *  PromQL pair above.
+ *
+ *  It is not a `SearchResult`. The Go docblock at `internal/api/search.go:18-25`
+ *  gives the argument, and it is the argument R16.8 keeps having to make in the
+ *  other direction: a Go struct copying the palette's `SearchEntry`
+ *  (`web/src/lib/search.ts:108`) would be a second hand-written copy of a
+ *  contract the DTOs already state, because `id`, `target` and `haystack` are all
+ *  derived client-side by `buildIndex` (`web/src/lib/search.ts:350`) from the
+ *  four row shapes. Composing the four envelope types the four routes already
+ *  serve imports those shapes instead of restating them, and `33c8834`'s schema
+ *  says as much at `dfd1d3a:api/openapi.yaml:7108-7122`.
+ *
+ *  Which makes it, in that docblock's words, "the server-side form of the
+ *  client's own `Corpus` type (`web/src/lib/search.ts:187`) minus the two fields
+ *  that are client bookkeeping" — `sources` and `rollupCluster`. The sentence was
+ *  a prediction when A5 wrote it and is now an identity: `Corpus` is
+ *  `SearchResponse` plus those two fields, and the two agree field for field on
+ *  everything else. So this interface is declared in the *presentation* shapes
+ *  the palette consumes, `FleetResponse` and `QueryResponse` rather than the
+ *  wire's `{data, meta}`, the way `QueryResponse` above already is — and
+ *  `parseSearchResponse` in envelope.ts is the step that turns one into the
+ *  other, exactly as `parseEnvelope` and `toFleetResponse` do for the fleet.
+ *
+ *  `query` is the term the request asked for, echoed back trimmed and case-folded
+ *  (`internal/api/search.go:179`), and the schema description at
+ *  `dfd1d3a:api/openapi.yaml:7119-7121` states the use: "a debounced palette can
+ *  tell which keystroke a response answers". It is here, and not only in
+ *  `Corpus`, because the server sends it; the palette compares it against the
+ *  term in the caret to decide whether an answer is still the right one. */
+export interface SearchResponse {
+  query: string;
+  clusters: FleetResponse;
+  databases: Envelope<DatabaseView>;
+  users: Envelope<UserView>;
+  queries: QueryResponse;
+}

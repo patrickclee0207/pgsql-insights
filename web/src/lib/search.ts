@@ -1,61 +1,60 @@
 /* R10.17 — the index the ⌘K palette searches.
  *
  * The requirement's own wording is the design brief: "Global search / ⌘K palette
- * **over clusters, databases, users and query fingerprints**, backed by
- * `GET /api/v1/search?q=`." The four entity classes are the index's shape, and
- * the backing route is the part that does not exist yet.
+ * **over clusters, databases, users and query fingerprints**, backed by `GET
+ * /api/v1/search?q=`." The four entity classes are the index's shape; the route
+ * it names is the shape of what feeds it.
  *
- * ## Why this file searches client-side, and what replaces it
+ * ## The route arrived, and the four requests became one
  *
- * `GET /api/v1/search` is in `api/x-planned-paths.yaml:168` and not in
- * `api/openapi.yaml`'s `paths:` — it is a documented route that has no handler,
- * so calling it today answers 404. Option (b) was to call it anyway and degrade;
- * that makes the palette's *happy path* an error and forces this file to invent
- * a response type for a body nobody has authored — the exact failure mode
- * `web/src/api/types.ts` exists to prevent (R16.8: the TypeScript types are a
- * copy of the Go DTO, not a description of it). A `SearchResponse` written here
- * would be prose wearing a type, and A5's route gets to rule on what it returns.
+ * This file shipped before `/api/v1/search` had a handler: the route sat in
+ * `api/x-planned-paths.yaml`, the manifest R8.2's catalogue was written into,
+ * and not in `api/openapi.yaml`'s `paths:`, so calling it answered 404. The
+ * index was built from the four routes that did answer — `fetchFleet`,
+ * `fetchQueries`, `fetchDatabases`, `fetchUsers` — four requests per open, each
+ * source reporting for itself. `33c8834` promoted the entry up into `paths:` and
+ * `internal/api/search.go` grew the handler.
  *
- * So this is option (a): build the index from the routes that do answer today.
- * The consequence is a rule this file can state exactly — **the palette indexes,
- * for the current scope, what the pages at that scope already fetch** — and the
- * consequence of the rule is the honest gap that argues for the server route:
+ * The swap was one function and one call site, as this header promised:
+ * `collectCorpus` makes one request — `web/src/api/client.ts`'s `fetchSearch` —
+ * and reads four sections out of one `SearchResponse`
+ * (`web/src/api/types.ts:1296`). Three things survived unchanged: `SearchEntry`
+ * and `SearchTarget`, which the palette renders; `buildIndex`, which turns a
+ * corpus into rows; and the ranking, which stays client-side either way — the
+ * tiers are computed over a *merged* list, and the route answers four pages.
  *
- *   - clusters: `/api/v1/clusters`, always. The fleet's own source; every row
- *     carries `namespace` + `name`, so every entry is navigable from anywhere.
- *   - queries: `/api/v1/insights/queries` with no params, always. `QueryView`
- *     carries its own `namespace`/`cluster`/`database`, so a global page of
- *     query rows yields globally navigable entries. It is one page (R8.10's
- *     default 50), and `SourceReport.truncated` says so rather than hiding it.
- *   - databases, users: `/api/v1/insights/databases` and `/insights/users`
- *     **only when a cluster is selected**. `DatabaseView` and `UserView` carry
- *     no namespace and no cluster — the pair of routes answers per cluster and
- *     the row has no way to say which one it came from — so a fleet-wide rollup
- *     of them cannot name a navigable target. `Corpus.rollupCluster` records the
- *     scope they were fetched for, and with no cluster selected they are
- *     reported `not-fetched` with the reason, not indexed as empty.
- *
- * That last line is the argument for the server route in one sentence: four
- * client-side requests to answer one query, and two of the four entity classes
- * still can't be searched fleet-wide. When A5 lands `?q=`, `collectCorpus` is
- * the swap point — one function, one call site, and `SearchEntry`/`SearchTarget`
- * (which are what the palette actually renders) survive the swap unchanged.
+ * Two things did not survive, and both are written down here so a reader need
+ * not diff this file against its own history. `SourceState` lost "not-fetched":
+ * a class the client never asked about stopped existing once one request
+ * answered all four, and the third state is now "not-indexed" — the route
+ * answered and the index took none of it. `Corpus` gained a required `query`,
+ * the term the route echoed back: the corpus now carries the term the server
+ * matched rather than the term the caret held, and the two differ whenever a
+ * user types a trailing space.
  *
  * ## The rule against `?? []`
  *
- * `web/src/api/client.ts` throws rather than defaulting, because `raw.clusters
- * ?? []` makes a missing key indistinguishable from an empty fleet — the defect
- * class R8.4 and R10.12 both name. A search index has the same failure in a more
- * convincing costume: an index built from four sources that all failed looks
- * exactly like a fleet with nothing in it, and "no matches" is a lie that
- * renders confidently. So presence here is explicit (`Corpus.clusters?` is
- * optional *by type*, and every read checks it) and every source reports itself
- * in `Corpus.sources` — indexed, failed (with R8.5's code), or not fetched (with
- * the reason). The palette renders that account in its footer, so a partial
- * index says it is partial instead of being quietly wrong.
+ * `web/src/api/client.ts` throws rather than defaults, because `raw.clusters ??
+ * []` makes a missing key indistinguishable from an empty fleet — the defect
+ * class R8.4 and R10.12 name. A search index fails the same way more
+ * convincingly: four empty sections look exactly like a fleet with nothing in
+ * it, and "no matches" is a lie that renders confidently. So presence is
+ * explicit — `Corpus.clusters?` is optional *by type* — and each source reports
+ * itself in `Corpus.sources`: indexed, failed (with R8.5's code), or not indexed
+ * (with the reason), which the palette renders in its footer rather than being
+ * quietly wrong. `parseSearchResponse` applies it one level down: a payload
+ * missing a section is a rejected payload.
+ *
+ * The gap that remains is in the DTOs. `DatabaseView` and `UserView` are `{
+ * database | userName, R3.2's load columns, lockWaitMs }` — neither names a
+ * namespace or cluster, and the route composes the four DTOs, so their rows
+ * arrive with nowhere to go. The cluster page attributes them to the selected
+ * cluster (`Corpus.rollupCluster`); the fleet page has nothing to attribute them
+ * to, and both read `not-indexed`. The fix is `namespace`/`cluster` on the two
+ * DTOs; until it lands, the fleet page's palette searches two of four classes.
  */
 
-import { ApiError, fetchDatabases, fetchFleet, fetchQueries, fetchUsers } from "../api/client";
+import { ApiError, fetchSearch } from "../api/client";
 import type { ClientConfig, FetchOptions } from "../api/client";
 import { clusterId } from "../api/types";
 import type {
@@ -66,6 +65,7 @@ import type {
   Meta,
   QueryResponse,
   QueryView,
+  SearchResponse,
   UserView,
 } from "../api/types";
 import type { UrlState } from "../state/urlState";
@@ -123,7 +123,7 @@ export interface SearchEntry {
   target: SearchTarget;
   /** Lowercased, whitespace-collapsed, built once here rather than per keystroke
    *  in the component. Field order is deliberate: the fields that identify the
-   *  entity come first, so `wordStart()` ranks an identifier match above a
+   *  entity come first, so `startsAWord()` ranks an identifier match above a
    *  match buried in a SQL body. */
   haystack: string;
 }
@@ -146,24 +146,24 @@ export function queryTitle(query: QueryView): string {
 /* ── what the index reports about itself ───────────────────────────────────── */
 
 /** Did this source contribute to the index, and if not, why. */
-export type SourceState = "indexed" | "failed" | "not-fetched";
+export type SourceState = "indexed" | "failed" | "not-indexed";
 
-/** One line of the palette's footer: what one route contributed. */
+/** One line of the palette's footer: what one kind contributed. */
 export interface SourceReport {
   kind: SearchKind;
   state: SourceState;
-  /** Rows the source returned. `0` with `state: "indexed"` means the route
-   *  answered with an empty list — which is a different fact from
-   *  `state: "failed"` (it answered badly) and from `state: "not-fetched"` (we
-   *  never asked), and collapsing the three is the `?? []` defect this module
-   *  exists to not repeat. */
+  /** Rows the index took. `0` with `state: "indexed"` means the route answered
+   *  with an empty list — which is a different fact from `state: "failed"` (it
+   *  answered badly) and from `state: "not-indexed"` (the route answered and the
+   *  index took none of it), and collapsing the three is the `?? []` defect this
+   *  module exists to not repeat. */
   rows: number;
   /** R8.10's `meta.total` — matching objects across *all* pages. Rendered only
    *  as the denominator of a truncation note, never as a row count: R10.22's
    *  banner defect was reading this field as the number of rows shown, and the
    *  row count is `rows` above. */
   total: number;
-  /** R8.10: `rows < total`, i.e. the index holds one page of this source. */
+  /** R8.10: `rows < total`, i.e. the index holds one page of this kind. */
   truncated: boolean;
   /** R8.5's code, present when `state` is `"failed"` and the failure was an
    *  `ApiError`. Its absence alongside `"failed"` is the other failure the
@@ -171,43 +171,46 @@ export interface SourceReport {
    *  DTO) has no R8.5 code to report, and `web/src/api/client.ts:68` is the
    *  import that says so. */
   code?: ErrorCode;
-  /** Why the source was never queried, when that is the state — e.g. the
-   *  databases rollup with no cluster selected. */
+  /** Why the index took none of it, when that is the state — e.g. the databases
+   *  page with no cluster selected to attribute its rows to. */
   reason?: string;
 }
 
-/** Everything the palette knows: the payloads, and the account of them.
+/** Everything the palette knows: payloads, the term, and the account of both.
  *
- *  Every payload field is optional and every one is *named by the requirement*:
- *  the optionality is not defensive typing, it is the per-source failure state
- *  made structural. A `Corpus` with `sources: [cluster: failed, database:
- *  not-fetched, user: not-fetched, query: failed]` and no payloads is what an
- *  unreachable API looks like, and the palette renders that as an error, not as
- *  an empty result set. */
+ *  Every payload field is optional, and every one is *named by the
+ *  requirement*: the optionality is not defensive typing but the per-source
+ *  failure state made structural. A `Corpus` whose four `sources` all read
+ *  failed, carrying no payloads, is an unreachable API's shape, and the palette
+ *  renders it as an error, not an empty result set. `query` is the one field
+ *  never optional: the term the index answers for, as the route echoes it. */
 export interface Corpus {
+  /** The term this index answers for: the route's echo when it answered, the fold
+   *  the client sent when none did. Required, never defaulted. */
+  query: string;
   clusters?: FleetResponse;
-  /** The cluster `databases` and `users` were fetched for. Their rows carry no
-   *  namespace and no cluster of their own, so without this the entries they
-   *  index would have no navigable target — see the module header. */
+  /** The cluster `databases` and `users` are attributed to. Their rows name no
+   *  cluster of their own, so without this the entries they index would have no
+   *  navigable target — see the module header. */
   rollupCluster?: string;
   databases?: Envelope<DatabaseView>;
   users?: Envelope<UserView>;
   queries?: QueryResponse;
-  /** One entry per kind, always all four, in `SEARCH_KINDS` order. */
+  /** One report per kind, always all four, in `SEARCH_KINDS` order. */
   sources: readonly SourceReport[];
 }
 
 /* ── building the corpus ───────────────────────────────────────────────────── */
 
-/** One fetch's outcome: its report, and the payload it produced.
+/** The one place the term is folded: trimmed, then lowercased.
  *
- *  A pair rather than a report with a `value` field bolted on, so `Corpus.sources`
- *  holds `SourceReport`s and nothing else — a report carrying its own payload
- *  would put the whole cluster list inside the footer's data and make the
- *  "what did each route do" table impossible to read or assert. */
-interface Attempted<T> {
-  report: SourceReport;
-  value?: T;
+ *  `internal/api/search.go`'s `parseSearchQuery` makes the same two moves on
+ *  the same parameter, and they have to agree: the server answers the term it
+ *  was sent, and the ranking below matches the caret's word against the index
+ *  that term produced. The fold lives here and nowhere else — `collectCorpus`
+ *  sends it, `searchEntries` ranks with it — and a second copy stays invisible. */
+export function normaliseQuery(query: string): string {
+  return query.trim().toLowerCase();
 }
 
 /** R8.5's code, when the failure was an `ApiError`; see `SourceReport.code`. */
@@ -215,50 +218,43 @@ function apiCode(err: unknown): ErrorCode | undefined {
   return err instanceof ApiError ? err.code : undefined;
 }
 
-/** Run one source's fetch and turn its outcome into an `Attempted`.
+/** The report for a kind the route answered and the index took.
  *
- *  The generic is bounded by `{ meta: Meta }` because that is the one field R8.4
- *  puts on every list response (`FleetResponse`, `QueryResponse` and
- *  `Envelope<T>` all carry it) — so `total`/`truncated` come from the shared
- *  envelope for every kind, and the caller only has to say where the rows are.
- *
- *  This never rejects: a throwing fetch becomes `state: "failed"`. That is the
- *  whole point — one route failing must not take the palette down with it,
- *  because the other three kinds are still searchable. */
-async function attempt<T extends { meta: Meta }>(
-  kind: SearchKind,
-  load: () => Promise<T>,
-  rowsOf: (value: T) => number,
-): Promise<Attempted<T>> {
-  try {
-    const value = await load();
-    return {
-      report: {
-        kind,
-        state: "indexed",
-        rows: rowsOf(value),
-        total: value.meta.total,
-        truncated: value.meta.truncated,
-      },
-      value,
-    };
-  } catch (err) {
-    return {
-      report: {
-        kind,
-        state: "failed",
-        rows: 0,
-        total: 0,
-        truncated: false,
-        code: apiCode(err),
-      },
-    };
-  }
+ *  Takes `meta`, not the envelope: the two fields it reads are `total` and
+ *  `truncated`, and all four payloads carry them. `rows` comes from the caller,
+ *  the only place that knows what the index took. */
+function sectionReport(kind: SearchKind, rows: number, meta: Meta): SourceReport {
+  const { total, truncated } = meta;
+  return { kind, state: "indexed", rows, total, truncated };
 }
 
-/** A source we deliberately did not query, and the sentence saying why. */
-function notFetched(kind: SearchKind, reason: string): SourceReport {
-  return { kind, state: "not-fetched", rows: 0, total: 0, truncated: false, reason };
+/** A kind the route answered but the index took none of.
+ *
+ *  The databases and users pages name no cluster of their own, so with no
+ *  cluster selected there is no `rollupCluster` to attribute their entries to,
+ *  and no navigable target for them — the DTO gap the module header names. The
+ *  route's own count still says what was on the far side, so `total` and
+ *  `truncated` are real and `rows` is the honest zero the footer reports. */
+function notIndexed(kind: SearchKind, reason: string, meta: Meta): SourceReport {
+  const { total, truncated } = meta;
+  return { kind, state: "not-indexed", rows: 0, total, truncated, reason };
+}
+
+/** All four kinds at once, when one request answers none of them.
+ *
+ *  The single-request shape is what makes this one function: there is no longer
+ *  a per-kind failure that is not also a total one, which the old per-fetch
+ *  helper guarded. `code` lands on all four reports at once, and when the
+ *  refusal was a `ContractError` there is no code to pass at all. */
+function allFailed(code: ErrorCode | undefined): readonly SourceReport[] {
+  return SEARCH_KINDS.map((kind): SourceReport => ({
+    kind,
+    state: "failed",
+    rows: 0,
+    total: 0,
+    truncated: false,
+    code,
+  }));
 }
 
 /** `"ns/name"` as a pair of parts, or null when the string isn't a cluster id.
@@ -274,64 +270,68 @@ function splitClusterId(cluster: string): { namespace: string; name: string } | 
   return { namespace, name };
 }
 
-/** The reason the databases/users entries are absent with no cluster selected,
- *  in the words the palette shows. */
-const NO_CLUSTER_SCOPE = "select a cluster — this route answers per cluster";
+/** Why a kind reads `not-indexed`, in the words the palette shows. */
+export const NO_CLUSTER_ATTRIBUTION = "no cluster selected — this row names no cluster of its own";
 
-/** Fetch what R10.17's index is built from, for the current scope.
+/** Fetch R10.17's index: the current scope, the term and the abort signal.
  *
- *  Four routes, all in flight at once, each reporting for itself. The scoping
- *  rule is the module header's: clusters and queries always, databases and
- *  users only when `cluster` names one.
+ *  One request, four sections. `collectCorpus` used to make four requests and
+ *  assemble the same `Corpus` from four routes; the swap this header promised
+ *  is the whole of the change.
  *
- *  `cluster` is the caller's current selection rather than something read from
- *  the window, because the palette is mounted by `App.tsx` and handed the same
- *  parsed `UrlState` the pages render from — R10.16's single source of truth. */
+ *  `cluster` is the caller's current selection, handed in by `App.tsx` from the
+ *  same parsed `UrlState` the pages render from — R10.16's single source of
+ *  truth. It decides one thing: whether `databases` and `users` can be
+ *  attributed to a cluster, and therefore indexed at all.
+ *
+ *  `query` is folded before it is sent and never defaulted afterwards: the
+ *  route's echo when a route answered, the client's own fold when none did.
+ *  Nothing downstream re-derives it. */
 export async function collectCorpus(
   cfg: ClientConfig,
   cluster: string | null,
+  query: string,
   opts: FetchOptions = {},
 ): Promise<Corpus> {
+  // The term, folded: sent as `?q=` and used to rank the index the route returns, so
+  // the term the palette searches is the term that was matched rather than the term
+  // the caret held.
+  const fold = normaliseQuery(query);
+  let response: SearchResponse;
+  try {
+    response = await fetchSearch(cfg, { q: fold }, opts);
+  } catch (err) {
+    // All four kinds fail together: one request, one refusal, and the echoed term no
+    // route can supply. `query` is then the fold the client sent, and each report
+    // carries R8.5's code when the refusal was an `ApiError`; `ContractError`, the
+    // other refusal the client names, has no code to report.
+    return { query: fold, sources: allFailed(apiCode(err)) };
+  }
   const scoped = cluster === null ? null : splitClusterId(cluster);
-  const [fleet, queries, databases, users] = await Promise.all([
-    attempt("cluster", () => fetchFleet(cfg, opts), (value) => value.clusters.length),
-    // No params: the global page. Passing the current cluster here would make
-    // the fleet page's palette unable to find a query that lives on any other
-    // cluster, which is what "global search over query fingerprints" promises.
-    attempt("query", () => fetchQueries(cfg, {}, opts), (value) => value.queries.length),
-    scoped === null
-      ? null
-      : attempt(
-          "database",
-          () => fetchDatabases(cfg, { namespace: scoped.namespace, cluster: scoped.name }, opts),
-          (value) => value.data.length,
-        ),
-    scoped === null
-      ? null
-      : attempt(
-          "user",
-          () => fetchUsers(cfg, { namespace: scoped.namespace, cluster: scoped.name }, opts),
-          (value) => value.data.length,
-        ),
-  ]);
-
   const corpus: Corpus = {
+    query: response.query,
+    clusters: response.clusters,
+    queries: response.queries,
+    // In `SEARCH_KINDS` order, so the footer and the requirement read the same list:
+    // `SearchKind`'s docblock already fixes the order and this keeps it.
     sources: [
-      fleet.report,
-      databases?.report ?? notFetched("database", NO_CLUSTER_SCOPE),
-      users?.report ?? notFetched("user", NO_CLUSTER_SCOPE),
-      queries.report,
+      sectionReport("cluster", response.clusters.clusters.length, response.clusters.meta),
+      scoped === null
+        ? notIndexed("database", NO_CLUSTER_ATTRIBUTION, response.databases.meta)
+        : sectionReport("database", response.databases.data.length, response.databases.meta),
+      scoped === null
+        ? notIndexed("user", NO_CLUSTER_ATTRIBUTION, response.users.meta)
+        : sectionReport("user", response.users.data.length, response.users.meta),
+      sectionReport("query", response.queries.queries.length, response.queries.meta),
     ],
   };
-  if (fleet.value !== undefined) corpus.clusters = fleet.value;
-  if (queries.value !== undefined) corpus.queries = queries.value;
+  // The two classes whose DTOs name no cluster. They attach only when there is a
+  // cluster to attribute them to, since a row the index cannot place is a row no
+  // entry can be built from — see `NO_CLUSTER_ATTRIBUTION`.
   if (scoped !== null) {
-    // The scope is recorded from the parsed id, not from the caller's string, so
-    // a `cluster` with stray whitespace can't produce an entry whose target
-    // differs from the one `routes.ts` would build for the same cluster.
     corpus.rollupCluster = `${scoped.namespace}/${scoped.name}`;
-    if (databases?.value !== undefined) corpus.databases = databases.value;
-    if (users?.value !== undefined) corpus.users = users.value;
+    corpus.databases = response.databases;
+    corpus.users = response.users;
   }
   return corpus;
 }
@@ -479,7 +479,7 @@ export function searchEntries(
 ): SearchEntry[] {
   const perKind = options.perKind ?? DEFAULT_SEARCH_OPTIONS.perKind;
   const limit = options.limit ?? DEFAULT_SEARCH_OPTIONS.limit;
-  const q = query.trim().toLowerCase();
+  const q = normaliseQuery(query);
 
   const scored = entries.flatMap((entry) => {
     const tier = rankOf(entry, q);

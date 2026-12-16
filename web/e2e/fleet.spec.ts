@@ -218,14 +218,20 @@ test.describe("interactions", () => {
 
   // An interaction test and not a screenshot, on purpose. The closed palette
   // renders `null`, so R10.17 costs the 24 baselines not one pixel; an *open*
-  // palette would need a 25th, and a baseline has to be cut by a commit that can
-  // launch a browser — which this change is not (the host has no browser libs),
-  // so it ships with the trigger-button follow-up that `CommandPalette.tsx`
-  // already scopes. Everything the screenshot would prove about the open palette
-  // — that it draws, that it focuses, that its rows are the fixture's — is
-  // asserted here instead, and the rest is `CommandPalette.test.tsx`'s.
+  // palette would need a 25th, and a 25th can only be cut by a commit that
+  // launches a browser and re-cuts the other 24 alongside it — so it ships with
+  // the trigger-button follow-up that `CommandPalette.tsx` already scopes.
+  // Everything the screenshot would prove about the open palette — that it draws,
+  // that it focuses, that its rows are the payload's — is asserted here instead,
+  // and the rest is `CommandPalette.test.tsx`'s.
   test("⌘K / Ctrl+K opens the palette and choosing a result navigates (R10.17)", async ({ page }) => {
-    await page.goto("/?fixture=fleet");
+    // A cluster page and not the fleet, and the difference is the test's subject:
+    // the databases and users rows name no cluster of their own, so
+    // `collectCorpus` attributes them only when there is a cluster selected to
+    // attribute them to. On `/?fixture=fleet` the palette indexes two of the
+    // requirement's four classes; here it indexes all four.
+    await page.goto("/c/ai-api-gateway/rev-proxy-pg?fixture=fleet");
+    await expect(page.locator("main")).toBeVisible();
     const dialog = page.getByRole("dialog", { name: "Search" });
     await expect(dialog).toHaveCount(0);
 
@@ -244,17 +250,31 @@ test.describe("interactions", () => {
     // be in the field on the keystroke that opened it, not behind the scrim.
     await expect(page.locator(".palette-input")).toBeFocused();
 
-    await page.locator(".palette-input").fill("cook");
-    // The fixture's four `cook*` rows — the cluster, its database and user, and
-    // the cookbook query — and nothing else. This is the assertion that proves the
-    // palette is reading the same payload the page is rendering.
-    await expect(dialog.getByRole("option")).toHaveCount(4);
-    await expect(dialog.getByRole("option").first()).toContainText("cookbook-pg");
+    // R10.17's four classes as one list. The search fixture answers with the
+    // `ai-api-gateway/rev-proxy-pg` cluster, its `gateway` database and user,
+    // and the two fingerprints of that cluster — five rows, two of them queries.
+    await expect(dialog.getByRole("option")).toHaveCount(5);
+    for (const [kind, count] of [["cluster", 1], ["database", 1], ["user", 1], ["query", 2]] as const) {
+      await expect(dialog.locator(`.palette-row[data-kind="${kind}"]`)).toHaveCount(count);
+    }
+
+    // The debounce is what makes this count move at all. The caret's word and the
+    // term the index answers for are two pieces of state, and this is the half a
+    // user feels: one word in, five rows out, then one — and the one that is left
+    // answers the term the server matched rather than the string in the field.
+    await page.locator(".palette-input").fill("pg_catalog");
+    await expect(dialog.getByRole("option")).toHaveCount(1);
+    await expect(dialog.getByRole("option")).toContainText("pg_stat_activity");
 
     await page.keyboard.press("Enter");
-    // Choosing a result is a router patch, so the URL is the proof: the cluster
-    // page for the entry that was highlighted, with the fixture flag intact.
-    await expect(page).toHaveURL(/\/c\/cookbook\/cookbook-pg\?fixture=fleet$/);
+    // Choosing a result is a router patch, so the URL is the proof: the query the
+    // row named, on the cluster it belongs to, with the fixture flag intact. The
+    // fingerprint half is a shape and not a string typed here, for the reason
+    // `apiQueryDetailJson` is imported at the top of the file — the query-detail
+    // page answers every fingerprint on the fixture arm, so a copy that had gone
+    // stale would still render, and the URL would name a query the page never
+    // showed.
+    await expect(page).toHaveURL(/\/c\/ai-api-gateway\/rev-proxy-pg\/queries\/[0-9a-f]{64}\?fixture=fleet$/);
     await expect(dialog).toHaveCount(0);
   });
 });

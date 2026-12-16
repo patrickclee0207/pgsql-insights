@@ -3,10 +3,9 @@
  * `requirements.md:214`: "**Global search / ⌘K palette** over clusters,
  * databases, users and query fingerprints, backed by `GET /api/v1/search?q=`."
  * The requirement names a key and four entity classes; the *interface* it names
- * is the key, and the index behind it is `lib/search.ts` (whose header explains
- * why the index is built client-side while `/api/v1/search` is still a planned
- * path). This file is the surface: the binding, the dialog, the keystrokes the
- * dialog owns, and the states R10.12 requires of it.
+ * is the key, and the index behind it is `lib/search.ts`, which the route it
+ * names feeds. This file is the surface: the binding, the dialog, the keystrokes
+ * the dialog owns, and the states R10.12 requires of it.
  *
  * ## Why the closed palette renders `null`, and why there is no trigger button
  *
@@ -36,6 +35,19 @@
  * React's root container sits below the `document` listener R10.25 attaches at:
  * an ArrowDown handled here would otherwise also move the page's cursor, giving
  * two selections for one keystroke.
+ *
+ * ## The debounce, and which term the ranking uses
+ *
+ * One request per keystroke is four requests per typed word, against the one route in
+ * the API that composes four pages, so the caret's word and the term the index
+ * answers for are two pieces of state: `query` is what the field holds, `term` is
+ * what `collectCorpus` was last asked for, and a timer moves the second towards the
+ * first after the last keystroke. The ranking then runs against `corpus.query`, the
+ * term the route echoed, rather than against the caret — which is what the echo
+ * exists for (`dfd1d3a:api/openapi.yaml:7120-7121` names the use): the two are
+ * different strings for as long as the user is typing, and the rows on screen answer
+ * the term the server matched. The line under an empty result names the caret's word,
+ * because that is the word the user is looking at.
  *
  * ## ARIA
  *
@@ -102,6 +114,19 @@ const LISTBOX_ID = "palette-listbox";
 
 /** The state row's id — the combobox's `aria-describedby` target. */
 const STATE_ID = "palette-state";
+/** How long the caret must be still before the index is asked for the word in it.
+ *
+ *  A palette that fetches on every keystroke sends four requests for a four-letter
+ *  word, against the one route in the API that composes four pages. 150 ms is the
+ *  usual answer — long enough that a burst of typing is one request, short enough
+ *  that the pause is not felt — and nothing else in the repo names one:
+ *  `dfd1d3a:api/openapi.yaml:7120-7121` requires the echo and leaves the delay to the
+ *  caller.
+ *
+ *  Exported because a debounce has no duration observable from outside, so the test
+ *  that waits for an answer has to be told how long to wait. `isPaletteKey` and
+ *  `optionId` are exported for the same reason. */
+export const SEARCH_DEBOUNCE_MS = 150;
 
 /** The one-line message for a corpus that produced no entries at all.
  *
@@ -148,6 +173,7 @@ function sourceSummary(corpus: Corpus): { indexed: string; gaps: string } {
 export function CommandPalette({ cfg, cluster, onSelect }: CommandPaletteProps): ReactElement | null {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [term, setTerm] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [corpus, setCorpus] = useState<Corpus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -172,10 +198,21 @@ export function CommandPalette({ cfg, cluster, onSelect }: CommandPaletteProps):
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // Fetch on open, abort on close. The corpus is cached while closed so a reopen
-  // shows the previous index immediately and refreshes it in place — the
-  // alternative (clear on close) makes every reopen flash an empty list, which
-  // R10.12's loading state is supposed to prevent rather than cause.
+  // The caret and the term the index answers for are separate states, and this is
+  // the only thing that moves one towards the other. Everything below reads `term`
+  // and never `query`, which is what stops a burst of typing being four requests.
+  useEffect(() => {
+    const id = setTimeout(() => setTerm(query), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [query]);
+
+  // Fetch on open, on every settled keystroke, and abort on close. The corpus is
+  // cached while closed so a reopen shows the previous index immediately and
+  // refreshes it in place — the alternative (clear on close) makes every reopen
+  // flash an empty list, which R10.12's loading state is supposed to prevent
+  // rather than cause. The abort is also what makes the last request the only one
+  // that lands: a slow answer to `tea` arrives after `team` was asked for, and
+  // `alive` drops it rather than overwriting the newer one.
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
@@ -184,7 +221,7 @@ export function CommandPalette({ cfg, cluster, onSelect }: CommandPaletteProps):
     // `collectCorpus` reports per-source failures itself, so a rejection here is
     // the outside case: an aborted in-flight fetch, or a payload the client
     // rejected before it could be reported. Both become `loadError`.
-    collectCorpus(cfg, cluster, { signal: controller.signal })
+    collectCorpus(cfg, cluster, term, { signal: controller.signal })
       .then((next) => {
         if (!alive) return;
         setCorpus(next);
@@ -201,7 +238,7 @@ export function CommandPalette({ cfg, cluster, onSelect }: CommandPaletteProps):
       alive = false;
       controller.abort();
     };
-  }, [open, cfg, cluster]);
+  }, [open, cfg, cluster, term]);
 
   // Focus the field on open: a palette opened by the keyboard is used by the
   // keyboard, and a dialog that opens without focus needs a Tab before it takes
@@ -211,7 +248,10 @@ export function CommandPalette({ cfg, cluster, onSelect }: CommandPaletteProps):
   }, [open]);
 
   const entries = useMemo(() => (corpus === null ? [] : buildIndex(corpus)), [corpus]);
-  const results = useMemo(() => searchEntries(entries, query), [entries, query]);
+  const results = useMemo(
+    () => searchEntries(entries, corpus?.query ?? query),
+    [entries, corpus, query],
+  );
 
   // Clamp rather than reset: `setActiveIndex(0)` on every keystroke would work
   // too, but it moves the highlight under the caret on every character, and a
@@ -223,9 +263,12 @@ export function CommandPalette({ cfg, cluster, onSelect }: CommandPaletteProps):
 
   const close = (): void => {
     setOpen(false);
-    // Clearing the query on close is what makes reopening show the suggested
-    // list rather than the last half-typed word.
+    // Clearing both words on close is what makes reopening show the suggested
+    // list rather than the last half-typed one. `term` has to go with it: a stale
+    // term would ask the route for the word the caret no longer holds the moment
+    // the palette opened again.
     setQuery("");
+    setTerm("");
     setActiveIndex(0);
   };
 
@@ -261,7 +304,7 @@ export function CommandPalette({ cfg, cluster, onSelect }: CommandPaletteProps):
     // palette's, so nothing is stopped here and both get their key back.
   };
 
-  const { indexed, gaps } = sourceSummary(corpus ?? { sources: [] });
+  const { indexed, gaps } = sourceSummary(corpus ?? { query, sources: [] });
   // One joined string, not two conditional children: when every source failed
   // there is no "Indexed:" part to prefix, and rendering ` · ${gaps}` after a
   // `null` left a footer that began with a separator.

@@ -38,7 +38,7 @@ import {
   type PromQLSeries, type QueryDetailView,
   type QueryResponse, type QuerySeries,
   type QueryView, type SamplePair,
-  type ScorecardView,
+  type ScorecardView, type SearchResponse,
   type SessionView,
   type TagView,
   type TerminateResponse,
@@ -983,8 +983,8 @@ export function parseActiveQueriesResponse(json: unknown): ActiveQueriesResponse
   };
 }
 
-/** Check R4.5's terminate answer: the second of the three named, non-envelope
- *  bodies (types.ts names all three and the reason each one is not an
+/** Check R4.5's terminate answer: the second of the four named, non-envelope
+ *  bodies (types.ts names all four and the reason each one is not an
  *  `Envelope<T>`; `parseActiveQueriesResponse` above is the first one this file
  *  validates).
  *
@@ -1587,4 +1587,60 @@ export function partialBanner<T>(source: BannerSource<T>, noun: BannerNoun = CLU
 function joinNames(names: readonly string[]): string {
   if (names.length <= 3) return names.join(", ");
   return `${names.slice(0, 3).join(", ")} +${names.length - 3} more`;
+}
+
+/* ── the search payload (R10.17) ──────────────────────────────────────────── */
+
+/** Check `GET /api/v1/search` — R10.17's palette payload.
+ *
+ *  The fourth named, non-envelope body this file validates, after
+ *  `web/src/api/envelope.ts:956` (`parseActiveQueriesResponse`),
+ *  `web/src/api/envelope.ts:1003` (`parseTerminateResponse`) and
+ *  `web/src/api/envelope.ts:1086` (`parseQueriesResponse`) — and the only one of
+ *  the four composed of other answers rather than of rows. The body is the four
+ *  routes' payloads beside one another (`internal/api/search.go:125-131`), so
+ *  each section is checked by the parser that already serves that route and the
+ *  whole is built from the results. `clusters` comes back presentation-shaped
+ *  through `toFleetResponse`, `queries` through `parseQueriesResponse` rather
+ *  than through `toQueriesResponse` — whose second parameter would have defaulted
+ *  to `[]` and dropped the presence report the section carries — and
+ *  `databases`/`users` stay envelopes, the asymmetry `types.ts` documents where
+ *  it declares `FleetResponse` and `QueryResponse`.
+ *
+ *  `query` is the one key the top level owns, and it is the reason this parser
+ *  exists at all. The Go side echoes the term back trimmed and case-folded
+ *  (`internal/api/search.go:179`), which is what lets the palette tell an answer
+ *  to its own keystroke from an answer to the one before it. It is also this
+ *  file's `?? []` argument at full strength: an empty term is a real answer — the
+ *  browse-all list (`dfd1d3a:api/openapi.yaml:7121-7122`) — so an *absent* one
+ *  has to throw rather than default, or the value that means "no term yet" would
+ *  be indistinguishable from a body that never carried one.
+ *
+ *  Field order is the Go struct's, so a failure names the first key the server
+ *  would have written wrong. The four sections are named rather than left to
+ *  `parseEnvelope`, whose message for a missing key is true — "expected an
+ *  Envelope object from the API, got undefined" — and silent about which of the
+ *  four it was. */
+export function parseSearchResponse(json: unknown): SearchResponse {
+  if (!isRecord(json)) {
+    throw new ContractError(`expected a SearchResponse object from the API, got ${typeName(json)}`);
+  }
+  const { query, clusters, databases, users, queries } = json;
+  if (typeof query !== "string") {
+    throw new ContractError(`SearchResponse.query is ${typeName(query)}, expected string`);
+  }
+  for (const key of ["clusters", "databases", "users", "queries"] as const) {
+    if (json[key] === undefined) {
+      throw new ContractError(
+        `SearchResponse.${key} is absent (keys present: ${Object.keys(json).join(", ") || "none"})`,
+      );
+    }
+  }
+  return {
+    query,
+    clusters: toFleetResponse(parseEnvelope(clusters, parseClusterView)),
+    databases: parseEnvelope(databases, parseDatabaseView),
+    users: parseEnvelope(users, parseUserView),
+    queries: parseQueriesResponse(queries),
+  };
 }

@@ -1,35 +1,35 @@
 /* Where the pages get their data from.
  *
- * Fifteen routes, two sources, one interface (R1.5's contract):
+ * Sixteen routes, two sources, one interface (R1.5's contract):
  *
- *   http     — GET /api/v1/… on the same origin as the page, plus the one POST
- *              (R4.5's terminate, the only route in the contract that changes
- *              anything). Because the Go binary serves the SPA itself (R10.1),
- *              same-origin is the normal case and no CORS or base-URL config is
- *              needed. The fifteen routes here are fifteen of the thirty-two
- *              the contract marks `x-status: implemented`
+ *              http     — GET /api/v1/… on the same origin as the page, plus
+ *              the one POST (R4.5's terminate, the only route in the contract
+ *              that changes anything). Because the Go binary serves the SPA
+ *              itself (R10.1), same-origin is the normal case and no CORS or
+ *              base-URL config is needed. The sixteen routes here are sixteen
+ *              of the thirty-four the contract marks `x-status: implemented`
  *              (`grep -c 'x-status: implemented' api/openapi.yaml`: 22 at
  *              `62740ed`, 23 since `db265b6`, 28 at `ce5a166`, 31 since
- *              `17abc98`, 32 since `6002a30` — the twenty-third is
- *              `/sessions/{pid}/terminate`, whose entry landed the same day as
- *              this fetcher and is the reason the count moved): `/clusters`,
- *              `/insights/queries`, `/insights/queries/{fp}`,
+ *              `17abc98`, 32 since `6002a30`, 33 at `33c8834`, 34 since
+ *              `5f660ba` — the twenty-third is `/sessions/{pid}/terminate`,
+ *              whose entry landed the day this fetcher did, and the
+ *              thirty-third is `/search`, R10.17's palette route):
+ *              `/clusters`, `/insights/queries`, `/insights/queries/{fp}`,
  *              `/insights/queries/{fp}/plans` (`41282e1`'s entry, answered by
  *              `74c0cd7`), `/insights/queries/series`, `/insights/tags`
  *              (`62740ed`), `/active-queries` (`e6a4921`),
  *              `/sessions/{pid}/terminate`, `/poolers` (`da2d4dc`), the three
  *              dimensions.go routes `/insights/databases`, `/insights/users`,
  *              `/insights/client-addresses`, R8.3's PromQL pair
- *              `/metrics/query` and `/metrics/system`, and R5.9's `/events`
- *              (`17abc98`) — one fetcher each, and
- *              every one of
- *              rather than from a shape invented here. The earlier wording here
+ *              `/metrics/query` and `/metrics/system`, R5.9's `/events`
+ *              (`17abc98`) and R10.17's `/search` (`33c8834`) — one fetcher
+ *              each, and every one taken from the shapes the contract states
+ *              rather than a shape invented here. The earlier wording here
  *              ("the four routes are the four the contract marks implemented")
- *              was false the moment the fifth fetcher landed, and by two counts:
- *              the document marked twenty-one implemented then and twenty-three
- *              now, most of them Phase 5 and R9 routes with no fetcher yet.
- *   fixture  — web/src/api/fixtures.ts, which is itself generated from
- *              testdata/api/*.json (R16.8), so the two sources serve the
+ *              was false the moment the fifth fetcher landed; the document now
+ *              marks thirty-four.
+ *              fixture  — web/src/api/fixtures.ts, which is itself generated
+ *              from testdata/api/*.json (R16.8), so the two sources serve the
  *              same bytes through the same parser.
  *
  * The switch is a URL flag (`?fixture=0`) or a build-time env
@@ -41,16 +41,16 @@
  * page against a working API, because the cast accepted a body with no
  * `clusters` key and `?? []` turned that into a plausible-looking empty state.
  *
- * It also reads the body as text before parsing it, so a non-JSON error page is
- * an `ApiError` with a status rather than a `SyntaxError` from the parse — see
- * `getJSON`.
+ * It also reads the body as text before parsing it, so a non-JSON error page
+ * is an `ApiError` with a status rather than a `SyntaxError` from the parse —
+ * see `getJSON`.
  */
 
 import {
   FIXTURE_ACTIVE_QUERIES,
   FIXTURE_EMPTY, FIXTURE_FLEET,
   FIXTURE_QUERY_DETAIL, FIXTURE_QUERY_PLANS, FIXTURE_QUERY_SERIES,
-  FIXTURE_QUERIES,
+  FIXTURE_QUERIES, FIXTURE_SEARCH,
   FIXTURE_PARTIAL,
   FIXTURE_TRUNCATED_PARTIAL,
   FIXTURE_UNAVAILABLE,
@@ -75,7 +75,7 @@ import {
   parsePlanSampleView, parsePoolerView,
   parsePromQLQueryResponse, parseQueryDetailView,
   parseQueriesResponse,
-  parseQuerySeries,
+  parseQuerySeries, parseSearchResponse,
   parseTagView,
   parseTerminateResponse,
   parseUserView,
@@ -92,7 +92,7 @@ import type {
   PlanSampleView, PoolerView,
   PromQLQueryResponse, QueryDetailView,
   QueryResponse,
-  QuerySeriesEnvelope,
+  QuerySeriesEnvelope, SearchResponse,
   TagView,
   TerminateResponse,
   UserView,
@@ -714,21 +714,21 @@ export async function terminateSession(
  *  entry moved up to `paths`; `web/src/api/types.ts:934`
  *  has the row type and `web/src/api/fixtures.ts:152` the fixture — and until this commit
  *  nothing in this file returned one, so the Databases page had nothing
- *  contract-shaped to call. That is the gap `fetchTags:526` documents for its own
+ *  contract-shaped to call. That is the gap `fetchTags:543` documents for its own
  *  route ("the fetcher lands first so the page has a contract-shaped call to make
  *  rather than one it invents at the boundary"), and it is the half of A6's
  *  phase-5 work that `web/src/routes.ts:245`'s `component: null` is waiting on.
  *
  *  Like the tags fetcher, this route's presentation type and wire type are the
  *  same type, so there is no `DatabasesResponse` to build and no builder to write
- *  it: `Envelope<DatabaseView>` inline, for the reason `fetchPoolers:582` gives
+ *  it: `Envelope<DatabaseView>` inline, for the reason `fetchPoolers:599` gives
  *  at length — the document's `DatabasesEnvelope` (`60cedf8:api/openapi.yaml:6528`)
  *  exists only because OpenAPI 3.0 cannot `$ref` a generic, and a TS alias for it
  *  would be a second hand-written copy of R8.4's envelope.
  *
  *  Params are the route's own eight, `$ref`'d from `components/parameters` and
  *  every one `required: false`, and the reason for a third identical shape is the
- *  reason `fetchPoolers:582` gives for the second: the sort vocabularies differ.
+ *  reason `fetchPoolers:599` gives for the second: the sort vocabularies differ.
  *  This route's entry lists all ten of the DTO's json tags as sort keys —
  *  `database`, the eight load columns and `lockWaitMs` — where tags' entry lists
  *  eighteen and poolers' seven. `db` is the one param that reads oddly on a
@@ -768,7 +768,7 @@ export async function fetchDatabases(
 /** `GET /api/v1/insights/users` — R3.7's by-user rollup over HTTP, R10.3's Users
  *  tab (`0147824:api/openapi.yaml:2149`).
  *
- *  Same shape as `fetchDatabases:744`, which carries the reasoning for the pair:
+ *  Same shape as `fetchDatabases:750`, which carries the reasoning for the pair:
  *  the generic envelope written inline because `dto` names no `UsersEnvelope`
  *  alias, and a per-route params type because the routes' sort vocabularies
  *  differ — this entry lists all ten of the DTO's json tags, starting at
@@ -813,8 +813,8 @@ export async function fetchUsers(
 /** `GET /api/v1/insights/client-addresses` — R3.7's by-client-address rollup
  *  over HTTP, R10.3's Client Addresses tab (`0147824:api/openapi.yaml:2273`).
  *
- *  The third dimensions.go fetcher, same shape as `fetchDatabases:744` and
- *  `fetchUsers:790`; the sort keys are the ten json tags starting at
+ *  The third dimensions.go fetcher, same shape as `fetchDatabases:750` and
+ *  `fetchUsers:796`; the sort keys are the ten json tags starting at
  *  `clientAddress` (`internal/api/dto/dimensions.go:133`).
  *
  *  This is R6.4's (b) — the dimension the entry at `0147824:api/openapi.yaml:2291-2292`
@@ -981,7 +981,7 @@ export type EventsParams = {
  *  `EventsEnvelope = dto.Envelope[dto.EventView]`, whose own header says the
  *  name exists only so the document has something to `$ref`
  *  (`internal/api/events.go:95-98`) — and the TS side declines it anyway, the way
- *  `fetchDatabases:749` declines the one `internal/api/databases.go:74` has: a
+ *  `fetchDatabases:750` declines the one `internal/api/databases.go:74` has: a
  *  TS alias over `Envelope<T>` is a second hand-written copy of R8.4's envelope,
  *  and `Envelope<EventView>` is the definition. `web/src/api/types.ts:788`'s
  *  `QuerySeriesEnvelope` is the
@@ -991,7 +991,7 @@ export type EventsParams = {
  *
  *  The fixture arm ignores `params` like every other arm does — one fixture,
  *  `testdata/api/events.json`, five rows, one per `EventClass` — and returns it
- *  with no parsing, which is the arm's general property that `fetchQueries:362`
+ *  with no parsing, which is the arm's general property that `fetchQueries:363`
  *  documents: the constant is the imported JSON, so the fixture arm cannot
  *  disagree with the wire shape while the http arm can. The http arm runs
  *  `parseEnvelope(json, parseEventView)` (`web/src/api/envelope.ts:1295`), which
@@ -1037,7 +1037,7 @@ export type QueryPlansParams = {
  *  staying separate.
  *
  *  The return is the generic `Envelope<PlanSampleView>` written inline, the way
- *  `fetchEvents:1001` writes `Envelope<EventView>` and declines the Go alias:
+ *  `fetchEvents:1002` writes `Envelope<EventView>` and declines the Go alias:
  *  `1c78f88:api/openapi.yaml:5148`'s `QueryPlansEnvelope` exists only so the document has
  *  something to `$ref`, and a TS alias over `Envelope<T>` would be a second
  *  hand-written copy of R8.4's envelope.
@@ -1104,4 +1104,73 @@ function describeFailure(
   if (detail === null) return `${method} → ${status} ${statusText}`;
   const extra = detail.details.length > 0 ? ` — ${detail.details.join("; ")}` : "";
   return `${method} → ${status} ${detail.code}: ${detail.message}${extra}`;
+}
+
+/* ── the search route (R10.17) ────────────────────────────────────────────── */
+
+/** `GET /api/v1/search` — R8.2's search over the four classes R10.17's ⌘K palette indexes
+ * (`33c8834:api/openapi.yaml:2507`), and the sixteenth fetcher in this file.
+ *
+ * The only one whose body is not an envelope. The response is `SearchResponse`
+ * (`web/src/api/types.ts:1296`): the four envelope types the other routes already serve,
+ * composed side by side, plus the term the request asked for. Its parser
+ * (`web/src/api/envelope.ts:1624`) checks all five keys and throws on a missing one, so a
+ * payload that omits a section is a rejected payload rather than that section quietly
+ * becoming an empty list — the `?? []` defect class the palette has no other way to report
+ * around.
+ *
+ * It parses by section rather than by row type because there is no row. Each of the four
+ * is parsed by the same `parseX` its own route uses, which is what makes one request's
+ * database page the same object `/insights/databases` returns.
+ * `web/src/lib/search.ts:290`'s `collectCorpus` is the caller, and the swap its header
+ * names is one call here for the four this file used to serve separately.
+ *
+ * Params are R8.4's eight plus `q`, the route's own parameter — inlined in the entry
+ * rather than `$ref`'d from `components/parameters`, because that block is the set the
+ * other list routes use verbatim and this one extends it. `q` is optional and an absent
+ * one is the browse-all list the palette shows before the user types, not a missing
+ * parameter. `limit`, `sort` and `cursor` are declared here for the reason every route
+ * declares them and left unset by the palette: the entry's own description says the
+ * palette does not page (`web/src/lib/search.ts:438` caps at 8 per kind and 32 total), and
+ * that `sort` accepts exactly one key, `name`.
+ *
+ * The placement below `describeFailure` rather than beside its three siblings is the
+ * file's own growth rule. The routes above sit in the order they were implemented, the
+ * error classes sit at the bottom, and the last route to be added is therefore the last
+ * line — R16.8's contract grew in the same order, and the fetcher does not get to be an
+ * exception.
+ */
+export type SearchParams = {
+  namespace?: string;
+  cluster?: string;
+  db?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  sort?: string;
+  cursor?: string;
+  q?: string;
+};
+
+export async function fetchSearch(
+  cfg: ClientConfig,
+  params: SearchParams = {},
+  opts: FetchOptions = {},
+): Promise<SearchResponse> {
+  if (cfg.source === "fixture") {
+    // The rows are the search fixture's and only those — one cluster, one
+    // database, one user and two fingerprints, every section's `meta.total`
+    // equal to its count — so the term selects nothing among them. It is
+    // echoed anyway, because the route it stands in for echoes the term it was
+    // asked for, trimmed and case-folded (`internal/api/search.go:179`), and
+    // an absent `q` is the empty string there for the reason it is here.
+    await delay(cfg);
+    return { ...FIXTURE_SEARCH, query: params.q ?? "" };
+  }
+  // `q` first, because it is the route's own parameter and the one a caller
+  // reading the URL is looking for. `search` drops the undefined keys, so an
+  // untouched palette sends no `?q=` at all and asks for the browse-all list.
+  const { q, ...scope } = params;
+  const json = await getJSON(cfg, `/api/v1/search${search({ q, ...scope })}`, opts);
+  return parseSearchResponse(json);
 }

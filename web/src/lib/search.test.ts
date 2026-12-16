@@ -11,6 +11,11 @@
  * and the http-arm cases put a real `ApiError` and a real `ContractError` in
  * front of it rather than asserting the type allows the field.
  *
+ * One request feeds all of it now — `GET /api/v1/search?q=`, answered once per
+ * settled keystroke — so a failure is total or it is not: a corpus with one kind
+ * `failed` and another `indexed` is one a test writes by hand, and this file
+ * writes several. `not-indexed` is the third state, and the one the route
+ * produces: it answered, and the index took none of it.
  * The fixtures are the contract's own (`testdata/api/*.json` through
  * `api/fixtures.ts`), so the expected ids, titles and targets are read out of
  * them rather than retyped — the same rule `api/fixtures.ts:5-9` states for the
@@ -19,12 +24,15 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import searchJson from "../../../testdata/api/search.json";
+
 import { FIXTURES } from "../api/client";
 import type { ClientConfig } from "../api/client";
-import { FIXTURE_DATABASES, FIXTURE_QUERIES, FIXTURE_USERS } from "../api/fixtures";
+import { FIXTURE_DATABASES, FIXTURE_QUERIES, FIXTURE_SEARCH, FIXTURE_USERS } from "../api/fixtures";
 import type { QueryResponse, QueryView } from "../api/types";
 import {
   KIND_LABEL,
+  NO_CLUSTER_ATTRIBUTION,
   QUERY_TITLE_MAX,
   SEARCH_KINDS,
   buildIndex,
@@ -35,7 +43,6 @@ import {
 import type { Corpus, SearchEntry, SearchKind } from "./search";
 
 const FLEET_CFG: ClientConfig = { source: "fixture", apiBase: "", fixture: "fleet", delayMs: 0 };
-const EMPTY_CFG: ClientConfig = { source: "fixture", apiBase: "", fixture: "empty", delayMs: 0 };
 const HTTP_CFG: ClientConfig = { source: "http", apiBase: "http://api.test", fixture: "fleet", delayMs: 0 };
 
 /** The cluster the palette is scoped to in every test below — the fixture
@@ -43,13 +50,27 @@ const HTTP_CFG: ClientConfig = { source: "http", apiBase: "http://api.test", fix
  *  `buildPath` would build for the same selection. */
 const CLUSTER = "open-webui/open-webui-pg";
 
-/** The four routes' expected row counts, read off the fixtures once. */
+/** The four route fixtures' expected row counts, read off them once. `FULL` is
+ *  built from these and `buildIndex` is measured against them. */
 const ROWS = { cluster: 4, database: 6, user: 5, query: 7 } as const;
 
-/** The corpus the palette builds on the fleet fixture with a cluster selected —
- *  the shape `collectCorpus` returns, written out so `buildIndex` is tested
- *  against a corpus and not against a fetch. */
+/** What the route answers for `?q=gateway` — one cluster, one database, one user
+ *  and two fingerprints, every section's `meta.total` equal to its count
+ *  (`testdata/api/search.json`). This is what `collectCorpus` gets on the
+ *  fixture arm, and the counts the cases below assert. */
+const SEARCH_ROWS = {
+  cluster: FIXTURE_SEARCH.clusters.clusters.length,
+  database: FIXTURE_SEARCH.databases.data.length,
+  user: FIXTURE_SEARCH.users.data.length,
+  query: FIXTURE_SEARCH.queries.queries.length,
+} as const;
+
+/** A corpus over the four route fixtures with a cluster selected, written out
+ *  rather than fetched so `buildIndex` is tested against a corpus and not
+ *  against a fetch. `query` is the empty term — the suggestion list, which is
+ *  what the route answers before the user types. */
 const FULL: Corpus = {
+  query: "",
   clusters: FIXTURES.fleet,
   rollupCluster: CLUSTER,
   databases: FIXTURE_DATABASES,
@@ -171,16 +192,21 @@ describe("buildIndex", () => {
 
   it("indexes nothing from a source that failed, and the report is what says so", () => {
     // The `?? []` case, in the costume this module exists to prevent: a corpus
-    // whose cluster route failed must produce no cluster entries *and* must not
-    // read as an empty fleet. The payload's absence plus `state: "failed"` is
-    // the pair that keeps the two apart; an empty array would not.
+    // whose cluster section failed must produce no cluster entries *and* must
+    // not read as an empty fleet. The payload's absence plus `state: "failed"`
+    // is the pair that keeps the two apart; an empty array would not.
+    //
+    // Written by hand, because one request now answers all four kinds: a corpus
+    // in which one section failed and another was indexed is no longer a shape
+    // `collectCorpus` can return. `buildIndex` reads payloads, not reports.
     const broken: Corpus = {
+      query: "",
       rollupCluster: CLUSTER,
       queries: FIXTURE_QUERIES,
       sources: [
         { kind: "cluster", state: "failed", rows: 0, total: 0, truncated: false, code: "Unavailable" },
-        { kind: "database", state: "not-fetched", rows: 0, total: 0, truncated: false, reason: "scoped" },
-        { kind: "user", state: "not-fetched", rows: 0, total: 0, truncated: false, reason: "scoped" },
+        { kind: "database", state: "not-indexed", rows: 0, total: 0, truncated: false, reason: NO_CLUSTER_ATTRIBUTION },
+        { kind: "user", state: "not-indexed", rows: 0, total: 0, truncated: false, reason: NO_CLUSTER_ATTRIBUTION },
         { kind: "query", state: "indexed", rows: ROWS.query, total: ROWS.query, truncated: false },
       ],
     };
@@ -193,6 +219,7 @@ describe("buildIndex", () => {
     // `rollupCluster` has no navigable target: the rows are skipped, not
     // attributed to a guessed cluster.
     const unscoped: Corpus = {
+      query: "",
       databases: FIXTURE_DATABASES,
       users: FIXTURE_USERS,
       sources: [
@@ -214,6 +241,7 @@ describe("buildIndex", () => {
       queries: [row, row, ...FIXTURE_QUERIES.queries],
     };
     const index = buildIndex({
+      query: "",
       queries: doubled,
       sources: [{ kind: "query", state: "indexed", rows: 9, total: 9, truncated: false }],
     });
@@ -225,6 +253,7 @@ describe("buildIndex", () => {
     // The distinction the palette renders: `rows: 0` + `state: "indexed"` is an
     // empty fleet; `state: "failed"` is a broken one. Both index to nothing.
     const empty: Corpus = {
+      query: "",
       clusters: FIXTURES.empty,
       sources: [{ kind: "cluster", state: "indexed", rows: 0, total: 0, truncated: false }],
     };
@@ -234,56 +263,58 @@ describe("buildIndex", () => {
 });
 
 describe("collectCorpus", () => {
-  it("queries all four routes and reports every one of them when a cluster is selected", async () => {
-    const corpus = await collectCorpus(FLEET_CFG, CLUSTER);
+  it("asks the one route for the term, and reports all four kinds when a cluster is selected", async () => {
+    const corpus = await collectCorpus(FLEET_CFG, CLUSTER, "gateway");
     // One assertion for the whole account: order, state and row count per kind.
     expect(corpus.sources).toEqual([
-      { kind: "cluster", state: "indexed", rows: ROWS.cluster, total: ROWS.cluster, truncated: false },
-      { kind: "database", state: "indexed", rows: ROWS.database, total: ROWS.database, truncated: false },
-      { kind: "user", state: "indexed", rows: ROWS.user, total: ROWS.user, truncated: false },
-      { kind: "query", state: "indexed", rows: ROWS.query, total: ROWS.query, truncated: false },
+      { kind: "cluster", state: "indexed", rows: SEARCH_ROWS.cluster, total: SEARCH_ROWS.cluster, truncated: false },
+      { kind: "database", state: "indexed", rows: SEARCH_ROWS.database, total: SEARCH_ROWS.database, truncated: false },
+      { kind: "user", state: "indexed", rows: SEARCH_ROWS.user, total: SEARCH_ROWS.user, truncated: false },
+      { kind: "query", state: "indexed", rows: SEARCH_ROWS.query, total: SEARCH_ROWS.query, truncated: false },
     ]);
+    expect(corpus.query).toBe("gateway");
     expect(corpus.rollupCluster).toBe(CLUSTER);
-    expect(corpus.clusters).toBe(FIXTURES.fleet);
-    expect(corpus.databases).toBe(FIXTURE_DATABASES);
-    expect(corpus.users).toBe(FIXTURE_USERS);
-    expect(corpus.queries).toBe(FIXTURE_QUERIES);
+    // The four sections are the search route's own, and the cluster section is
+    // *not* the answer to `/clusters`: one row, where the fleet route serves
+    // four. That is the whole swap this requirement is — one request, four
+    // sections, and the same `Corpus` the four requests used to assemble.
+    expect(corpus.clusters).toEqual(FIXTURE_SEARCH.clusters);
+    expect(corpus.databases).toEqual(FIXTURE_SEARCH.databases);
+    expect(corpus.users).toEqual(FIXTURE_SEARCH.users);
+    expect(corpus.queries).toEqual(FIXTURE_SEARCH.queries);
   });
 
   it("leaves the two cluster-scoped rollups out of the corpus when no cluster is selected", async () => {
-    const corpus = await collectCorpus(FLEET_CFG, null);
+    const corpus = await collectCorpus(FLEET_CFG, null, "");
     // Absent, not empty: an empty envelope here would index zero databases and
     // zero users and look like a cluster with none.
     expect(corpus.databases).toBeUndefined();
     expect(corpus.users).toBeUndefined();
     expect(corpus.rollupCluster).toBeUndefined();
     const report = (kind: SearchKind) => corpus.sources.find((source) => source.kind === kind);
+    // `not-indexed`, and the route's own count still real: the request asked for
+    // the rows and was answered about them, and the index took none of it.
     expect(report("database")).toEqual({
       kind: "database",
-      state: "not-fetched",
+      state: "not-indexed",
       rows: 0,
-      total: 0,
+      total: SEARCH_ROWS.database,
       truncated: false,
-      reason: "select a cluster — this route answers per cluster",
+      reason: NO_CLUSTER_ATTRIBUTION,
     });
-    expect(report("user")?.state).toBe("not-fetched");
-    // …and the two routes that answer at any scope still do.
-    expect(corpus.clusters).toBe(FIXTURES.fleet);
-    expect(corpus.queries).toBe(FIXTURE_QUERIES);
+    expect(report("user")?.state).toBe("not-indexed");
+    // …and the two kinds that answer at any scope still do.
+    expect(corpus.clusters).toEqual(FIXTURE_SEARCH.clusters);
+    expect(corpus.queries).toEqual(FIXTURE_SEARCH.queries);
   });
 
-  it("reports an empty fleet as indexed with zero rows, not as a failure", async () => {
-    // `?fixture=empty` is R10.12's named state; the palette has to render it as
-    // "empty", which is `state: "indexed", rows: 0`, and not as the error state.
-    const corpus = await collectCorpus(EMPTY_CFG, null);
-    expect(corpus.clusters).toBe(FIXTURES.empty);
-    expect(corpus.sources.find((source) => source.kind === "cluster")).toEqual({
-      kind: "cluster",
-      state: "indexed",
-      rows: 0,
-      total: 0,
-      truncated: false,
-    });
+  it("folds the term it was given before sending it, and keeps the route's echo", async () => {
+    // `internal/api/search.go:179` trims and lowercases the same parameter this
+    // module folds at `search.ts:479`, and the two have to agree: a term the
+    // palette would match and the server would not is a bug neither side can see.
+    const corpus = await collectCorpus(FLEET_CFG, CLUSTER, "  GaTeWaY  ");
+    expect(corpus.query).toBe("gateway");
+    expect(corpus.sources.find((source) => source.kind === "query")?.rows).toBe(SEARCH_ROWS.query);
   });
 
   describe("http source", () => {
@@ -292,13 +323,7 @@ describe("collectCorpus", () => {
       globalThis.fetch = realFetch;
     });
 
-    /** Answer every route with one body, and record what was asked for.
-     *
-     *  One body serves all four routes because the routes share R8.4's envelope:
-     *  `{data, meta}` satisfies `/clusters`, `/insights/databases` and
-     *  `/insights/users`, and the extra `pgStatStatements` key is what
-     *  `/insights/queries` additionally requires (and what `parseEnvelope`
-     *  ignores). */
+    /** Answer the one route with one body, and record what was asked for. */
     function stub(status: number, body: unknown): string[] {
       const requests: string[] = [];
       const text = JSON.stringify(body);
@@ -317,39 +342,54 @@ describe("collectCorpus", () => {
 
     const ENVELOPE = { data: [], meta: { total: 0, truncated: false, generatedAt: "2026-11-20T09:12:00Z" } };
 
-    it("asks each route it can answer, and only those — scoped by the selected cluster", async () => {
-      const scoped = stub(200, { ...ENVELOPE, pgStatStatements: [] });
-      await collectCorpus(HTTP_CFG, CLUSTER);
-      expect(scoped.map((url) => new URL(url).pathname).sort()).toEqual([
-        "/api/v1/clusters",
-        "/api/v1/insights/databases",
-        "/api/v1/insights/queries",
-        "/api/v1/insights/users",
+    /** All four sections empty — R10.12's empty fleet, on the route the palette
+     *  actually asks. It has to be put in front of `collectCorpus` on the arm
+     *  that can be told: `fetchSearch`'s fixture arm answers with the search
+     *  fixture whatever `cfg.fixture` says, since one search body is the whole
+     *  of what that fixture is. */
+    const EMPTY_SEARCH = {
+      query: "",
+      clusters: ENVELOPE,
+      databases: ENVELOPE,
+      users: ENVELOPE,
+      queries: { ...ENVELOPE, pgStatStatements: [] },
+    };
+
+    it("reports an empty fleet as indexed with zero rows, not as a failure", async () => {
+      stub(200, EMPTY_SEARCH);
+      const corpus = await collectCorpus(HTTP_CFG, null, "");
+      expect(corpus.sources).toEqual([
+        { kind: "cluster", state: "indexed", rows: 0, total: 0, truncated: false },
+        { kind: "database", state: "not-indexed", rows: 0, total: 0, truncated: false, reason: NO_CLUSTER_ATTRIBUTION },
+        { kind: "user", state: "not-indexed", rows: 0, total: 0, truncated: false, reason: NO_CLUSTER_ATTRIBUTION },
+        { kind: "query", state: "indexed", rows: 0, total: 0, truncated: false },
       ]);
-      // The scoping rule, on the wire: the two rollup routes are asked about the
-      // selected cluster, and the global query route is asked about nothing.
-      const databases = scoped.find((url) => url.includes("/insights/databases"));
-      expect(new URL(databases ?? "").searchParams.get("namespace")).toBe("open-webui");
-      expect(new URL(databases ?? "").searchParams.get("cluster")).toBe("open-webui-pg");
-      const queries = scoped.find((url) => url.includes("/insights/queries"));
-      expect(new URL(queries ?? "").searchParams.toString()).toBe("");
+      expect(corpus.clusters?.clusters).toEqual([]);
+      expect(buildIndex(corpus)).toEqual([]);
     });
 
-    it("asks two routes, not four, when no cluster is selected", async () => {
-      const unscoped = stub(200, { ...ENVELOPE, pgStatStatements: [] });
-      await collectCorpus(HTTP_CFG, null);
-      expect(unscoped.map((url) => new URL(url).pathname).sort()).toEqual([
-        "/api/v1/clusters",
-        "/api/v1/insights/queries",
-      ]);
+    it("asks the one route once, with the term it was given folded", async () => {
+      const asked = stub(200, searchJson);
+      await collectCorpus(HTTP_CFG, CLUSTER, "  GaTeWaY ");
+      // One request for four kinds. The shape this file started from asked two or
+      // four, depending on the scope; the count coming down to one is the
+      // requirement's whole claim about the route.
+      expect(asked).toHaveLength(1);
+      expect(new URL(asked[0] ?? "").pathname).toBe("/api/v1/search");
+      // The scope is not a parameter of this route: the cluster the rows are
+      // attributed to is the caller's selection, and `q` is the whole query.
+      expect(new URL(asked[0] ?? "").search).toBe("?q=gateway");
     });
 
-    it("reports every source as failed with the API's code when the server errors", async () => {
+    it("reports every kind as failed with the API's code when the route errors", async () => {
       stub(503, { error: { code: "Unavailable", message: "prometheus is not reachable" } });
-      const corpus = await collectCorpus(HTTP_CFG, CLUSTER);
-      // Four reports, four codes, no payloads, and an index that is empty for a
-      // reason the palette can render. This is the case a `?? []` client renders
-      // as "nothing matches" and a correct one renders as "nothing answered".
+      const corpus = await collectCorpus(HTTP_CFG, CLUSTER, "  Gateway ");
+      // Four reports from one refusal, no payloads, and an index that is empty
+      // for a reason the palette can render. This is the case a `?? []` client
+      // renders as "nothing matches" and a correct one renders as "nothing
+      // answered". `query` is the fold the client sent, because no route was
+      // there to echo it.
+      expect(corpus.query).toBe("gateway");
       expect(corpus.sources).toEqual([
         { kind: "cluster", state: "failed", rows: 0, total: 0, truncated: false, code: "Unavailable" },
         { kind: "database", state: "failed", rows: 0, total: 0, truncated: false, code: "Unavailable" },
@@ -361,12 +401,12 @@ describe("collectCorpus", () => {
     });
 
     it("reports a contract break as a failure with no code", async () => {
-      // A 200 whose body is not an envelope: `client.ts` throws `ContractError`,
-      // which has no R8.5 code to report. The absent `code` alongside
-      // `state: "failed"` is what distinguishes it from the 503 above — the
-      // distinction `?? []` throws away entirely.
+      // A 200 whose body is not a search body: `client.ts` throws
+      // `ContractError`, which has no R8.5 code to report. The absent `code`
+      // alongside `state: "failed"` is what distinguishes it from the 503 above —
+      // the distinction `?? []` throws away entirely.
       stub(200, { meta: { total: 0, truncated: false, generatedAt: "2026-11-20T09:12:00Z" } });
-      const corpus = await collectCorpus(HTTP_CFG, CLUSTER);
+      const corpus = await collectCorpus(HTTP_CFG, CLUSTER, "");
       const cluster = corpus.sources.find((source) => source.kind === "cluster");
       expect(cluster?.state).toBe("failed");
       expect(cluster?.code).toBeUndefined();

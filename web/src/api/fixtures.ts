@@ -36,12 +36,13 @@ import apiQueryDetailJson from "../../../testdata/api/query-detail.json";
 import apiQueryPlansJson from "../../../testdata/api/query-plans.json";
 import apiQuerySeriesJson from "../../../testdata/api/query-series.json";
 import apiQueriesJson from "../../../testdata/api/queries.json";
+import apiSearchJson from "../../../testdata/api/search.json";
 import apiSessionsTerminateJson from "../../../testdata/api/sessions-terminate.json";
 import apiSystemJson from "../../../testdata/api/system.json";
 import apiTagsJson from "../../../testdata/api/tags.json";
 import apiUsersJson from "../../../testdata/api/users.json";
 
-import { emptyEnvelope, toFleetResponse, toQueriesResponse, type RowExtras } from "./envelope";
+import { emptyEnvelope, parseSearchResponse, toFleetResponse, toQueriesResponse, type RowExtras } from "./envelope";
 import type {
   ActiveQueriesResponse,
   ClientAddressView,
@@ -49,16 +50,15 @@ import type {
   ClusterView,
   DatabaseView,
   Envelope,
-  EventView,
+  EventView, ExtensionPresenceView,
   Finding,
   FleetResponse,
   FleetRow,
   PlanSampleView,
   PoolerView, PromQLQueryResponse,
   PromQLSeries, QueryDetailView,
-  QueryResponse, QuerySeriesEnvelope,
-  SamplePair,
-  SystemGroupView,
+  QueryResponse, QuerySeriesEnvelope, QueryView,
+  SamplePair, SearchResponse, SystemGroupView,
   TagView,
   TerminateResponse,
   UserView,
@@ -570,3 +570,39 @@ export const FIXTURE_ALERT_METRICS: Record<string, PromQLQueryResponse> = {
   ...Object.fromEntries(ALERT_INACTIVE.map((rule): [string, PromQLQueryResponse] => [rule, promqlEmpty()])),
   ...Object.fromEntries(ALERT_UNAVAILABLE.map((rule): [string, PromQLQueryResponse] => [rule, { promqlResult: null }])),
 };
+
+/* ── the search payload (R10.17) ──────────────────────────────────────────── */
+
+/** GET /api/v1/search — R10.17's palette payload: the term, plus the four
+ *  sections the handler composes out of the four routes (`internal/api/search.go:125-131`).
+ *  The one fixture here whose body is not a single envelope, and the reason it is
+ *  the last one in the file rather than filed with the routes it is made of.
+ *
+ *  The annotation reaches the JSON through `searchWire` and not through the
+ *  export, which is how `FIXTURE_QUERIES` gets its check too — `toQueriesResponse`'s
+ *  first parameter is `Envelope<QueryView>`, and a builder's *declared return
+ *  type* would have voided the annotation on the fixture itself. So `searchWire`
+ *  names the wire shape by hand and the compiler is what checks it: rename
+ *  `json:"query"` in `search.go`, or `data`/`meta` in any of the four dto files,
+ *  and `make typecheck-web` fails here. `queries` is an intersection because the
+ *  envelope plus R3.1's presence report is the whole of `dto.QueriesResponse`,
+ *  and a bare `Envelope<QueryView>` would leave `pgStatStatements` unchecked — the
+ *  one key `parseQueriesResponse` requires and the generic shell knows nothing about.
+ *
+ *  One row per section, and every one of them matches the term: the
+ *  `ai-api-gateway/rev-proxy-pg` cluster, the `gateway` database, the `gateway`
+ *  user and two fingerprints from that cluster. So `truncated` is `false` in all
+ *  four metas, no section is a truncation note, and the per-kind cap
+ *  (`DEFAULT_SEARCH_OPTIONS.perKind`) is never what a test is looking at. */
+const searchWire: {
+  query: string;
+  clusters: Envelope<ClusterView>;
+  databases: Envelope<DatabaseView>;
+  users: Envelope<UserView>;
+  queries: Envelope<QueryView> & { pgStatStatements: ExtensionPresenceView[] };
+} = apiSearchJson;
+
+/** R10.17's corpus, through the parser the live arm runs — the fixture and the
+ *  wire answer the same way, which is the property `FIXTURE_ENVELOPE`'s header
+ *  argues for the whole file. */
+export const FIXTURE_SEARCH: SearchResponse = parseSearchResponse(searchWire);
