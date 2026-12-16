@@ -10,7 +10,7 @@ to pick it up. Read this file, then `docs/agents.md` for the roster, then
 | Working branch | `phase-1a-backend` at `f2fc83f` (159 commits behind `main`; it is a historical branch, not the active one) |
 | Deployed | `pgsi` **v0.1.2**, image `sha256:b370e8b293268536de7efb668882d2b09cd67eeccad3aa13950a90c9605a180f`, namespace `pgsi` on the k3s reference cluster |
 | Release tags | `v0.1.0`, `v0.1.1`, `v0.1.2` — all published, all with GitHub Releases |
-| Gate | `bash scripts/check-parity-matrix.sh`, pasted verbatim as this commit's `gates:` line — read the rc there, not here: the message tier grades the very message this row sits in, so any number copied into this row goes stale the moment the message changes. `make lint` and `make render-check` have no rc to report on this host — `make` is not on PATH, which is §5's own finding — so both run as their Makefile bodies, and §5 lists what those bodies are. |
+| Gate | `bash scripts/check-parity-matrix.sh`, pasted verbatim as this commit's `gates:` line — read the rc there, not here: the message tier grades the very message this row sits in, so any number copied into this row goes stale the moment the message changes. `make lint` and `make render-check` used to have no rc to report on this host because `make` was not on PATH; it is on PATH now, and §5 records when, so both run as real targets — `make lint` exits 0 and `make render-check` exits 2 — while §5 still holds that a green `make lint` is not the recipe. |
 | Agents | The cap is **one opus and two or three sonnets, the coordinator session not counted** — the fourth amendment, 2026-12-16, which raises the sonnet side above the single slot the third amendment set. The live pair is `a3-review` (opus) and `a4-frontend` (sonnet): the two `a2-api-metrics` instances that held the sonnet side an hour ago have both reported and landed, so §3's A2 entries now describe landed work rather than in-flight spawns. §4 is the roster; the cap admits a subset of it, and which slots are live is state that §3 carries. |
 
 **Citation convention in this file.** Every path here is written **without a line number**.
@@ -235,11 +235,11 @@ commit is HEAD the mismatch passes, and once anything lands above it, it is unca
 - `make lint` is **not** the recipe. The root `Makefile`'s `lint` target expands it to `vet lint-go openapi-check
   cardinality-check sha-check as-built-check palette-check` — four checks the recipe skips,
   and the parity matrix is not in it. A green `make lint` is not a green push, and vice versa.
-- **The toolchain the recipe names is not the toolchain this container has.** `make` is not on
-  PATH here, so `make lint`, `make render-check`, `make licenses-check` and `make deploy` each
-  exit rc=127; run the Makefile's own body instead — the licenses gate is
-  `GOOS=linux GOARCH=amd64 python3 scripts/gen-licenses.py --check` and the OpenAPI gate is
-  `python3 scripts/check-openapi.py`. `go` is `/opt/go/bin/go`.
+- **The toolchain this file described went stale on 2026-12-16.** It claimed `make` is not on
+  PATH here and that `make lint`, `make render-check`, `make licenses-check` and `make deploy`
+  each exit rc=127. `/home/cmux/.local/bin/make` (GNU Make 4.3) and `helm` v3.19.0 both appeared
+  that morning. Measured: `make vet`, `make lint`, `make licenses-check` and
+  `make deploy` exits 0 on a dry run, `make render-check` exits 2 — a helm blank-line artifact.
 - **`golangci-lint` is not installed here either.** The two paths this file used to name —
   `~/go/bin/golangci-lint` (v1.64.8) and `/tmp/gobin/golangci-lint` (v2.14.0, which exits rc=3
   on a v1 config) — are another host's; neither exists in the sandbox image. Install the
