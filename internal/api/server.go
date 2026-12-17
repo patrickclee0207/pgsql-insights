@@ -147,7 +147,7 @@ type Config struct {
 	// cmd/pgsi's flag is the carrier (its cmd/pgsi/config.go row cites R3.10,
 	// which is what gives the flag a PGSI_ALLOW_ANALYZE_WRITE spelling and a
 	// `config dump` line under R11.8), and this field is where the resolved value
-	// lands for the API to read per request — S403's fix is that read: the handler
+	// lands for the API to read per request — A3's S403's fix is that read: the handler
 	// passes it to Explain, exactly as Actions has with parseAllowActions.
 	AllowAnalyzeWrite bool
 
@@ -545,7 +545,7 @@ type Config struct {
 // The three scope parameters mirror QueryPlansSource's for R3.4's reason: a
 // fingerprint is canonical within a cluster, so the triple is the row. The two
 // booleans are R3.10's rule in full: `analyze` is the request's half and
-// `allowAnalyzeWrite` is Config.AllowAnalyzeWrite above, the process's. S403
+// `allowAnalyzeWrite` is Config.AllowAnalyzeWrite above, the process's. A3's S403
 // ruled the second one reaches the source as a parameter, not as a copy the
 // handler consults after the call — a conjunction split across two components is
 // evaluated in exactly one of them. Both are parameters rather than a per-call
@@ -993,7 +993,7 @@ func (s *Server) metricsBody(ctx context.Context) string {
 }
 
 // ClustersPath and VersionPath are the two api/v1 routes that had no constant to
-// register through (S399): the file's other nineteen registrations are built
+// register through (A3's S399): the file's other nineteen registrations are built
 // from a …Path const and these two lines carried the path inline, which is the
 // one spelling R14.7's pairing cannot cross-check — a rename on either side
 // diverges silently, in the one direction the annotation layer exists to catch.

@@ -46,7 +46,7 @@
 // the request's half (server.go:547) and `Config.AllowAnalyzeWrite`
 // (server.go:130-152, A1's `2b8cf35`) is the process's. server.go:547 used to
 // rule that "the handler refuses analyze=true on a non-SELECT while that flag is
-// false"; S403 deleted that design and made both halves parameters of Explain.
+// false"; A3's S403 deleted that design and made both halves parameters of Explain.
 //
 // Implementing that literally runs into a fact about the request: it names a
 // fingerprint, and R3.4 makes a fingerprint a hash. The handler has
@@ -68,13 +68,13 @@
 //	true      false, SELECT           a MethodAnalyze plan  200
 //	true      false, not a SELECT     ErrNotSelect          403 Unsupported
 //
-// The flag is load-bearing in the last row and only there, and since S403 it is
+// The flag is load-bearing in the last row and only there, and since A3's S403 it is
 // load-bearing inside the source rather than in this switch: the handler passes
 // s.cfg.AllowAnalyzeWrite to Explain (server.go:557) and the source folds it
 // into the answer it returns. A source answering `ErrNotSelect` while the flag
 // is true has refused something the process permits, and it still maps to 403
 // rather than to a silent 200 whose `method` contradicts the request — which is
-// what S400's removal of `&& !s.cfg.AllowAnalyzeWrite` from the case settled.
+// what A3's S400's removal of `&& !s.cfg.AllowAnalyzeWrite` from the case settled.
 //
 // The route is *not* gated by R12.8's `Config.Actions`. That list is "the
 // mutations the product performs: pg_terminate_backend (R4.5), the
@@ -290,11 +290,11 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 		// in this one. Leaving `analyze` out would let the handler answer 403 for
 		// a request that asked for the one thing the requirement always permits.
 		//
-		// The flag is not in the condition, and S400 is the ruling that removed
+		// The flag is not in the condition, and A3's S400 is the ruling that removed
 		// it from here: the case used to read `&& !s.cfg.AllowAnalyzeWrite`, so an
 		// ErrNotSelect arriving while the flag was true fell through to the 503
 		// below — a source refusing a statement the process permits became an
-		// outage. S403 then moved the flag into the call above as Explain's sixth
+		// outage. A3's S403 then moved the flag into the call above as Explain's sixth
 		// parameter, which is where R3.10's conjunction is evaluated: the source
 		// holds the statement text and now holds the flag, so the mapping keys on
 		// the source's answer and not on a handler's copy of one of its inputs.
@@ -317,7 +317,7 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 		// different fact from "there is no plan" and must not be reported as one.
 		// The second is an ErrNotSelect arriving on a request that did not ask
 		// for ANALYZE — the contract violation the `analyze` term above keeps out
-		// of the 403, and since S400 every other ErrNotSelect is answered there.
+		// of the 403, and since A3's S400 every other ErrNotSelect is answered there.
 		writeErrorBody(w, http.StatusServiceUnavailable,
 			dto.NewError(dto.ErrUnavailable, fmt.Sprintf("explain is not available: %v", err)))
 		return

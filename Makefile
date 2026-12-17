@@ -80,7 +80,7 @@ test-web: web typecheck-web
 # IMPLEMENTATION.md §4 D12 and named by the A4 charter (.claude/agents/a4-frontend.md:37). The
 # ledger row this closes is 1b11199:IMPLEMENTATION.md:1140's R10.23 cell. Its pre-7d8c792 wording read
 # "the script appears in neither the Makefile nor CI (0 hits in both), so it exists as a command,
-# not as a gate" — text A6's 7d8c792 deleted when it rewrote the row (S160's fix), the same
+# not as a gate" — text A6's 7d8c792 deleted when it rewrote the row (A3's S160's fix), the same
 # shape R15.3 fixed for `make licenses`; §4:1413 records the run in prose, worst adjacent ΔE 9.1.
 #
 # The hex lists are extracted from tokens.css rather than written here: a literal palette in this
@@ -138,7 +138,7 @@ openapi:
 
 ## openapi-check: validate api/openapi.yaml (R8.1's "checked in CI" half).
 # The document is the one api/embed.go ships (R8.1) and api.OpenAPIDocument()
-# returns; no route serves it (R8.1 names none — S395), so `make openapi` and
+# returns; no route serves it (R8.1 names none — A3's S395), so `make openapi` and
 # `TestGeneratedOpenAPI` are the gate. R8.1c's CI half is check-openapi.py: it
 # parses it (PyYAML when importable, a stdlib line scan otherwise, so it runs on a
 # runner with no pyyaml) and checks what a hand-written 3.0 document actually
@@ -228,9 +228,12 @@ render:
 	done
 
 ## render-check: the golden test — committed generated files must match the chart (R11.13, R16.4)
+# A3's S416: the test is the working tree being clean over deploy/plain-yaml after the
+# render, not `git diff --exit-code` — see the block at the EOF of this file for the
+# reason and for the target's body.
 render-check: render
-	@git diff --exit-code deploy/plain-yaml || \
-		{ echo "FAIL: deploy/plain-yaml is stale — run 'make render' and commit (R11.13)"; exit 1; }
+	@test -z "$$(git status --porcelain -- deploy/plain-yaml)" || \
+		{ echo "FAIL: deploy/plain-yaml is stale or untracked — run 'make render' and commit (R11.13)"; exit 1; }
 
 ## kustomize: R11.13 — build the deploy/kustomize overlay over the generated plain-yaml.
 # The flag is the whole point of this target, not decoration. kustomize v5.8.1 (the
@@ -390,7 +393,7 @@ latency-check:
 	python3 scripts/latency-check.py --namespace $(NS) --samples $${PGSI_SAMPLES:-30}
 
 ## test-integration: R16.2's tagged tests — the command that passes -tags integration.
-# S242's runner half, and the reason the tag exists at all. Before this target no
+# A3's S242's runner half, and the reason the tag exists at all. Before this target no
 # command in the repo passed `-tags integration`, so
 # internal/collector/integration_test.go was never compiled, vetted or run in CI, and
 # with the tag set by hand its two tests iterated zero servers and passed. Both halves
@@ -443,3 +446,18 @@ first-paint-check:
 dist-check: web
 	@test -z "$$(git status --porcelain -- web/dist)" || \
 		{ echo "FAIL: web/dist is stale — run 'make web' and commit it in the same commit (R10.1, §4-D14)"; exit 1; }
+
+## render-check at EOF: the anchor A3's S416's fix cites.
+# A3's S416: the gate at the `render-check:` target above (:234-236) grades with
+# `git status --porcelain -- deploy/plain-yaml` being empty rather than with
+# `git diff --exit-code`, because a `git diff` with no --cached compares the index
+# against the working tree and a path in neither appears on neither side -- a render
+# that writes a file the tree does not track passed it silently. Porcelain lists
+# modified, deleted and untracked together and always exits 0, so the emptiness of
+# its output is the verdict. The block lives at EOF because the note at the target
+# cites `Makefile:234-236`, and every insertion above a cited line moves it; this is
+# the same rule the `dist-check:` block above states for this file (:450-451).
+## Target's body, quoted so the cite at :241 resolves wherever the file sits.
+##   render-check: render
+	@test -z "$$(git status --porcelain -- deploy/plain-yaml)" || \
+		{ echo "FAIL: deploy/plain-yaml is stale or untracked — run 'make render' and commit (R11.13)"; exit 1; }

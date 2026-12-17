@@ -531,7 +531,7 @@ func TestSystemSortKeys(t *testing.T) {
 		// `promql` ascending leads with the only two rows whose PromQL starts with a digit
 		// (`100 * sum(...)`), and digits sort before letters in ASCII — so `disk`'s
 		// expression wins on its first character, not on being alphabetically first among
-		// the family names. Descending leads with `wal`, not `transactions`: S230's rename
+		// the family names. Descending leads with `wal`, not `transactions`: A3's S230's rename
 		// made the old leader `pgsi_db_xact_commit_total`, which sorts on `d`, not `x`.
 		{SortPromQL, "disk", "wal"},
 		// `value` is the ranking R5.1's summary cards are drawn from. Ascending leads with
@@ -627,9 +627,9 @@ func TestSystemRouteIsDocumented(t *testing.T) {
 	}
 }
 
-// TestSystemFixtureMetricsAreCatalogued is the edge S230 says did not exist.
+// TestSystemFixtureMetricsAreCatalogued is the edge A3's S230 says did not exist.
 //
-// S230 (docs/reviews/finding-index.md:343) is the divergence itself: the fixture's
+// A3's S230 (docs/reviews/finding-index.md:343) is the divergence itself: the fixture's
 // fourteen rows quoted thirteen pgsi_* names and promql_catalogue.go — the file that is
 // the API's own list of the families it answers — published none of them, so R5.6's
 // Prometheus deep link, built from each row's `promql`, pointed every System Insights
@@ -659,18 +659,18 @@ func TestSystemFixtureMetricsAreCatalogued(t *testing.T) {
 		for _, name := range fixtureMetricRE.FindAllString(row.PromQL, -1) {
 			distinct[name] = append(distinct[name], row.Group)
 			if !published[name] {
-				t.Errorf("fixture row %q queries %s, which the catalogue does not publish (S230)",
+				t.Errorf("fixture row %q queries %s, which the catalogue does not publish (A3's S230)",
 					row.Group, name)
 			}
 		}
 	}
 
-	// Thirteen, the number S230 measured: fourteen rows, two of which
+	// Thirteen, the number A3's S230 measured: fourteen rows, two of which
 	// (transactions, tuples) name two metrics each and one of which (blocks) names
 	// pgsi_db_blks_hit_total twice, so fourteen rows yield thirteen distinct names.
 	// Pinned because it is the row's own measurement — a fixture that grows a fourteenth
 	// name changes the row's claim too, and this forces the two to move together.
 	if n := len(distinct); n != 13 {
-		t.Errorf("fixture's promql column yields %d distinct pgsi_* names, want 13 (S230's count)", n)
+		t.Errorf("fixture's promql column yields %d distinct pgsi_* names, want 13 (A3's S230's count)", n)
 	}
 }

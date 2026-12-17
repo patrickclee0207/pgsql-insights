@@ -174,7 +174,7 @@ func GenerateOpenAPI() (string, error) {
 
 // pathLines returns an entry's Lines, with one substitution for an entry marked
 // Catalogue: the `x-promql-catalogue:` block is generated from Catalogue.For(p.Path)
-// rather than copied by hand (S138). Each item is one flow-style line,
+// rather than copied by hand (A3's S138). Each item is one flow-style line,
 // `{name: <name>, unit: <unit>}` -- the unit derived by MetricUnit, or authored in
 // derivedUnits for the three entries with no metric (A3's S409) -- so the client
 // reads the unit off the entry instead of parsing the metric name.

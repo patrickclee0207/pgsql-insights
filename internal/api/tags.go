@@ -60,7 +60,7 @@
 // true of this DTO and false of the generalisation: QueryView *does* carry both, and
 // its pager uses them. The consequence is narrow and worth naming rather than
 // papering over — the store groups by (dim_hash, namespace, cluster), so one tag
-// running in two clusters is two rows whose only on-wette distinction is their load
+// running in two clusters is two rows whose only on-wire distinction is their load
 // numbers, and a fleet-wide request whose two rows happen to share every sorted
 // value yields one key, which keyset paging can place on at most one page. Every
 // cluster-scoped request (which is what web/src/routes.ts:263's `scope: "cluster"`

@@ -75,7 +75,7 @@ const ActiveQueriesPath = "/api/v1/active-queries"
 // why there is only one: R4.1 ranks the list itself (collector.TopSessions — active
 // first, then idle-in-transaction, then the rest, each band by duration descending),
 // so `?sort=` has exactly one legal value and the parser's supported list is that one
-// name. S397 is the finding that the two session routes had no spec at all and so
+// name. A3's S397 is the finding that the two session routes had no spec at all and so
 // accepted and ignored every sort a client sent.
 const SortSessionRank = "rank"
 
@@ -113,7 +113,7 @@ var activeQueriesQuerySpec = QuerySpec{
 // pins it by handing the handler a source that set meta and checking the served
 // body carries the handler's.
 //
-// The `q ListQuery` parameter is S397's fix: R8.4 gives every list endpoint one
+// The `q ListQuery` parameter is A3's S397's fix: R8.4 gives every list endpoint one
 // parameter set, and this signature was the reason the handler could not pass one —
 // it took the pair the route needs and nothing else, so `?limit=` and `?sort=` had
 // nowhere to go.
@@ -218,7 +218,7 @@ func applyActions(v *dto.ActiveQueriesResponse, action string) {
 //
 // # The R8.4 parameter set, and what this route does with each
 //
-// R8.4 lists seven parameters for every list endpoint, and S397 is the finding that
+// R8.4 lists seven parameters for every list endpoint, and A3's S397 is the finding that
 // this route implemented two of them by hand while the other ten went through
 // paging.go's parser. It now goes through the parser too. The reasons the other five
 // were never meaningful here survive below, because validating a parameter and having
@@ -235,7 +235,7 @@ func applyActions(v *dto.ActiveQueriesResponse, action string) {
 //	from, to           — R4.2's list is a live snapshot refreshed every 15 s; it
 //	  has no window to name. The 60 s server-side history R4.2 also requires is
 //	  the metrics plane's (R9.7's db_backends family), not this route's.
-//	limit, sort        — S397's pair. R4.1 fixes the ranking (activity.go:792's
+//	limit, sort        — A3's S397's pair. R4.1 fixes the ranking (activity.go:792's
 //	  TopSessions), so `sort` has one legal value — `rank` — and the parser now
 //	  rejects every other key with that one-name supported list instead of ignoring
 //	  it. `limit` is honoured: the source cuts `data` to it, so `?limit=10` answers
@@ -255,7 +255,7 @@ func (s *Server) handleActiveQueries(w http.ResponseWriter, r *http.Request) {
 				"so the route names one cluster's sessions and cannot answer for the fleet"))
 		return
 	}
-	// S397: the rest of R8.4's set goes through the shared parser. The required pair
+	// A3's S397: the rest of R8.4's set goes through the shared parser. The required pair
 	// is checked first — a request missing a required parameter should learn that,
 	// not that its limit is also wrong — and the parsed pair is written back so the
 	// source is handed the trimmed values the handler validated.

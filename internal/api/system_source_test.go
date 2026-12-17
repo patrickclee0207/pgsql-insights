@@ -14,7 +14,7 @@
 // plus the table itself (TestSystemOSQueriesMatchFixture), which is the R16.8 check that
 // stops the fixture and the source from being two copies of the four strings.
 //
-// S237 rewrote the assertions in this file that compared a value to the constant that
+// A3's S237 rewrote the assertions in this file that compared a value to the constant that
 // produced it. An expectation now comes from somewhere other than the line under test — a
 // literal group list (assertGroups), the published fixture (rowsByGroup over
 // loadSystemFixture), the query string the fake server actually received, or a whole
@@ -65,7 +65,7 @@ func osQueryTable(t *testing.T) map[string]SystemOSQuery {
 // reading or not. It is written as a literal because the checks it replaces —
 // `len(rows) != len(SystemOSQueries)` at three sites — compared a value to the length of
 // the very list the source builds its answer by iterating, which is a restatement of the
-// code and not an assertion (S237).
+// code and not an assertion (A3's S237).
 var wantAllFamilies = []string{"cpu", "disk", "memory", "network"}
 
 // groupsOf returns the sorted family names an answer publishes, and assertGroups compares
@@ -115,7 +115,7 @@ func promResponse(t *testing.T, resultType, result string) string {
 // was asked so a test can assert the source asked the table's query and not a paraphrase.
 // `miss` is the body for a query the table does not carry; a test that leaves it empty
 // turns an un-canned query into a 500, which is what makes the field load-bearing rather
-// than decorative (S237: it was set by no fixture in the file that declared it).
+// than decorative (A3's S237: it was set by no fixture in the file that declared it).
 type fakePrometheus struct {
 	answers map[string]string // query -> response body
 	miss    string            // body for a query not in answers ("{}" result)
@@ -200,7 +200,7 @@ func podMetricsBody(t *testing.T, pods ...podSpec) string {
 // given status and body, and returns the paths it was asked for. The recorded paths are the
 // point: the old fixture answered every path with one body and threw the request away, so
 // the namespaced and cluster-scoped URL forms produced the same answer and neither was
-// checked, and a non-200 status was a shape no test could ask for (S237).
+// checked, and a non-200 status was a shape no test could ask for (A3's S237).
 func newMetricsAPIServer(t *testing.T, status int, body string) (string, *[]string) {
 	t.Helper()
 	paths := &[]string{}
@@ -225,7 +225,7 @@ func newFakeMetricsAPI(t *testing.T, body string) string {
 // count of the requests that reached its handler. The URL is dead, which is the state under
 // test; the count is what turns the old test's dead handler body into an assertion — that
 // handler answered "upstream exploded" from a server closed before the request, so its body
-// could never run (S237).
+// could never run (A3's S237).
 func newClosedServer(t *testing.T, body string) (string, *int) {
 	t.Helper()
 	hits := new(int)
@@ -314,7 +314,7 @@ func TestSystemOSQueryFamiliesAreValid(t *testing.T) {
 // tier selection (R5.3's precedence)
 // ---------------------------------------------------------------------------
 
-// TestSourcedSystemTierSelection is R5.3's precedence table. S238 renamed the fifth case:
+// TestSourcedSystemTierSelection is R5.3's precedence table. A3's S238 renamed the fifth case:
 // it was "blank strings are not configured" while asserting TierPrometheus for a
 // whitespace-only PrometheusURL, which is the opposite of what the row proves — a
 // non-empty string counts as configured, spaces included.
@@ -354,7 +354,7 @@ func TestSourcedSystemTierSelection(t *testing.T) {
 		{
 			// A whitespace-only URL is not empty, so NewSourcedSystem treats it as
 			// configured and the tier is Prometheus — the rule the case used to name
-			// backwards (S238), and the one the switch cannot get wrong by accident.
+			// backwards (A3's S238), and the one the switch cannot get wrong by accident.
 			name: "whitespace-only urls are configured",
 			cfg:  SystemSourceConfig{PrometheusURL: " ", MetricsAPIURL: " "},
 			want: TierPrometheus,
@@ -402,7 +402,7 @@ func TestSourcedSystemDegradedAnswersAllFamiliesWithNulls(t *testing.T) {
 		}
 		// The expectation is the published fixture's string, not the table entry the row
 		// was built from: comparing a field to the value the production line copied it
-		// from cannot fail (S237). TestSystemOSQueriesMatchFixture is what ties the table
+		// from cannot fail (A3's S237). TestSystemOSQueriesMatchFixture is what ties the table
 		// to the fixture, so this test checks the row and that one checks the table.
 		if fx, ok := fixture[family]; ok && row.PromQL != fx.PromQL {
 			t.Errorf("%s: PromQL = %q, want the fixture's published query %q", family, row.PromQL, fx.PromQL)
@@ -477,7 +477,7 @@ func TestSourcedSystemPrometheusAnswersTableQueries(t *testing.T) {
 			t.Errorf("%s: Value = %v, want 42.5", family, *row.Value)
 		}
 		// The published query is the one that was asked. The value above came from this
-		// string, so the pair is the claim (S239's rule on the tier that has a query to
+		// string, so the pair is the claim (A3's S239's rule on the tier that has a query to
 		// publish): a row that answers 42.5 and links elsewhere is a panel whose number
 		// and deep link disagree.
 		if row.PromQL != table[family].Aggregate {
@@ -529,7 +529,7 @@ func TestSourcedSystemPrometheusSumsMultiSeriesVector(t *testing.T) {
 		t.Fatalf("System(): %v", err)
 	}
 	// The expectation is the family name and the query the server recorded, not the length
-	// of the table the test built two lines up (S237's `c2fba69:internal/api/system_source_test.go:434`).
+	// of the table the test built two lines up (A3's S237's `c2fba69:internal/api/system_source_test.go:434`).
 	assertGroups(t, rows, "cpu")
 	if len(fake.queries) != 1 || fake.queries[0] != grouped.Queries[0].Aggregate {
 		t.Errorf("source asked %v, want exactly [%s]", fake.queries, grouped.Queries[0].Aggregate)
@@ -548,7 +548,7 @@ func TestSourcedSystemPrometheusSumsMultiSeriesVector(t *testing.T) {
 //
 // The old version of this test closed the server but left a handler answering 500 in it, so
 // the handler body could never run and the test asserted connection-refused while reading
-// like it asserted an upstream error (S237's dead-code half). The handler now counts
+// like it asserted an upstream error (A3's S237's dead-code half). The handler now counts
 // requests, which is the thing this state actually proves.
 func TestSourcedSystemPrometheusUnreachableIsAnError(t *testing.T) {
 	url, hits := newClosedServer(t, promResponse(t, "vector", emptyVector))
@@ -599,7 +599,7 @@ func TestSourcedSystemPrometheusAnswers500IsAnError(t *testing.T) {
 }
 
 // TestSourcedSystemPrometheusUnansweredQueryIsAnError gives the fake's `miss` field the
-// test it never had (S237: declared at `c2fba69:internal/api/system_source_test.go:74`, read at `c2fba69:internal/api/system_source_test.go:84` and `c2fba69:internal/api/system_source_test.go:88`, set by none of the
+// test it never had (A3's S237: declared at `c2fba69:internal/api/system_source_test.go:74`, read at `c2fba69:internal/api/system_source_test.go:84` and `c2fba69:internal/api/system_source_test.go:88`, set by none of the
 // literals that built a fake). `answers` is empty, so every one of the four queries takes
 // the miss branch, and the source has to turn that one canned answer into four null rows —
 // which is also the check that the fake is consulted by query string rather than by order.
@@ -656,7 +656,7 @@ func TestSourcedSystemMetricPerInstanceLabels(t *testing.T) {
 	}
 	// The whole expected pair, written out from the fixture's numbers: labels, family,
 	// query and every sample. The old test checked each field against the value the
-	// production line copied it from (S237's `c2fba69:internal/api/system_source_test.go:500` and `c2fba69:internal/api/system_source_test.go:503`) or against a property of how
+	// production line copied it from (A3's S237's `c2fba69:internal/api/system_source_test.go:500` and `c2fba69:internal/api/system_source_test.go:503`) or against a property of how
 	// it was built — `c2fba69:internal/api/system_source_test.go:517` checked a timestamp's *location* was UTC, which
 	// system_source.go:430's `.UTC()` guarantees, and never read the value. A DeepEqual
 	// against an expectation fails on any wrong field, including the two numbers.
@@ -695,7 +695,7 @@ func TestSourcedSystemMetricPerInstanceLabels(t *testing.T) {
 }
 
 // TestSourcedSystemMetricInstantSeriesIsOnePoint covers the branch the matrix fixture never
-// reached (S237's `system_source.go:412`): a proxy of an *instant* query answers with
+// reached (A3's S237's `system_source.go:412`): a proxy of an *instant* query answers with
 // `value`, not `values`, and the source has to publish the one-point series that form
 // carries. The same source answers both shapes, so both shapes need a fixture.
 func TestSourcedSystemMetricInstantSeriesIsOnePoint(t *testing.T) {
@@ -737,7 +737,7 @@ func TestSourcedSystemMetricInstantSeriesIsOnePoint(t *testing.T) {
 // for a family outside the table gets an empty answer rather than a panic — the interface's
 // contract is to answer, and a missing table row is not a reason to crash a request.
 //
-// S238 renamed this from ...IsNotEmpty: the body asserts emptiness (`len(series) != 0`
+// A3's S238 renamed this from ...IsNotEmpty: the body asserts emptiness (`len(series) != 0`
 // fails a non-empty answer), so the old name promised the reverse of what it proves. The
 // body is the truth and the name moved.
 func TestSourcedSystemMetricUnknownFamilyIsEmpty(t *testing.T) {
@@ -764,8 +764,8 @@ func TestSourcedSystemMetricUnknownFamilyIsEmpty(t *testing.T) {
 // branch gives and for the same reason.
 //
 // The whole four-row answer is one expected table, so the values, the nulls and the
-// published `promql` are all asserted at once (S237 replaced the count and the two
-// nil-checks; S239 is why cpu and memory now publish no query string of their own).
+// published `promql` are all asserted at once (A3's S237 replaced the count and the two
+// nil-checks; A3's S239 is why cpu and memory now publish no query string of their own).
 func TestSourcedSystemMetricsAPIAnswersCPUAndMemoryOnly(t *testing.T) {
 	table := osQueryTable(t)
 	url := newFakeMetricsAPI(t, podMetricsBody(t,
@@ -789,7 +789,7 @@ func TestSourcedSystemMetricsAPIAnswersCPUAndMemoryOnly(t *testing.T) {
 	// imprecise ones with a tolerance instead.
 	//
 	// cpu and memory publish no promql: their number came from metrics-server, which has
-	// no query to name (S239), and disk and network keep the table's string because a
+	// no query to name (A3's S239), and disk and network keep the table's string because a
 	// row with no reading publishes the query the family would use — tier 3's convention
 	// for the same rows.
 	want := map[string]dto.SystemGroupView{
@@ -845,7 +845,7 @@ func TestSourcedSystemMetricsAPIBadBodyIsAnError(t *testing.T) {
 
 // TestSourcedSystemMetricsAPINon200IsAnError covers the status branch the old fixture could
 // not ask for: every one of its servers answered 200, so `resp.StatusCode != 200` had no
-// test (S237's `system_source.go:623`).
+// test (A3's S237's `system_source.go:623`).
 func TestSourcedSystemMetricsAPINon200IsAnError(t *testing.T) {
 	url, _ := newMetricsAPIServer(t, http.StatusNotFound, `{"kind":"PodMetricsList","items":[]}`)
 	src := NewSourcedSystem(SystemSourceConfig{MetricsAPIURL: url})
@@ -859,7 +859,7 @@ func TestSourcedSystemMetricsAPINon200IsAnError(t *testing.T) {
 }
 
 // TestSourcedSystemMetricsAPIUnreachableIsAnError is tier 1's connection-refused test, on
-// the tier that had none (S237's `system_source.go:618`).
+// the tier that had none (A3's S237's `system_source.go:618`).
 func TestSourcedSystemMetricsAPIUnreachableIsAnError(t *testing.T) {
 	url, _ := newClosedServer(t, `{}`)
 	src := NewSourcedSystem(SystemSourceConfig{
@@ -874,7 +874,7 @@ func TestSourcedSystemMetricsAPIUnreachableIsAnError(t *testing.T) {
 // TestSourcedSystemMetricsAPIURLForms asserts the two URL shapes podMetrics builds — the
 // namespaced form for a named namespace, the cluster-scoped form for an empty one — by
 // reading the paths the fake recorded. Both arms used to produce the same answer from the
-// same fixture and neither path was looked at (S237's `system_source.go:607`), so the
+// same fixture and neither path was looked at (A3's S237's `system_source.go:607`), so the
 // request itself is now the thing under test.
 func TestSourcedSystemMetricsAPIURLForms(t *testing.T) {
 	body := podMetricsBody(t, podSpec{name: "db-1", namespace: "cnpg", cpu: "125000000n", memory: "536870912"})
@@ -901,7 +901,7 @@ func TestSourcedSystemMetricsAPIURLForms(t *testing.T) {
 // TestPodMetricsURLErrors covers podMetrics' two pre-request failures: no URL at all (the
 // guard that keeps a tier-3 source from dialling an empty string) and a URL that is not
 // parseable. They are reached directly because System() only calls podMetrics on the tier
-// where a URL is set, so no tier test can reach the first one (S237's `system_source.go:600`).
+// where a URL is set, so no tier test can reach the first one (A3's S237's `system_source.go:600`).
 func TestPodMetricsURLErrors(t *testing.T) {
 	if _, err := (&SourcedSystem{}).podMetrics(context.Background(), "cnpg"); err == nil {
 		t.Error("podMetrics with no MetricsAPIURL returned no error")
@@ -935,7 +935,7 @@ func TestSourcedSystemMetricsAPIMetricSeriesPerPod(t *testing.T) {
 		}
 	}
 	// The two families with a surface, each expected as a full pair of series. The old
-	// test built cpu only, so the memory arm of the per-pod sum (S237's
+	// test built cpu only, so the memory arm of the per-pod sum (A3's S237's
 	// `system_source.go:472`) had no test and a source that read cpu for both families
 	// would have passed it.
 	cases := []struct {
@@ -973,7 +973,7 @@ func TestSourcedSystemMetricsAPIMetricSeriesPerPod(t *testing.T) {
 	}
 
 	// A family the API has no surface for answers no series at all — not a series with a
-	// zero. S237 counts the old single-family check as a restatement (the source returns
+	// zero. A3's S237 counts the old single-family check as a restatement (the source returns
 	// `nil, nil` for any family that is not cpu or memory), so it is asserted here as the
 	// pair it belongs to: the two families with a surface return series (above) and the
 	// two without return none, so a source that answered everything with nothing — or
@@ -990,7 +990,7 @@ func TestSourcedSystemMetricsAPIMetricSeriesPerPod(t *testing.T) {
 }
 
 // TestSourcedSystemMetricsAPIMetricSeriesFallsBackToQueryEnd covers the timestamp
-// fallback (S237's `system_source.go:476`): a PodMetrics item with no `timestamp` decodes
+// fallback (A3's S237's `system_source.go:476`): a PodMetrics item with no `timestamp` decodes
 // to the zero time, and the source substitutes the query's End rather than publishing
 // 1970-01-01. Every other fixture carries a timestamp, so the branch had no test.
 func TestSourcedSystemMetricsAPIMetricSeriesFallsBackToQueryEnd(t *testing.T) {
@@ -1080,7 +1080,7 @@ func TestParseK8sQuantities(t *testing.T) {
 // distinguishable), so parsing it back is a separate step with its own failure mode — and
 // a malformed sample must be a missing point, never a reading of zero.
 //
-// S237's short-circuit lived in this test's condition: `ok != tt.wantOK || (ok && got !=
+// A3's S237's short-circuit lived in this test's condition: `ok != tt.wantOK || (ok && got !=
 // tt.want)` never reads `tt.want` on a wantOK:false row, so a parser returning (5, false)
 // for "NaN" passed. The condition now compares both halves on every row.
 func TestParseSampleValue(t *testing.T) {
@@ -1108,7 +1108,7 @@ func TestParseSampleValue(t *testing.T) {
 // TestDecodeVectorOrMatrixForms pins the decode helper's inputs directly. The proxied path
 // can only feed it a non-empty result (promql.go's proxy rejects a null one), so the
 // empty-result guard and the unmarshal-failure branch had no test that could reach them
-// through System() (S237's `system_source.go:528` and `system_source.go:533`); calling the function is the
+// through System() (A3's S237's `system_source.go:528` and `system_source.go:533`); calling the function is the
 // only way to cover them.
 func TestDecodeVectorOrMatrixForms(t *testing.T) {
 	tests := []struct {
@@ -1146,12 +1146,12 @@ func TestDecodeVectorOrMatrixForms(t *testing.T) {
 
 // TestSourcedSystemImplementsBothSources is the assertion system.go:171-176 and
 // system_metric.go:141-146 promise. The `var _` pair in system_source.go is the compile-
-// time form, and S237 counts the runtime pair that used to be this test's whole body as a
+// time form, and A3's S237 counts the runtime pair that used to be this test's whole body as a
 // restatement of it — the package cannot compile if either assertion would fail. The
 // runtime half now checks what the compile-time pair cannot see: that each accessor hands
 // back the source the Config names, and falls back to its empty default when the field is
 // nil. A source mounted on one route and not the other is the failure mode that used to be
-// invisible (S236's `cb8ab05:cmd/pgsi/main.go:616` is the unmounted state it filed).
+// invisible (A3's S236's `cb8ab05:cmd/pgsi/main.go:616` is the unmounted state it filed).
 func TestSourcedSystemImplementsBothSources(t *testing.T) {
 	src := NewSourcedSystem(SystemSourceConfig{})
 	if _, ok := any(src).(SystemSource); !ok {

@@ -221,7 +221,7 @@ func TestRouteTable(t *testing.T) {
 	// UsersPath, ClientAddressPath) make it fifteen, R5.3's SystemPath makes it
 	// sixteen, R8.2's SystemMetricPath makes it seventeen, R5.9's EventsPath makes
 	// it eighteen, R4.3's WaitEventsPath makes it nineteen, R8.2's SearchPath makes
-	// it twenty, R3.10's ExplainPath twenty-one and S399's two (ClustersPath,
+	// it twenty, R3.10's ExplainPath twenty-one and A3's S399's two (ClustersPath,
 	// VersionPath) make it twenty-three. Counted with the grep the comment names:
 	// `grep -o 'mux.HandleFunc("[A-Z]* "+[A-Za-z]*' internal/api/server.go | sort`.
 	for _, s := range []string{

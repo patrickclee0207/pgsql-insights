@@ -87,7 +87,7 @@ const WaitEventsPath = "/api/v1/insights/wait-events"
 
 // waitEventsQuerySpec is this route's R8.4 vocabulary for the shared parser. It
 // names the one sort key active_queries.go declares rather than minting a second
-// "rank" constant (S397, and R16.8's one-copy rule): R4.3's rows are R4.1's top-50
+// "rank" constant (A3's S397, and R16.8's one-copy rule): R4.3's rows are R4.1's top-50
 // cut, so the two routes rank the same rows the same way, and the buckets have no
 // order a client can choose — they are count desc, then type, then event.
 var waitEventsQuerySpec = QuerySpec{
@@ -108,7 +108,7 @@ var waitEventsQuerySpec = QuerySpec{
 // division every other route makes (dto/wait_events.go:135-139 states it for this
 // type specifically).
 //
-// The `q ListQuery` parameter is S397's fix, for the reason ActiveQueriesSource
+// The `q ListQuery` parameter is A3's S397's fix, for the reason ActiveQueriesSource
 // gives: the route had no parsed parameter set to pass down, so R8.4's `?limit=` and
 // `?sort=` were accepted and dropped.
 type WaitEventsSource interface {
@@ -194,7 +194,7 @@ func applyWaitEventActions(v *dto.WaitEventsResponse, action string) {
 // # The R8.4 parameter set, and what this route does with each
 //
 // The sibling route's header (active_queries.go:219-247) argues the case for all
-// seven, and S397 moved this route's implementation onto the same parser. The
+// seven, and A3's S397 moved this route's implementation onto the same parser. The
 // reasons the five non-required ones mean nothing here survive below, because
 // validating a parameter and having something to do with it are different things:
 //
@@ -206,7 +206,7 @@ func applyWaitEventActions(v *dto.WaitEventsResponse, action string) {
 //	  not a scope; the rollup is over the instance's backends.
 //	from, to           — R4.3's rollup is a live snapshot, the same one R4.1's list
 //	  reads. It has no window to name.
-//	limit, sort        — S397's pair. The rows are R4.1's top-50 cut
+//	limit, sort        — A3's S397's pair. The rows are R4.1's top-50 cut
 //	  (collector.TopSessions, activity.go:801) and the buckets are ordered count
 //	  desc, then type, then event (activity.go:713), so `sort` has the one legal
 //	  value active_queries.go declares and `limit` is now passed to the source,
@@ -232,7 +232,7 @@ func (s *Server) handleWaitEvents(w http.ResponseWriter, r *http.Request) {
 				"cluster's pg_stat_activity read, so the route names a cluster and cannot answer for the fleet"))
 		return
 	}
-	// S397: the rest of R8.4's set goes through the shared parser, with the required
+	// A3's S397: the rest of R8.4's set goes through the shared parser, with the required
 	// pair checked first for the reason handleActiveQueries gives, and the parsed
 	// pair written back so the source is handed the trimmed values.
 	lq, err := parseListQuery(q, waitEventsQuerySpec)

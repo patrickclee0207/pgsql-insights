@@ -55,7 +55,7 @@ import (
 // arguments — the triple, the analyze flag and the allow-analyze-write flag — so
 // the tests can assert the handler passed the *parsed* boolean through rather
 // than a literal false, read the scope pair out of the query string, and check
-// that Config.AllowAnalyzeWrite reached the source, which is S403's threading.
+// that Config.AllowAnalyzeWrite reached the source, which is A3's S403's threading.
 type stubExplain struct {
 	plan dto.PlanSampleView
 	err  error
@@ -340,7 +340,7 @@ func TestExplainAnalyzeGate(t *testing.T) {
 	// ErrNotSelect on a request that never asked for ANALYZE). The header called
 	// the table the proof that Config.AllowAnalyzeWrite was load-bearing here: "a
 	// handler that ignored it and answered 403 for every ErrNotSelect would pass
-	// three of these four rows and fail the third". S400 ruled that handler
+	// three of these four rows and fail the third". A3's S400 ruled that handler
 	// correct — the flag's reader is the source, and the handler maps whatever the
 	// source answers — so the flag now changes nothing in this switch and the table
 	// pins the mapping rather than the flag.
@@ -385,7 +385,7 @@ func TestExplainAnalyzeGate(t *testing.T) {
 			wantCode: http.StatusForbidden, wantStr: dto.ErrUnsupported,
 		},
 		{
-			// The flag lifted, and the row S400's ruling is about: the old gate read
+			// The flag lifted, and the row A3's S400's ruling is about: the old gate read
 			// `&& !s.cfg.AllowAnalyzeWrite`, so this triple answered 503 Unavailable
 			// — a source refusing a statement the process permits was reported as an
 			// outage, and a source that returns ErrNotSelect unconditionally made

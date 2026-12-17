@@ -93,7 +93,7 @@ jobs:
         run: make sha-check
       # R8.1's "checked in CI" half: the document api/embed.go ships is the one
       # api.OpenAPIDocument() returns — no route serves it (R8.1 names none, and
-      # S395 rules so). The check is scripts/check-openapi.py; `make openapi-check`
+      # A3's S395 rules so). The check is scripts/check-openapi.py; `make openapi-check`
       # is its local mirror (R11.11: CI runs no command the Makefile lacks).
       - name: OpenAPI document validates (R8.1)
         run: make openapi-check
@@ -171,7 +171,7 @@ jobs:
         working-directory: .
       # R10.23's palette gate. 1b11199:IMPLEMENTATION.md:1140's R10.23 cell read "the script appears in
       # neither the Makefile nor CI (0 hits in both), so it exists as a command, not as a gate"
-      # until A6's 7d8c792 rewrote the row (S160's fix) to name this step; §4:1413 recorded the
+      # until A6's 7d8c792 rewrote the row (A3's S160's fix) to name this step; §4:1413 recorded the
       # one prose run. `make palette-check` is the gate (R11.11: CI runs no command the Makefile
       # lacks); it lives in this job because node is pinned here (setup-node@v4, node 22) and
       # the artifact it reads, web/src/styles/tokens.css, is a web asset.
@@ -277,7 +277,7 @@ jobs:
       # command now that web/dist exists (scripts/image-size.py reports it as its
       # own section; it never gates, since the size limit applies to the image).
   # R16.2's runner half, and the reason the `integration` build tag exists at all
-  # (S242, docs/reviews/finding-index.md:362). A job, not a step in `test`: `test`
+  # (A3's S242, docs/reviews/finding-index.md:362). A job, not a step in `test`: `test`
   # runs `go test ./... -count=1` untagged (ci.yml:139), and R16.2's premise is that
   # the unit run must not grow a server start -- folding the tagged files in there
   # would make every unit run depend on Docker, which is why the tag was written.
@@ -295,7 +295,7 @@ jobs:
       - name: integration tests (R16.2)
         run: make test-integration
 # R11.11 gate. The twelve IMPLEMENTATION.md ci.yml cites were measured 2026-11-24 at
-# 6c0e003; the four counts below were re-measured 2026-11-28 (S163's A2 half, plus the
+# 6c0e003; the four counts below were re-measured 2026-11-28 (A3's S163's A2 half, plus the
 # R11.9 step above), again 2026-12-14 at c666c13, again 2026-12-16, and again after
 # A3's S418 deleted the web job's install step. Appended at EOF on purpose: the same
 # block at the top would shift every line below it, and `1b11199:IMPLEMENTATION.md:1469`
