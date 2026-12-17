@@ -273,11 +273,11 @@ export interface SystemPanelInput {
  *  The sixth derivation over the one `PanelState` union, and the first whose
  *  *default* answer is `unavailable` rather than `loading`. Every other rule
  *  reads a phase that a hook is driving: `phase === "idle"` means "a fetch is
- *  about to happen", so `loading` is the honest answer. Here there is no fetcher
- *  for R8.2's route — `web/src/api/client.ts` has none, which is the standing
- *  ask on A4 — so `idle` means "the app will never ask", and R10.12's rule that
- *  a panel defines each of its four states (`requirements.md:425`) picks
- *  `unavailable`: a loading state would promise a frame that cannot arrive.
+ *  about to happen", so `loading` is the honest answer. Here the fetcher is
+ *  page-local — `useSystemFetch`, R5.8's poll included — so `system === null`
+ *  names the frame before the first answer lands, and R10.12's rule that a
+ *  panel defines each of its four states (`requirements.md:425`) picks
+ *  `unavailable` for it: a frame not yet arrived is a sentence, not a plot.
  *  A3's ruling on this row makes it the deliverable — "It renders R10.12's
  *  unavailable state rather than invented data … that state is the requirement,
  *  not a placeholder."
@@ -287,13 +287,13 @@ export interface SystemPanelInput {
  *  to have said plainly: the `system === null` arm comes first, so
  *  `{phase: "idle", system: ONE}` returns `partial`, not `unavailable`.
  *  `unavailable` is what a *payload-less* cluster answers, and `idle` only names
- *  it because a page with no fetcher can never produce a payload; with a payload
- *  and a driving phase the mid-refetch answer is `partial`, as in the other
- *  five derivations.
+ *  it during the first frame, before the fetcher has ever produced a payload;
+ *  with a payload and a driving phase the mid-refetch answer is `partial`, as in
+ *  the other five derivations.
  *
  *  `error` still wins over it, because a failed ask and a never-asked question
  *  are different sentences; and `partial` needs a payload to be partial about,
- *  so the branch is reachable only once the DTO lands. */
+ *  so the branch is reachable now that the fetcher serves payloads. */
 export function deriveSystemPanelState(input: SystemPanelInput): PanelState {
   const { phase, system } = input;
 
@@ -332,9 +332,9 @@ export interface DatabasesPanelInput {
  *  the difference is which half of the pair exists: this route has a fetcher
  *  (`client.ts:744`), so a payload is reachable and `unavailable` belongs inside
  *  the zero-row branch, where a populated payload is proof the extension is
- *  there. `deriveSystemPanelState` has no fetcher, so its default answer is
- *  `unavailable` and its `partial` is unreachable — the asymmetry its own
- *  docblock records.
+ *  there. `deriveSystemPanelState` gained its fetcher too (`useSystemFetch`),
+ *  and the asymmetry it records is now the one shape both rules share:
+ *  unavailable answers the payload-less cluster; partial waits on a frame.
  *
  *  `partial` is reachable here the way it is on Tags: `Envelope.meta` carries
  *  `failed`/`loading`/`truncated` for every route, and a rollup that served 5 of
@@ -713,26 +713,26 @@ export const TAGS_COPY: Record<Exclude<PanelState, "ready">, PanelCopy> = {
  *  Sixth table, same six states. Two cells are the page's own rather than
  *  borrowed:
  *
- *  · `unavailable` is the state the page renders today, and the copy has to say
- *    why without implying an outage: the route exists in the manifest
- *    (`api/x-planned-paths.yaml:147`) and has no handler, so nothing has been
- *    fetched — which is R5.3's "never render a blank chart without saying why"
- *    applied to a whole page. The page renders this pair as a `.banner` over its
- *    real content (`web/src/pages/SystemInsights.tsx`), not as a full-panel
- *    replacement, because R10.12's two warning states are banners.
- *  · `error` names the route the page would call
- *    (`GET /api/v1/insights/system`, `web/src/routes.ts:287`), not one it calls
- *    today — there is no request to report a failure about until the fetcher
- *    exists, which is the same situation `WAIT_EVENTS_COPY.error` documents at
+ *  · `unavailable` is the frame before the first fetch answers — the state the
+ *    page rendered permanently until R5.8's fetcher landed — and the copy has
+ *    to say so without implying an outage, which is R5.3's "never render a
+ *    blank chart without saying why" applied to a whole page. The page renders
+ *    this pair as a `.banner` over its real content
+ *    (`web/src/pages/SystemInsights.tsx`), not as a full-panel replacement,
+ *    because R10.12's two warning states are banners.
+ *  · `error` names the route the page polls
+ *    (`GET /api/v1/insights/system`, `web/src/routes.ts:287`) — and now really
+ *    calls: R5.8's interval makes it a real request to report a failure about,
+ *    the same situation `WAIT_EVENTS_COPY.error` documents at
  *    `web/src/components/StatePanel.tsx:513` for a page that reads a different route.
  *
- *  `partial`'s fixed body is what renders, not R10.22's composed one: `copyFor`
- *  composes only when a `BannerSource` is passed, and the page passes none —
- *  there is no payload to count metrics in yet. When the DTO lands, the noun
- *  question is A4's (`web/src/api/envelope.ts:1039`'s `BannerNoun` set has no
- *  metric entry), and it is deferred rather than invented here because
- *  `partial` is unreachable while `system === null`, so a noun added now would
- *  be inert and untestable. */
+ *  `partial`'s fixed body is the fallback, not the whole story: `copyFor`
+ *  composes R10.22's sentence whenever a `BannerSource` is passed, and the page
+ *  now passes the payload as the source — `{meta, data}` when it has one, none
+ *  when it does not. The noun question stays A4's
+ *  (`web/src/api/envelope.ts:1039`'s `BannerNoun` set has no metric entry): the
+ *  composed sentence names the envelope's own fields, and the fixed cell stays
+ *  the page's one sentence for the frame no payload can answer. */
 export const SYSTEM_COPY: Record<Exclude<PanelState, "ready">, PanelCopy> = {
   loading: {
     title: "Loading system metrics",
@@ -749,7 +749,7 @@ export const SYSTEM_COPY: Record<Exclude<PanelState, "ready">, PanelCopy> = {
   },
   unavailable: {
     title: "System metrics are not configured",
-    body: "GET /api/v1/insights/system is in the manifest but has no handler, so this page has no metrics to show and renders R5.2 and R5.3's families instead of inventing values for them. The Log errors card is the one value the spec answers today: R5.10's --log-source defaults to off, and R5.1 says the card renders `not configured` when it is.",
+    body: "GET /api/v1/insights/system has not answered for this cluster yet, so this page has no metrics to show and renders R5.2 and R5.3's families instead of inventing values for them. The Log errors card is the one value the spec answers today: R5.10's --log-source defaults to off, and R5.1 says the card renders `not configured` when it is.",
     action: "Configure system metrics",
   },
   error: {

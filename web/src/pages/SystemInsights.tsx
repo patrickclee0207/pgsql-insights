@@ -1,63 +1,56 @@
 /* The System Insights page — R10.10's cluster page (requirements.md:423), the
- * eleventh of R10.3's fourteen (web/src/routes.ts:283-293), and the only one of
- * the fourteen whose Phase has not started.
+ * eleventh of R10.3's fourteen (web/src/routes.ts:283-293).
  *
  * ── what it renders, and from what ──────────────────────────────────────────
  *
- * A3's endpoint ruling on this row (requirements.md:423) names two routes and
- * neither has a handler: `/api/v1/insights/system` for the group aggregate and
+ * A3's endpoint ruling on this row (requirements.md:423) names two routes:
+ * `/api/v1/insights/system` for the group aggregate and
  * `/api/v1/insights/system/{metric}` for each tab's series — R8.2's pair, filed
- * at api/x-planned-paths.yaml:147-148. `web/src/api/client.ts` has no fetcher
- * for either (the standing ask on A4), so the page cannot ask. That is R10.12's
- * *unavailable* state, and the ruling is explicit that the state is the
- * deliverable: "It renders R10.12's unavailable state rather than invented data
- * while `/api/v1/insights/system` has no handler … that state is the
- * requirement, not a placeholder."
+ * at api/x-planned-paths.yaml:147-148. The aggregate half has landed: the
+ * handler is A2's and the DTO is `internal/api/dto/system.go`, mirrored in
+ * `web/src/api/types.ts:995-1001`. The series half has not — the standing ask
+ * on A1/A2 — and this page is the ruling rendered on both sides of that line:
+ * the aggregate answers the summary cards and the chart note, and the chart
+ * slot waits, sentence-bearing, for a DTO R10.13 forbids a blank plot without.
  *
- * So nothing here plots a number the API has not returned. What the page renders
- * instead is the requirement's own inventory — the metric groups R5.2 and R5.3
- * enumerate, the five cards R5.1 names, the toolbar controls R5.6 names, the
- * instances R9.3's identity triple makes selectable — each of which is a fact the
- * spec states today, plus one value the spec states outright (the Log errors
- * card, below).
+ * ── R5.8's half of the row ─────────────────────────────────────────────────
  *
- * The second condition on the ruling — "The file lands as its own commit, not
- * inside Phase 6b's phase-closing commit" — is why this file and its test are one
- * commit while the rest of 6b's pages sit in theirs. The `SystemPanelInput` /
- * `SYSTEM_COPY` rows in `web/src/components/StatePanel.tsx` ride along in it
- * because R10.12 requires the page to name its states and that file is where this
- * charter keeps them; both insertions are below every existing line cite in that
- * file, so no cite in `requirements.md`, `IMPLEMENTATION.md`,
- * `docs/reviews/finding-index.md` or `web/src/pages/Queries.tsx` moves. The
- * precedent for building a later phase's page early is this charter's own
- * `be7f042` (R10.9's Wait Events, Phase 6a's, mounted by A4 at `7872d7e`).
+ * R5.8 (requirements.md:132) retains 30 days of system metrics and refreshes
+ * them on a 1-minute interval; the store states both outright —
+ * `internal/store/store.go:111`'s `DefaultSystemRetention` and `:123`'s
+ * `SystemRefreshInterval` — and until 2026-12-17 the page honoured neither: no
+ * fetcher, no poll. It has both now, named as exported constants so the side of
+ * the tree that serves them states the same sentence the side that stores them
+ * does, and the header prints the interval in R10.8's widget
+ * (`web/src/pages/WaitEvents.tsx:241`'s shape), because now there is a poll.
  *
  * ── the payload type, and why it is here ────────────────────────────────────
  *
  * R16.8 pins `web/src/api/types.ts` to `internal/api/dto/*.go` field-for-field,
- * and the Phase 7 DTO has landed (`internal/api/dto/system.go`). The ruling names
- * `web/src/components/ResourceLoadPanel.tsx:59-64` — and its rule: declare the
- * type in the component from the requirement's own sentence, mark it the standing
- * ask on A2, and move it to `types.ts` when the Go DTO does. It is, from
- * `../api/types` now, and its three fields are the three the requirements
- * name: the group (R10.10's tabs are the groups), the PromQL (R5.6's external
- * link is "built from the panel's PromQL"), and the aggregate value (A3's "the
- * group aggregate"). A2's ruling on the sibling type — `OsMetricsSource` lands in
- * `dto` as `OsSourcePrometheus` / `OsSourceMetricsServer` / `OsSourceNone` and
- * `SourceKey`'s `"not-asked"` stays component-local — is the same rule applied to
- * the field level, and it is why nothing here widens a Go union preemptively.
+ * and the Phase 7 DTO has landed (`internal/api/dto/system.go`). The ruling
+ * names `web/src/components/ResourceLoadPanel.tsx:59-64` — and its rule:
+ * declare the type in the component from the requirement's own sentence, mark
+ * it the standing ask on A2, and move it to `types.ts` when the Go DTO does.
+ * It did: the row type is `SystemGroupView` in `../api/types` now, and its
+ * three fields are the three the requirements name — the group (R10.10's tabs
+ * are the groups), the PromQL (R5.6's external link is "built from the panel's
+ * PromQL"), and the aggregate value (A3's "the group aggregate" at
+ * `internal/api/dto/system.go:173`).
  *
- * The envelope is not interim. `Envelope<T>` (`web/src/api/types.ts:165`) is
- * R8.4's contract shape, every route returns it, and `web/src/pages/Tags.tsx`
- * already types an R8.2 route's payload as `Envelope<TagView>` for exactly that
- * reason — so the page's payload is `Envelope<SystemGroupView>` and only the row
- * type is provisional.
+ * The envelope is R8.4's contract shape: `Envelope<T>`
+ * (`web/src/api/types.ts:165`) — every route returns it, and `Tags.tsx` types
+ * an R8.2 route's payload as `Envelope<TagView>` for exactly that reason, so
+ * the page's payload is `Envelope<SystemGroupView>`. `FIXTURE_SYSTEM`
+ * (`web/src/api/fixtures.ts:185`) is the captured `testdata/api/system.json`,
+ * and the fetch falls back to it on the fixture source — the arm every fetcher
+ * in `client.ts` has, kept page-local here for the same reason `useTagsFetch`
+ * is: the state layer serves the hooks it owns, and this one's payload it hasn't.
  *
  * ── R10.19 for this surface ────────────────────────────────────────────────
  *
  * R10.19 states the contract per chart type rather than once for the app, and
- * this page has eleven chart slots with none of the charts drawn, so the contract
- * is stated per slot and shipped in the parts that exist today:
+ * this page has eleven chart slots with none of the charts drawn, so the
+ * contract is stated per slot and shipped in the parts that exist today:
  *
  *   - **hover**: every card here derives its `title` from the same table that
  *     renders its visible text (`SUMMARY_CARDS`, `METRIC_GROUPS`) —
@@ -72,27 +65,34 @@
  *   - **click-through**: the tab strip (selects a group) and the compare selector
  *     (selects instances). Neither is a route. R10.16's URL grammar has `tab`,
  *     typed `ClusterTab` (`web/src/state/urlState.ts:56`), which enumerates the
- *     *cluster detail* tabs and has no value for a metric group — the same gap
- *     `web/src/pages/WaitEvents.tsx:26-31` documents for its drill, and the same
- *     answer: page state, not a URL slot.
+ *     *cluster detail* tabs and has no metric group — the same gap
+ *     `web/src/pages/WaitEvents.tsx:26-31` documents for its drill: page state, not a URL slot.
  *   - **table twin** (R10.23): the summary-card row is the twin of the numbers
  *     the charts will plot; each chart's own twin arrives with the chart.
+ *
+ * ── the zero that is a value ───────────────────────────────────────────────
+ *
+ * R5.1's five cards read one number each from the payload, and the requirement
+ * says nothing about zero, so the page must decide what a card prints when the
+ * metric is genuinely zero — a cluster at idle has deadlocks of 0, and the card
+ * must print it. The rule: a `0` is a value and prints as `0`, while a missing
+ * value prints the em dash with its pending marker, because the two answers are
+ * different facts and the glyph must mean exactly one of them. `|| null` and
+ * `?? 0` are both banned in this file's arithmetic: `summaryCardValue` and
+ * `groupRow` below are the only places a card or a chart meets the payload, and
+ * they treat null and zero as the contract states them, not as code prefers.
  */
 
-import { useMemo, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 
-import { FIXTURE_CLUSTERS, FIXTURE_GENERATED_AT } from "../api/fixtures";
+import { FIXTURE_CLUSTERS, FIXTURE_GENERATED_AT, FIXTURE_SYSTEM } from "../api/fixtures";
+import type { ClientConfig, FetchOptions } from "../api/client";
 import type { Envelope, FleetRow, SystemGroupView } from "../api/types";
 import { buildPath, type PageProps } from "../routes";
 import { formatNumber, formatTimestamp, NULL_VALUE } from "../lib/format";
 import { ChartToolbar, type TimeWindow } from "../components/ChartToolbar";
 import { LoadSourcePending } from "../components/LoadBars";
-import {
-  copyFor,
-  deriveSystemPanelState,
-  StatePanel,
-  SYSTEM_COPY,
-} from "../components/StatePanel";
+import { copyFor, deriveSystemPanelState, StatePanel, SYSTEM_COPY, type FetchPhase } from "../components/StatePanel";
 
 /* ── the requirement's inventories ──────────────────────────────────────────── */
 
@@ -105,9 +105,9 @@ import {
  *  `os`, not four groups). That ruling's clause (4) splits the page's two
  *  vocabularies: this union is the *navigation* one — eleven members, and it
  *  never gains `cpu` — while the families R5.1's cards join are
- *  `MetricFamilyKey` below. When `internal/api/dto/system.go` lands at Phase 7
- *  this union imports from `web/src/api/types.ts` (R16.8) and `os` stays here
- *  as the section→families mapping. */
+ *  `MetricFamilyKey` below. `internal/api/dto/system.go` landed at Phase 7; the
+ *  plan was that this union imports from `web/src/api/types.ts` (R16.8) once the
+ *  DTO does, and `os` stays here either way, as the section→families mapping. */
 export type MetricGroupKey =
   | "os"
   | "transactions"
@@ -289,6 +289,9 @@ export function summaryCardValue(
   if (system === null) return NULL_VALUE;
   if (card.group === null) return NULL_VALUE;
   const row = system.data.find((v) => v.group === card.group);
+  // `formatNumber` takes `null` to the glyph and `0` to `"0"`: a zero counter
+  // is a fact about the cluster, not an absence of one, and nothing below
+  // coerces it back — `|| null` would print the dash for a true zero.
   return formatNumber(row === undefined ? null : row.value);
 }
 
@@ -315,10 +318,11 @@ export function cardSource(card: SummaryCard): string {
  *  hand-built envelope there is a non-generated shape in the R16.8-pinned
  *  layer. The page owns the interim type, so the page owns the interim payload:
  *  A4's mount imports this and `SystemInsights.test.tsx`'s `FULL` aliases it, so
- *  there is one copy and not three. Dated 2026-11-25; it retires in the commit
- *  that lands A2's Phase 7 DTO, when `testdata/api/system.json` gives
- *  `fixtures.ts` a real `FIXTURE_SYSTEM` and the interim type moves to
- *  `web/src/api/types.ts`. */
+ *  there is one copy and not three. Dated 2026-11-25; A2's DTO has since landed
+ *  and `fixtures.ts` carries the real `FIXTURE_SYSTEM`, so the retirement
+ *  condition has arrived in part — what still differs is the `os` section row
+ *  and the synthetic values, and the envelope stays until the series DTO lands
+ *  and this page reads a payload it can derive the section from. */
 const FULL_GROUPS: readonly string[] = [...Object.keys(METRIC_FAMILIES), "os"];
 
 export const FULL_SYSTEM_ENVELOPE: Envelope<SystemGroupView> = {
@@ -340,11 +344,164 @@ export const FULL_SYSTEM_ENVELOPE: Envelope<SystemGroupView> = {
  * of this file renders one per chart — "we match them per chart, not per page".
  * The requirement's four controls, their disabled reasons, and the wording of
  * each one's `title` all moved with it; R10.10's parenthetical "(zoom / PNG / CSV
- * / external link)" is the same four this component renders. */
+ * / external link)" is the same four this component renders. The CSV one now has
+ * the series rows handed to it — header now, rows when the time-series DTO gives
+ * the plot something to plot — so R5.6's fourth control is powered by the same
+ * payload its deep-link is. */
+
+/* ── R5.8's fetch and its 1-minute poll ────────────────────────────────────── */
+
+/** R5.8's interval, as an exported constant rather than an inlined `60000`:
+ *  the requirement states the number ("with a 1-minute auto-refresh",
+ *  requirements.md:132) and so does the store
+ *  (`internal/store/store.go:123`'s `SystemRefreshInterval`), and the page's
+ *  end of the pair is that the header can print the same sentence the store
+ *  serves. Inlining it would leave the header's printed interval and the timer
+ *  behind two different answers to one question — the class the constant
+ *  exists to close. */
+export const SYSTEM_REFRESH_MS = 60_000;
+
+/** R5.8's window, the same treatment: 30 days is the requirement's own number
+ *  and the store's `DefaultSystemRetention` (`internal/store/store.go:111`) is
+ *  the store's copy of it. The page never truncates on it — the aggregate
+ *  fetch asks the store for the window it serves — so the constant is stated
+ *  here so both halves of R5.8's sentence are visible on the side of the tree
+ *  that serves them. */
+export const SYSTEM_RETENTION_DAYS = 30;
+
+/** The page's fetcher, page-local for the reason `useTagsFetch` is: the state
+ *  layer serves the hooks it owns, and this page's payload is the one none of
+ *  them serves. It is `client.ts`'s fetch-helper shape — the fixture arm and
+ *  the http arm — kept inline because `delay`, `search` and `getJSON` are not
+ *  exported, and it is the R16.8 rule applied one level down: one arm per
+ *  source, and a body that is not an envelope is a failure like any other. */
+async function fetchSystemEnvelope(
+  cfg: ClientConfig,
+  opts: FetchOptions = {},
+): Promise<Envelope<SystemGroupView>> {
+  if (cfg.source === "fixture") {
+    if (cfg.delayMs > 0) await new Promise((r) => setTimeout(r, cfg.delayMs));
+    return FIXTURE_SYSTEM;
+  }
+  const url = `${cfg.apiBase.replace(/\/$/, "")}/api/v1/insights/system`;
+  const res = await fetch(url, {
+    signal: opts.signal,
+    headers: { accept: "application/json" },
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    // R8.5's rule in one line: the failure carries the status line, so an HTML
+    // 502 from a proxy reads as 502 and not as a parse error.
+    throw new Error(`GET /api/v1/insights/system: HTTP ${res.status}`);
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error("GET /api/v1/insights/system: body is not JSON");
+  }
+  const envelope = json as Envelope<SystemGroupView>;
+  if (envelope === null || typeof envelope !== "object" || !Array.isArray(envelope.data)) {
+    throw new Error("GET /api/v1/insights/system: body carries no data array");
+  }
+  return envelope;
+}
+
+/** What the hook below serves: the payload, the phase, the message when the
+ *  read failed, and whether a read is in flight over a frame it is replacing.
+ *  R10.22's field pair, on the state layer's own `FetchPhase` union. */
+export interface SystemFetch {
+  phase: FetchPhase;
+  system: Envelope<SystemGroupView> | null;
+  error: string | null;
+  refreshing: boolean;
+}
+
+/** `fetchSystemEnvelope` behind R10.22's refetch envelope, on `useTagsFetch`'s
+ *  body. The rules carry across verbatim — abort the previous request and
+ *  abort on unmount, hold the previous frame across a failed refresh, and the
+ *  message rule `err instanceof Error ? err.message : String(err)` — and R5.8
+ *  adds one: a poll. When `pollMs` is positive the hook re-runs the read on
+ *  the interval; when it is zero the poll is off and the page fetches once.
+ *  The page mounts with `SYSTEM_REFRESH_MS`, and it is the requirement's
+ *  number rather than a literal at the call site.
+ *
+ *  The subject key works as it does in Tags: `cluster` names the subject, so a
+ *  failed refresh keeps the frame it belongs to and a cluster change drops the
+ *  frame and the marker on it. The fourth parameter, `enabled`, gives the hook
+ *  its one job and no more: the page hands it `props.fixtureOverride ===
+ *  undefined`, so a render handed a payload to stand in for the fetch never
+ *  races its own fetcher for the screen. */
+export function useSystemFetch(
+  cfg: ClientConfig,
+  cluster: string | null,
+  pollMs: number = SYSTEM_REFRESH_MS,
+  enabled: boolean = cluster !== null,
+): SystemFetch {
+  const [state, setState] = useState<SystemFetch>({
+    phase: "idle",
+    system: null,
+    error: null,
+    refreshing: false,
+  });
+  const abort = useRef<AbortController | null>(null);
+  const last = useRef<{ key: string | null; system: Envelope<SystemGroupView> | null }>({
+    key: null,
+    system: null,
+  });
+
+  const load = useCallback(async () => {
+    abort.current?.abort();
+
+    if (cluster === null || !enabled) {
+      last.current = { key: null, system: null };
+      setState({ phase: "idle", system: null, error: null, refreshing: false });
+      return;
+    }
+
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    // R10.22: same subject → hold the previous frame; different subject → drop
+    // it. `held` comes from the ref, never from `state`, so `load`'s dep list
+    // stays `[cfg, cluster]`.
+    const held = last.current.key === cluster ? last.current.system : null;
+
+    setState({ phase: held === null ? "loading" : "ready", system: held, error: null, refreshing: held !== null });
+
+    try {
+      const next = await fetchSystemEnvelope(cfg, { signal: ctrl.signal });
+      if (ctrl.signal.aborted) return;
+      last.current = { key: cluster, system: next };
+      setState({ phase: "ready", system: next, error: null, refreshing: false });
+    } catch (err) {
+      if (ctrl.signal.aborted) return;
+      const message = err instanceof Error ? err.message : String(err);
+      last.current = { key: cluster, system: held };
+      setState({ phase: held === null ? "error" : "ready", system: held, error: message, refreshing: false });
+    }
+  }, [cfg, cluster]);
+
+  useEffect(() => {
+    void load();
+    return () => abort.current?.abort();
+  }, [load]);
+
+  // R5.8's half: the poll. `useActiveQueries` sets the same shape for its
+  // interval; the off-switch is the `!enabled || pollMs <= 0` return, and the
+  // test asserts it with the requirement's own number.
+  useEffect(() => {
+    if (!enabled || pollMs <= 0) return;
+    const id = setInterval(() => void load(), pollMs);
+    return () => clearInterval(id);
+  }, [load, pollMs, enabled]);
+
+  return state;
+}
 
 /** R5.7's cap, from its sentence: "Compare up to 5 instances on one chart
- *  (Cloud SQL parity)". */
-const MAX_COMPARE = 5;
+ *  (Cloud SQL parity)". Exported so the test asserts the requirement's number
+ *  rather than restating the literal at the assertion. */
+export const MAX_COMPARE = 5;
 
 /** The instances the R5.7 selector offers.
  *
@@ -352,8 +509,8 @@ const MAX_COMPARE = 5;
  *  cluster row carries all three: `namespace` and `name` are the first two
  *  (`web/src/api/types.ts:358-359`) and `instanceList[].name` is the third
  *  (`web/src/api/types.ts:393`). So this control is populated from data the app
- *  already has — the only R10.10 control that works today, and it works because
- *  R9.3's contract landed in Phase 1a, not because anything Phase 7 shipped.
+ *  already has — and it works because R9.3's contract landed in Phase 1a, not
+ *  because anything Phase 7 shipped.
  *
  *  The primary sorts first: R5.7's parity target compares instances of one
  *  cluster, and the instance a reader asks about first is the one accepting
@@ -387,13 +544,23 @@ export function SystemInsightsPage(props: SystemInsightsPageProps): ReactElement
   const [groupKey, setGroupKey] = useState<MetricGroupKey>("os");
   const [picked, setPicked] = useState<string[]>([]);
 
-  // The payload is the caller's fixture or nothing. There is no fetcher for
-  // R8.2's route, so `null` is not a loading state — see the header. `phase`
-  // follows the payload rather than a hook's poll because there is no poll to
-  // report: with a fixture the page is `ready`, without one it is `idle`, and
-  // `deriveSystemPanelState` is what turns that pair into R10.12's answer.
-  const system: Envelope<SystemGroupView> | null = props.fixtureOverride ?? null;
-  const phase = system === null ? "idle" : "ready";
+  const fetched = useSystemFetch(
+    props.cfg,
+    state.cluster,
+    SYSTEM_REFRESH_MS,
+    props.fixtureOverride === undefined,
+  );
+
+  // The payload: the caller's pin over the hook's frame. `props.fixtureOverride`
+  // wins when one is handed in — and the pin is also what the hook's `enabled`
+  // is set from, so a pinned render never races its own fetcher for the screen
+  // — while `fetched.system` is what R5.8's fetch serves when none is. `null`
+  // until the first frame lands is the page's one honest empty.
+  const system: Envelope<SystemGroupView> | null =
+    props.fixtureOverride ?? fetched.system ?? null;
+  // `phase` follows the payload, not the poll: `ready` the moment either source
+  // answers, and `deriveSystemPanelState` turns the pair into R10.12's answer.
+  const phase: FetchPhase = system === null ? fetched.phase : "ready";
 
   if (cluster === undefined) {
     return (
@@ -475,10 +642,12 @@ export function SystemInsightsPage(props: SystemInsightsPageProps): ReactElement
 /** The header block, in the shape `web/src/pages/WaitEvents.tsx:220-248` gives
  *  it: crumb, title, then the R10.21 stamp with the absolute UTC on hover.
  *
- *  No refresh indicator. R10.8's widget prints a poll interval, and this page has
- *  none to print — R5.8's 1-minute refresh is Phase 7's rule for a route with no
- *  fetcher, and a header that advertises "refreshes every 60 s" for a page that
- *  will never ask again is a claim the page cannot keep. */
+ *  And now R10.8's widget beside it: the header used to print no refresh
+ *  indicator because the page had no poll to advertise — R5.8's 1-minute
+ *  refresh was a rule for a route with no fetcher. `useSystemFetch` gives it
+ *  the poll, and the indicator prints `SYSTEM_REFRESH_MS` — the requirement's
+ *  own number, the same constant the timer runs on, so the printed interval
+ *  and the real one can never disagree. */
 function PageHeader({
   state,
   system,
@@ -517,6 +686,13 @@ function PageHeader({
           {system === null
             ? "No system-metrics payload has been fetched for this cluster."
             : `Data as of ${formatTimestamp(system.meta.generatedAt)}`}
+          {/* R10.8's widget: the poll this page runs, printed. The interval is
+              the exported constant, not a second literal — the claim the header
+              makes is the claim the timer makes. */}
+          <span className="refresh-indicator" data-poll-ms={SYSTEM_REFRESH_MS}>
+            {" · refreshes every "}
+            {Math.round(SYSTEM_REFRESH_MS / 1000)} s
+          </span>
         </p>
       </div>
     </header>
@@ -656,12 +832,56 @@ export function defaultChartWindow(generatedAt: string): TimeWindow {
   return { start: end - 3600, end };
 }
 
+/** R5.3's four OS families, read out of the same table `METRIC_FAMILIES`
+ *  types. R5.3's sentence is "Provide the OS metric families (CPU, memory,
+ *  disk, network)" and the four are exactly those — the list is the
+ *  requirement's, not a design choice, which is what lets the test assert it
+ *  against the requirement. This is the section→families mapping the
+ *  `MetricGroupKey` docblock promises it will stay. */
+export const OS_SECTION_FAMILIES: readonly MetricFamilyKey[] = (
+  Object.entries(METRIC_FAMILIES) as [MetricFamilyKey, "R5.3" | "R5.2"][]
+).filter(([, source]) => source === "R5.3").map(([family]) => family);
+
+/** The row that answers a group — the chart slot's and the tab's both.
+ *
+ *  A direct hit first: the payload row whose `group` is the group's key. The
+ *  one member the payload will never answer directly is the section key `os`:
+ *  `testdata/api/system.json` carries the fourteen families and no `os` row,
+ *  so for `os` the row is derived — the sum of R5.3's four. The derivation is
+ *  what keeps the section honest for as long as the aggregate DTO is the only
+ *  source. Any of the four absent or `null` and the section answers
+ *  `undefined`: a sum over unknowns is a guess, and the chart slot prints its
+ *  sentence instead. */
+export function groupRow(
+  group: MetricGroup,
+  system: Envelope<SystemGroupView> | null,
+): SystemGroupView | undefined {
+  const rows = system === null ? [] : system.data;
+  const direct = rows.find((v) => v.group === group.key);
+  if (direct !== undefined) return direct;
+  if (group.key !== "os") return undefined;
+  let sum = 0;
+  for (const family of OS_SECTION_FAMILIES) {
+    const row = rows.find((v) => v.group === family);
+    if (row === undefined || row.value === null) return undefined;
+    sum += row.value;
+  }
+  return { group: "os", promql: OS_SECTION_FAMILIES.join(" + "), value: sum };
+}
+
 /** R5.6's chart card for the selected group: the heading, the toolbar, the note,
  *  the plot frame and the zoom status line — all of them `ChartToolbar`'s.
  *
  *  The card keeps its own `<section>` because the `data-panel`/`data-group`/
  *  `data-state` attributes and the `aria-labelledby` are this page's contract with
- *  its own tests; everything inside the section is the component's. */
+ *  its own tests; everything inside the section is the component's.
+ *
+ *  Two things it feeds the toolbar are the payload's: the deep link reads the
+ *  row's own PromQL — via `groupRow`, so the OS section charts itself with a
+ *  row of its own — and the CSV export gets the series rows the plot will hang
+ *  on: header now, rows when the time-series DTO gives the chart something to
+ *  plot. The plot itself remains R10.13's sentence-bearing slot until that DTO
+ *  lands. */
 function GroupChart({
   group,
   system,
@@ -669,7 +889,7 @@ function GroupChart({
   group: MetricGroup;
   system: Envelope<SystemGroupView> | null;
 }): ReactElement {
-  const row = system === null ? undefined : system.data.find((v) => v.group === group.key);
+  const row = groupRow(group, system);
   const hasSeries = row !== undefined;
   // The range lives here and not in the toolbar: the toolbar asks for a new one
   // when the user drags, and this card decides whether to take it. Seeded from
@@ -693,13 +913,22 @@ function GroupChart({
         // came from; with no row there is no query, and the control says so
         // rather than linking to an empty expression.
         promql={row?.promql ?? ""}
+        // R5.6's fourth control, powered: the rows the plot will plot, handed
+        // to the toolbar's CSV arm as a table. The series DTO has not landed,
+        // so the table is the header until it does — the export works the day
+        // the plot does, and the control is enabled the day the group has a row.
+        csv={
+          row === undefined
+            ? undefined
+            : { header: ["timestamp", "promql", "value"], rows: [] }
+        }
         window={window_}
         onWindowChange={setWindow}
         note={`${group.measures} · ${group.source}`}
         emptyNote={
           hasSeries
             ? `The ${group.label.toLowerCase()} chart is Phase 7's to draw; the slot is named here.`
-            : `No ${group.label.toLowerCase()} series has been fetched — web/src/api/client.ts has no fetcher for ${group.source}'s family yet, so the frame carries a sentence instead of a plot (R10.13).`
+            : `No ${group.label.toLowerCase()} row answers this group — the payload carries no row for it or for any of its members, so the frame carries a sentence instead of a plot (R10.13).`
         }
       />
     </section>
@@ -708,6 +937,10 @@ function GroupChart({
 
 /* ── R5.7's compare-up-to-5 selector ───────────────────────────────────────── */
 
+/** R5.7's selector. The cap in the header and in the disabled buttons is the
+ *  requirement's `MAX_COMPARE`; the selection is page state, and
+ *  `data-selected` is the one place it is written down — R10.16's URL grammar
+ *  has no slot for it, so the DOM records what the URL cannot. */
 function CompareSelector({
   options,
   active,
@@ -721,6 +954,7 @@ function CompareSelector({
     <section
       className="card"
       data-panel="system-compare"
+      data-selected={active.join(" ")}
       aria-labelledby="si-compare-title"
     >
       <div className="card-head">
@@ -902,7 +1136,7 @@ export interface ReplicationView {
 /** The section's content for a cluster, derived rather than stored so the page
  *  and its test read the same answer — the pattern `summaryCardValue`
  *  (`web/src/pages/SystemInsights.tsx:283`) and `compareOptions`
- *  (`web/src/pages/SystemInsights.tsx:362`) set for the page's other two cards.
+ *  (`web/src/pages/SystemInsights.tsx:519`) set for the page's other two cards.
  *
  *  The pod list decides the layout and `spec.instances` only confirms it: a CR
  *  that claims two instances and lists one renders as a topology carrying the
@@ -939,7 +1173,7 @@ export function replicationView(
   }
 
   // Primary first, then payload order — the ordering rule `compareOptions`
-  // (`web/src/pages/SystemInsights.tsx:362`) already applies to R5.7's selector,
+  // (`web/src/pages/SystemInsights.tsx:519`) already applies to R5.7's selector,
   // reused so the two cards never disagree about which instance leads.
   const primary = cluster.currentPrimary;
   const ordered =

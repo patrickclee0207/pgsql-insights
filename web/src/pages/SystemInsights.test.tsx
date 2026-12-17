@@ -1,28 +1,38 @@
 /* R10.10's page shell (`requirements.md:423`, `web/src/routes.ts:283-293`).
  *
- * The page has no chart and no fetcher yet — A3's ruling is that it renders
- * R10.12's unavailable state until Phase 7's DTO lands — so this file cannot
- * test a rendered chart. What it tests is the four inventories the requirement
- * states today, each of which is a contract the eventual chart has to honour:
+ * The page grew its fetcher on this pass — R5.8's 1-minute poll — so the file
+ * covers both halves of it: the shell and the inventories the requirement
+ * states, and the machinery that feeds them. What it tests:
  *
  * 1. **the shell** — `data-page`, the `<h1>` the route's `title:` promises
- *    (`web/src/routes.ts:285`), and R10.21's stamp pair. The `data-page`/`h1`
- *    pair is also what `routes.test.tsx`'s `IMPLEMENTED` row asserts now that
- *    A4 flipped it at `web/src/routes.ts:289`, so it is asserted
- *    here first — the same order `WaitEvents.test.tsx:8-11` sets.
+ *    (`web/src/routes.ts:285`), R10.21's stamp pair, and R10.8's refresh
+ *    indicator, which now prints the interval R5.8's poll actually runs on.
+ *    The `data-page`/`h1` pair is also what `routes.test.tsx`'s `IMPLEMENTED`
+ *    row asserts now that A4 flipped it at `web/src/routes.ts:289`, so it is
+ *    asserted here first — the same order `WaitEvents.test.tsx:8-11` sets.
  * 2. **R5.1's five cards** — the labels verbatim, and the one value the spec
  *    answers for a default deployment (`Log errors` → `not configured`, from
  *    R5.1's [A] clause plus R5.10's default `off`) against the four it does not
  *    (R10.4's `—`, with its source-pending marker), and the family each card
  *    joins — `requirements.md:343` clause (4)'s fourteen-member union, which
  *    A3's S151 filed because two of them joined `os` instead of `cpu`/`disk`.
+ *    A family that answered `0` prints `0`, never the glyph.
  * 3. **R5.2/R5.3's eleven groups** — the tab strip's contents, order and
  *    selection, plus the R10.19 rule that each tab's hover text is derived from
- *    the same table that renders its label.
- * 4. **R5.6's toolbar and R5.7's selector** — three buttons with per-button
- *    reasons for being disabled, the zoom gesture stated in prose because it is
- *    not a button, and the compare-up-to-5 cap read out of the cluster's own
- *    `instanceList`.
+ *    the same table that renders its label — and the `os` section row the chart
+ *    slot charts, derived as the sum of R5.3's four when no row names it.
+ * 4. **R5.6's toolbar and R5.7's selector** — four controls with per-button
+ *    reasons for being disabled (the CSV one is handed the series rows the plot
+ *    will hang on, so it powers itself once the group has a row), the zoom
+ *    gesture stated in prose because it is not a button, and the compare-up-to-5
+ *    cap read out of the cluster's own `instanceList`.
+ * 5. **R5.8's numbers and fetch** — the interval and the window, each the
+ *    requirement's own number and the store's copy of it, and the hook behind
+ *    the page: it fetches once on mount, again on the interval, holds the frame
+ *    across a failed refresh, and never fetches when the page hands it a pin.
+ * 6. **R5.5's replication section** — the degenerate single-instance cluster the
+ *    requirement's own sentence names, the streaming join the fixture's DTO has
+ *    no field for, and the count disagreements a cluster can present.
  *
  * Rendered directly, not through `<App>`: the mount is `routes.test.tsx`'s to
  * assert, and `PageProps<T>` exists so a page test can pass the props the shell
@@ -32,11 +42,11 @@
  * red for the wrong reason (`EmptyStateCatalogue.test.tsx:34-39`'s rule).
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { describe, expect, it, vi, type MockInstance } from "vitest";
 
 import type { ClientConfig } from "../api/client";
-import { FIXTURE_CLUSTERS, FIXTURE_GENERATED_AT } from "../api/fixtures";
+import { FIXTURE_CLUSTERS, FIXTURE_GENERATED_AT, FIXTURE_SYSTEM } from "../api/fixtures";
 import type { Envelope, FleetRow, InstanceView, SystemGroupView } from "../api/types";
 import { pgsiMetricsSystem } from "../components/ChartToolbar";
 import { formatNumber, formatTimestamp, NULL_VALUE } from "../lib/format";
@@ -45,13 +55,20 @@ import {
   cardSource,
   compareOptions,
   FULL_SYSTEM_ENVELOPE,
+  groupRow,
+  MAX_COMPARE,
   METRIC_FAMILIES,
   METRIC_GROUPS,
+  OS_SECTION_FAMILIES,
   replicationView,
   SUMMARY_CARDS,
   summaryCardValue,
+  SYSTEM_REFRESH_MS,
+  SYSTEM_RETENTION_DAYS,
   SystemInsightsPage,
+  useSystemFetch,
   defaultChartWindow,
+  type MetricGroup,
   type ReplicationInfoEntry,
   type SummaryCard,
   type SystemInsightsPageProps,
@@ -138,16 +155,21 @@ describe("SystemInsightsPage — the shell (R10.10, R10.21)", () => {
     const meta = container.querySelector(".page-meta");
     // R10.21's stamp is a timestamp; with no payload there is no timestamp to
     // stamp, so the attribute is absent rather than empty and the text carries
-    // the sentence that says why.
+    // the sentence that says why. The indicator rides along either way — it
+    // states the poll the page runs, whether or not a frame has landed.
     expect(meta?.hasAttribute("title")).toBe(false);
-    expect(meta?.textContent).toBe("No system-metrics payload has been fetched for this cluster.");
+    expect(meta?.textContent?.startsWith("No system-metrics payload")).toBe(true);
   });
 
-  it("shows no refresh indicator, because the page has no poll to advertise", () => {
+  it("prints R5.8's interval — the constant the timer runs on (R10.8)", () => {
     const { container } = renderPage({ fixtureOverride: FULL });
-    // R10.8's widget prints a poll interval. This page has no fetcher, so
-    // printing R5.8's 60 s would advertise a poll that never happens.
-    expect(container.querySelector(".refresh-indicator")).toBeNull();
+    // R10.8's widget prints a poll interval, and the page now polls (R5.8), so
+    // the printed number is the exported constant — the claim the header makes
+    // and the claim the timer makes are the same claim.
+    const indicator = container.querySelector(".refresh-indicator");
+    expect(indicator).not.toBeNull();
+    expect(indicator?.getAttribute("data-poll-ms")).toBe(String(SYSTEM_REFRESH_MS));
+    expect(indicator?.textContent).toBe(" · refreshes every 60 s");
   });
 });
 
@@ -219,6 +241,20 @@ describe("R5.1's summary cards", () => {
     expect(cpuValue).toBe(formatNumber(1000));
     expect(diskValue).toBe(formatNumber(1014));
     expect(cpuValue).not.toBe(diskValue);
+  });
+
+  it("prints a family that answered `0` as `0`, never as the glyph", () => {
+    // R10.4's rule cuts both ways: the marked `—` names a value the read has
+    // not answered, and a family that answered `0` has answered. A payload of
+    // all zeros therefore prints `0` on every card with a family — the tile
+    // must tell "zero" from "no value", not render both as a dash.
+    const payload = systemEnvelope(Object.keys(METRIC_FAMILIES), () => 0);
+    const { container } = renderPage({ fixtureOverride: payload });
+    for (const card of SUMMARY_CARDS) {
+      if (card.group === null) continue;
+      expect(tileValue(container, card.label)).toBe("0");
+      expect(tileFor(container, card.label)?.querySelector(".pending-marker")).toBeNull();
+    }
   });
 
   it("sources the four OS families from R5.3 and the ten DB ones from R5.2", () => {
@@ -301,6 +337,31 @@ describe("R5.2 and R5.3's metric groups", () => {
       expect(tab?.getAttribute("title")).toBe(`${g.measures} · ${g.source}`);
     }
   });
+
+  it("answers a group with its own row, and the `os` section by summing the four", () => {
+    // `groupRow` answers a group with the payload row whose `group` is the
+    // group's key. The one key the payload will never answer directly is the
+    // section `os` — `testdata/api/system.json` carries the fourteen families
+    // and no section row — so for `os` the row is the sum of R5.3's four, and
+    // the family list is the requirement's own sentence read out of the table.
+    expect(OS_SECTION_FAMILIES).toEqual(["cpu", "memory", "disk", "network"]);
+    const os = METRIC_GROUPS.find((g) => g.key === "os") as MetricGroup;
+    const families = systemEnvelope([...OS_SECTION_FAMILIES], (_g, i) => i + 1);
+    const derived = groupRow(os, families);
+    expect(derived?.group).toBe("os");
+    expect(derived?.value).toBe(1 + 2 + 3 + 4);
+    expect(derived?.promql).toBe("cpu + memory + disk + network");
+    // A direct row wins over the derivation: FULL carries an `os` row, so the
+    // section charts the row the payload states rather than the sum.
+    expect(groupRow(os, FULL)).toEqual(FULL.data.find((v) => v.group === "os"));
+    // And a sum over unknowns is a guess: any member absent or null and the
+    // section answers undefined, which is the chart slot's empty sentence.
+    expect(groupRow(os, systemEnvelope(["cpu", "memory", "disk"]))).toBeUndefined();
+    const nullMember = systemEnvelope([...OS_SECTION_FAMILIES], (g) =>
+      g === "network" ? null : 1,
+    );
+    expect(groupRow(os, nullMember)).toBeUndefined();
+  });
 });
 
 /* ── 4. R5.6's toolbar and R5.7's selector ─────────────────────────────────── */
@@ -348,22 +409,50 @@ describe("R5.6's chart toolbar", () => {
   });
 
   it("disables the controls the payload cannot power, each naming what it needs", () => {
-    const { container } = renderPage({ fixtureOverride: FULL });
-    const card = container.querySelector('[data-panel="system-chart"]');
-    // The plot and the series rows are Phase 7's, so PNG and CSV are inert here —
-    // and R10.12's rule is that an inert control names the field it is missing
-    // rather than sitting there doing nothing.
+    const { container } = renderPage();
+    // No row answers the group here: the series rows the CSV is handed are the
+    // payload's, and the plot is still Phase 7's — so PNG and CSV are both
+    // inert, and R10.12's rule is that an inert control names the field it is
+    // missing rather than sitting there doing nothing.
     for (const role of ["download-png", "download-csv"]) {
-      const button = card?.querySelector<HTMLButtonElement>(`button[data-role="${role}"]`);
+      const button = container
+        .querySelector('[data-panel="system-chart"]')
+        ?.querySelector<HTMLButtonElement>(`button[data-role="${role}"]`);
       expect(button?.disabled).toBe(true);
       expect(button?.getAttribute("title")).toMatch(/disabled, needs /);
     }
     // The zoom is enabled because the card holds a window to change, and the
     // status line under the plot states the gesture in prose (R5.6's first
     // control is a gesture, so it has a sentence as well as a button).
-    expect(card?.querySelector<HTMLButtonElement>("button[data-role='zoom']")?.disabled).toBe(false);
-    expect(card?.querySelector("[data-role='zoom-status']")?.textContent).toContain(
+    expect(
+      container.querySelector<HTMLButtonElement>("button[data-role='zoom']")?.disabled,
+    ).toBe(false);
+    expect(container.querySelector("[data-role='zoom-status']")?.textContent).toContain(
       "Drag-to-zoom is a gesture on the plot",
+    );
+  });
+
+  it("powers the CSV once the group has a row, while the PNG waits for the plot", () => {
+    const { container } = renderPage({ fixtureOverride: FULL });
+    const card = container.querySelector('[data-panel="system-chart"]');
+    // R5.6's fourth control: the series rows the plot will hang on. The group
+    // has a row here, so the table is handed to the toolbar and the control
+    // powers itself — header now, rows when the time-series DTO gives the plot
+    // something to plot. The PNG stays disabled: a frame with only a sentence
+    // has nothing to photograph, and the control keeps its name for that.
+    expect(
+      card?.querySelector<HTMLButtonElement>("button[data-role='download-csv']")?.disabled,
+    ).toBe(false);
+    expect(
+      card?.querySelector<HTMLButtonElement>("button[data-role='download-png']")?.disabled,
+    ).toBe(true);
+    expect(
+      card
+        ?.querySelector<HTMLButtonElement>("button[data-role='download-png']")
+        ?.getAttribute("title"),
+    ).toMatch(/disabled, needs /);
+    expect(card?.querySelector<HTMLButtonElement>("button[data-role='zoom']")?.disabled).toBe(
+      false,
     );
   });
 
@@ -415,9 +504,167 @@ describe("R5.7's compare selector", () => {
       container.querySelector('[data-panel="system-compare"] .card-meta')?.textContent,
     ).toBe(`${compareOptions(CLUSTER).length - 1} of 5`);
   });
+
+  it("states the cap as the requirement's number and writes the selection into the DOM", () => {
+    // R5.7's cap is the requirement's ("Compare up to 5 instances"), asserted
+    // against the exported constant rather than restated — and `data-selected`
+    // is the one place the selection is written down: R10.16's URL grammar has
+    // no slot for it, so the DOM records what the URL cannot.
+    expect(MAX_COMPARE).toBe(5);
+    const { container } = renderPage();
+    const section = container.querySelector('[data-panel="system-compare"]');
+    expect(section?.getAttribute("data-selected")).toBe(compareOptions(CLUSTER).join(" "));
+    fireEvent.click(section?.querySelector("button") as HTMLElement);
+    expect(section?.getAttribute("data-selected")).toBe(
+      compareOptions(CLUSTER).slice(1).join(" "),
+    );
+  });
 });
 
-/* ── 5. R5.5's replication section ─────────────────────────────────────────── */
+/* ── 5. R5.8's numbers and the fetch behind them ───────────────────────────── */
+
+describe("R5.8's interval, window, and the page's fetcher", () => {
+  // The store serves both numbers — `internal/store/store.go:111`'s retention
+  // window and `internal/store/store.go:123`'s refresh interval — and the page
+  // holds its own copies so the header can print the sentence the store
+  // serves. Asserting them against the requirement's own numbers is what keeps
+  // the two copies honest.
+  const HTTP: ClientConfig = { source: "http", apiBase: "", fixture: "fleet", delayMs: 0 };
+
+  /** A `Response` with the shape `fetchSystemEnvelope` reads — `ok`, `status`,
+   *  `text()` — cast through the global's type rather than a fake class; the
+   *  hook is the only consumer. */
+  function stubResponse(ok: boolean, status: number, body: string): Response {
+    return {
+      ok,
+      status,
+      statusText: ok ? "OK" : "Bad Gateway",
+      text: async () => body,
+    } as Response;
+  }
+
+  function stubFetch(impl: () => Promise<Response>): MockInstance {
+    const fn = vi.fn(impl);
+    globalThis.fetch = fn as unknown as typeof globalThis.fetch;
+    return fn;
+  }
+
+  const envelopeBody = JSON.stringify(FULL);
+  const okFetch = () => Promise.resolve(stubResponse(true, 200, envelopeBody));
+  const failedFetch = (status: number) => () =>
+    Promise.resolve(stubResponse(false, status, "<html>gateway</html>"));
+
+  it("states the interval and the window as the requirement's numbers", () => {
+    // `requirements.md:132`'s "1-minute auto-refresh" is `SYSTEM_REFRESH_MS`,
+    // and R5.8's 30-day window is `SYSTEM_RETENTION_DAYS` — each the
+    // requirement's own number and the store's copy of it, asserted here so
+    // neither side can drift without the pair going red.
+    expect(SYSTEM_REFRESH_MS).toBe(60_000);
+    expect(SYSTEM_RETENTION_DAYS).toBe(30);
+  });
+
+  it("fetches once on mount and again on the minute the constant states", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = stubFetch(okFetch);
+      const { result } = renderHook(() => useSystemFetch(HTTP, CLUSTER_ID));
+      await act(async () => {});
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(result.current.phase).toBe("ready");
+      // Just before the minute: still one call. The interval is the constant.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SYSTEM_REFRESH_MS - 1);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      // At the minute: the poll fires, and it is the constant's fire.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(result.current.system).toEqual(FULL);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fetches once, forever, when the interval is zero", async () => {
+    // The hook's off-switch. The page never takes it — `SYSTEM_REFRESH_MS` is
+    // the only number the page's poll ever runs on — but the promise lives
+    // here: zero means fetch once and no more, whatever the clock says.
+    vi.useFakeTimers();
+    try {
+      const fetchMock = stubFetch(okFetch);
+      renderHook(() => useSystemFetch(HTTP, CLUSTER_ID, 0));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600_000);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("holds the frame across a failed refresh and names the failure", async () => {
+    // R10.22's refetch rule, with the poll as the trigger: a 502 mid-flight
+    // must not blank the screen. The frame holds, the phase stays ready, and
+    // the message rides alongside so the page can say what happened.
+    vi.useFakeTimers();
+    try {
+      // One stub, two answers: the mount fetch serves the envelope, every
+      // fetch after it is the 502 the poll meets.
+      let first = true;
+      const fetchMock = stubFetch(() => {
+        if (first) {
+          first = false;
+          return okFetch();
+        }
+        return failedFetch(502)();
+      });
+      const { result } = renderHook(() => useSystemFetch(HTTP, CLUSTER_ID));
+      await act(async () => {});
+      const held = result.current.system;
+      expect(held).toEqual(FULL);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SYSTEM_REFRESH_MS);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(result.current.phase).toBe("ready");
+      expect(result.current.system).toBe(held);
+      expect(result.current.error).toBe("GET /api/v1/insights/system: HTTP 502");
+      expect(result.current.refreshing).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports `error` when the first load fails and there is no frame to hold", async () => {
+    vi.useFakeTimers();
+    try {
+      stubFetch(failedFetch(503));
+      const { result } = renderHook(() => useSystemFetch(HTTP, CLUSTER_ID));
+      await act(async () => {});
+      expect(result.current.phase).toBe("error");
+      expect(result.current.system).toBeNull();
+      expect(result.current.error).toBe("GET /api/v1/insights/system: HTTP 503");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never fetches when the page hands it a fixture pin", async () => {
+    // The page passes `enabled: props.fixtureOverride === undefined`, and the
+    // fixture cfg resolves in the helper's own arm — so a pinned render's
+    // fetcher serves from the fixture and the stub is never called.
+    const fetchMock = stubFetch(okFetch);
+    const { result } = renderHook(() => useSystemFetch(CFG, CLUSTER_ID));
+    await act(async () => {});
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.current.phase).toBe("ready");
+    expect(result.current.system).toEqual(FIXTURE_SYSTEM);
+  });
+});
+
+/* ── 6. R5.5's replication section ─────────────────────────────────────────── */
 
 describe("R5.5's replication section", () => {
   // The single-instance cluster R5.5's own sentence names — "the `cookbook`
@@ -567,7 +814,7 @@ describe("R5.5's replication section", () => {
   });
 });
 
-/* ── 6. the no-cluster URL ─────────────────────────────────────────────────── */
+/* ── 7. the no-cluster URL ─────────────────────────────────────────────────── */
 
 describe("a URL with no cluster", () => {
   it("renders the NoCluster card and offers the way back", () => {
