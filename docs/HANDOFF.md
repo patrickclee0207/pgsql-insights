@@ -1,8 +1,8 @@
 # Session handoff
 
-The state of the build as of **2026-12-16**, and the instructions another developer needs
-to pick it up. Read this file, then `docs/agents.md` for the roster, then
-`docs/implementation/README.md` for per-phase status.
+The state of the build as of **2026-12-17**, and the instructions another developer needs
+to pick it up. Read the root `agents.md` for the routing, then `docs/agents.md` for the
+roster, then `docs/implementation/README.md` for per-phase status.
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ to pick it up. Read this file, then `docs/agents.md` for the roster, then
 | Deployed | `pgsi` **v0.1.2**, image `sha256:b370e8b293268536de7efb668882d2b09cd67eeccad3aa13950a90c9605a180f`, namespace `pgsi` on the k3s reference cluster |
 | Release tags | `v0.1.0`, `v0.1.1`, `v0.1.2` — all published, all with GitHub Releases |
 | Gate | `bash scripts/check-parity-matrix.sh`, pasted verbatim as this commit's `gates:` line — read the rc there, not here: the message tier grades the very message this row sits in, so any number copied into this row goes stale the moment the message changes. `make lint` and `make render-check` used to have no rc to report on this host because `make` was not on PATH; it is on PATH now, and §5 records when, so both run as real targets — `make lint` exits 0, and `make render-check` exits 0 under the helm CI pins and 2 under the v3.19.0 this host has, a pinning gap §5 records — while §5 still holds that a green `make lint` is not the recipe. |
-| Agents | The cap is **one opus and two or three sonnets, the coordinator session not counted** — the fourth amendment, 2026-12-16, which raises the sonnet side above the single slot the third amendment set. **No spawn is live right now:** `a3-review` (opus) and `a4-frontend` (sonnet) have both reported and landed, as did the two `a2-api-metrics` instances before them, so every §3 entry now describes landed work rather than an in-flight spawn. §4 is the roster; the cap admits a subset of it, and which slots are live is state that §3 carries. |
+| Agents | The cap is **one opus and two or three sonnets, the coordinator session not counted** — the fourth amendment, 2026-12-16, which raises the sonnet side above the single slot the third amendment set. **No spawn is live right now:** `a1-backend` (opus) reported and landed `2487ab3`, and `a3-review` (opus) and `a4-frontend` (sonnet) landed before it, as did the two `a2-api-metrics` instances before them, so every §3 entry now describes landed work rather than an in-flight spawn. §4 is the roster; the cap admits a subset of it, and which slots are live is state that §3 carries. |
 
 **Citation convention in this file.** Every path here is written **without a line number**.
 A backticked `path:N` is a graded citation and the parity matrix resolves it on every push,
@@ -49,7 +49,7 @@ fingerprints, top-N), `store` (in-memory + SQLite query store, retention, rollup
 Vite SPA, embedded into the binary via `go:embed`), `chart/` (the Helm chart +
 `values-default.yaml` + `values-lab.yaml` + the PrometheusRule + the ServiceMonitor),
 `deploy/plain-yaml/` (the rendered golden), `.github/workflows/` (`ci.yml`, `release.yml`,
-`dependabot.yml`), `Makefile`, `.golangci.yml`, `scripts/` (the parity checker, the
+`dependabot.yml`), `Makefile`, `.golangci.yml`, the root `agents.md` (`960c31a`), `scripts/` (the parity checker, the
 OpenAPI checker, the license generator, the pin tool).
 
 **Skills.** `.claude/skills/deploy/` (the nine-step publish-and-rollout script) and
@@ -83,17 +83,17 @@ S306–S319.
 
 ## 3. Open work
 
-**Live now.** Nothing is spawned; both sides of the cap are idle. The chain since the last revision is `c5098c0` and `27ecd0d` (A3: the §4-D26 ruling, the §5 mirror reconciliation, S423–S427), `7ed3f37` (this file's own sha corrections) and `d829a55` (A1: R13.2's 50-cluster artifact). What remains dispatchable is A1's R5.9 event producers — `phase-transition`, `fencing`, `promotion` and `backup` exist only as const declarations, so the timeline serves one of the five signals R5.9 names — and A5's `search` route, unblocked by A4's palette.
+**Live now.** Nothing is spawned; both sides of the cap are idle. The chain since the last revision is `2cdadf6` (this file, recording A1's `d829a55`), `960c31a` (the root `agents.md` router, and the bare-name cite in `docs/agents.md` that adding it shadowed) and `2487ab3` (A1: the inventory collector that gives R5.9's four dead event kinds a producer). What remains dispatchable is A5's `search` route, unblocked by A4's palette, and the three `dto` views that still lack `namespace`/`cluster` — which needs an A3 ruling before it needs a diff.
 **To resume after an interruption:** read `git log -1 --format=%H` for the tip, then this section; resume a slot that has reported by message rather than re-spawning it, and wait for the notification from one that has not — a running spawn has no result worth guessing at.
 Nothing here is the user's approval of anything: the standing authorizations are the push policy and the cap that §5 and §4 record, and every other decision needs asking. The bullets below are the 2026-12-15 round's deliveries, kept as the record of what each slot closed.
 The §2 table is A3's own state rather than a transcription of the other slots' reports — A3 owns the only hand that may flip a phase status or close a finding row — and its commit ruled the four phases above and added the 14 rows S306–S319.
 
-- **A1** — R13.2's fleet artifact **landed** in `d829a55` under §4-D26; Phase 1a's validation
-  rows and Phase 8's rendering are closed. R9.6's blocker is closed (the
-  `cmd/pgsi` assignment landed in `dff8232`); the Phase 4 row can move. A2's
-  `metrics.prefix` commit orphaned one cite in `cmd/pgsi/sink_bundle_test.go` — report-only
-  tier, A1's file, A1's to fix; the recrawl tool declines to retarget it because the line it
-  names no longer exists.
+- **A1** — R13.2's fleet artifact landed in `d829a55` under §4-D26, and `2487ab3` adds the
+  inventory collector that gives R5.9's four dead event kinds — phase-transition, fencing,
+  promotion, backup — a producer, which also repairs the report-only cite the `metrics.prefix`
+  commit orphaned in `cmd/pgsi/sink_bundle_test.go`. R9.6's blocker is closed (the `cmd/pgsi`
+  assignment landed in `dff8232`) and Phase 1a's validation rows are closed; Phase 8's R5.9 row
+  stays A3's to flip, and A1 flags that file's cite for it as stale.
 - **A2** — R9.2/R9.3 `metrics.prefix` is **done** and landed in this chain: a `Hub.prefix`
   field, a `WithPrefix` option, a `Hub.Prefix()` accessor, `BuildInfoWithPrefix` with
   `BuildInfo()` delegating to it, and a `RenderContext` threading one resolved value through
@@ -127,12 +127,12 @@ The §2 table is A3's own state rather than a transcription of the other slots' 
 
 ## 4. The roster, and how to restart it
 
-The cap is **two spawned subagents — one opus and one sonnet — with the coordinator session
-not counted** (the third amendment, 2026-12-15, as `docs/agents.md` records it). That
+The cap is **one opus and two or three sonnets, spawned, with the coordinator session not
+counted** (the fourth amendment, 2026-12-16; `docs/agents.md` §1 records all four). That
 supersedes the 2026-12-05 rule this file restated until now — four agents including the
 session — which itself superseded the 2026-11-22 "6 total, 3 sonnet + 3 opus". Because the
-session is no longer counted, "max N" now means **N spawns**, not **N−1**: three processes
-run, the session plus two spawns. The roster the table lists is the one the earlier cap
+session is no longer counted, "max N" now means **N spawns**, not **N−1**: three or four
+processes run, the session plus one opus and two to three sonnet spawns. The roster the table lists is the one the earlier cap
 filled:
 
 | Slot | Model | Owns (the commit pathspec) |
