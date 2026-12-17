@@ -1368,10 +1368,10 @@ func openStoreFile(path string, cfg store.Config) (sinkBundle, error) {
 // adapter". That is what the first argument below is: a method value, no adapter,
 // exactly as promised.
 //
-// Two of §3.3's thirteen — progress and instance-metrics (S3) — still have no
+// Two of §3.3's fourteen — progress and instance-metrics (S3) — still have no
 // file; see targets.go for why their targets are not produced either. The third
-// name that list carried, k8s-events, is constructed below, and it is S11, not
-// the S4 that sentence called it (requirements.md:349's ruling, collector.go:150).
+// name that list carried, inventory, is built below too, and the fourth,
+// k8s-events, is S11 (not the S4: requirements.md:349's ruling, collector.go:150).
 //
 // The overrides argument is built from argv now, by runServe's scanArgs. The
 // paragraph this replaces said it was "empty rather than built from argv, and that
@@ -1412,7 +1412,17 @@ func newRegistry(kc *kube.Client, opener collector.SQLOpener, ov collector.Overr
 	if err != nil {
 		return nil, err
 	}
-	collectors := []collector.Collector{pooler, events}
+	// The same method value, a third time, and the third named fetch type in
+	// collector (pooler.go:74's MetricsFetch, events.go:112's EventsFetch,
+	// inventory.go's ClusterStatusFetch). R5.9's other four event classes are this
+	// collector's output, not events.go's: the k8s-events collector can only ever
+	// emit EventK8sEvent, because Descriptor.Source admits one source per
+	// collector and events.go:262-268 says so.
+	inventory, err := collector.NewInventoryCollector(kc.GetDirect)
+	if err != nil {
+		return nil, err
+	}
+	collectors := []collector.Collector{pooler, events, inventory}
 
 	// R5.10's S10 entry, and the only one behind a flag. kc.PodLogs is the method
 	// value logs.go:151's PodLogsFetch names as its production implementation,

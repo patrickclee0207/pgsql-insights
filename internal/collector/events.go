@@ -268,9 +268,9 @@ func (c *EventsCollector) window(list corev1.EventList) []Event {
 			// namespace: the S11 (SourceK8sEvents) payload, and the reason that id
 			// exists at all." The other four classes are S1 and S4 reads — phase
 			// transitions and fencing from the Cluster CR, promotions from
-			// instancesReportedState, backups from the backup status — which is
-			// the inventory collector's data, and the inventory collector has no
-			// file yet (pooler.go:4-8). A reason→class table here would
+			// instancesReportedState, backups from the backup status — and they are
+			// the inventory collector's, in inventory.go, the file this comment used
+			// to name as missing. A reason→class table here would
 			// put fencing and promotion events in classes sink.go attributes to
 			// another source, and the repo has no authority for the operator's
 			// Event.reason strings to build one from: docs/research/cloudnativepg.md

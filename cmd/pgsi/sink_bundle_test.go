@@ -4,7 +4,7 @@ package main
 // it.
 //
 // The gap these close is narrow and worth stating precisely, because
-// TestOpenSinkProfiles (`cmd/pgsi/main_test.go:236`) already exercises both
+// TestOpenSinkProfiles (`cmd/pgsi/main_test.go:240`) already exercises both
 // constructors. What it checks is that each field is non-nil and of the right
 // type — and two different *store.Store values satisfy every one of those
 // assertions. That is the exact failure sinkBundle's own docblock names

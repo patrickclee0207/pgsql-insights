@@ -639,7 +639,7 @@ func TestPollUntil(t *testing.T) {
 	})
 }
 
-// TestEnableFlagsAreDeclaredByNewServeFlags is the main_test.go:299 shape for the
+// TestEnableFlagsAreDeclaredByNewServeFlags is the main_test.go:303 shape for the
 // three flags this commit adds: every flag the binary declares has to be set by
 // newServeFlags, because a field declared in the struct and not assigned by the
 // constructor is a nil dereference at the first read.

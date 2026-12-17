@@ -93,10 +93,10 @@ import (
 // landed, and its target is the eventsURL below rather than S4's StatusURL,
 // which stays unbuilt because SourceInstanceStatus has no file either.
 //
-// S1, S7, S8 and S9 produce no targets at all: S1 is the inventory this function
-// reads, S7 is optional per §3.2, S8 is implemented natively rather than by
-// shelling out (collector.go:93-95), and S9 is off by default. S10 is gated on
-// --log-source (R5.10): with pods-log it yields one target per instance pod.
+// S1 now yields one target per cluster (clusterCRURL below): R5.9's inventory
+// collector reads the Cluster CR, and scheduler.go:855 pairs a collector with a
+// target only when both name the same Source. S7 is optional per §3.2, S8 is
+// native (collector.go:93-95), S9 is off by default; S10 is gated (R5.10).
 func collectTargets(inv discovery.Inventory, apiBase string, logSource collector.LogSource) []collector.Target {
 	var out []collector.Target
 
@@ -180,6 +180,21 @@ func collectTargets(inv discovery.Inventory, apiBase string, logSource collector
 				})
 			}
 		}
+
+		// S1: one target per cluster, at the Cluster CR itself. The address is a
+		// URL on the API server rather than a pod address for the same reason the
+		// S11 target below is the namespace's events URL — the read is one
+		// namespaced path per cluster — and it is what makes the inventory
+		// collector schedulable at all: scheduler.go:855's applicable() requires
+		// e.Desc.Source == tgt.Source, so an S1 collector with no S1 target is a
+		// collector buildSet never hands a round.
+		add(collector.Target{
+			Namespace: c.Namespace,
+			Cluster:   c.Name,
+			Address:   clusterCRURL(apiBase, c.Namespace, c.Name),
+			Source:    collector.SourceClusterStatus,
+			PGMajor:   pgMajor(c.PGMajor),
+		})
 
 		// S11: one target per cluster at the namespace's events URL. The address
 		// comes from apiBase and not from any pod IP — §3.2's S11 row puts the read
@@ -307,6 +322,23 @@ func eventsURL(apiBase, namespace string) string {
 		return ""
 	}
 	return strings.TrimRight(apiBase, "/") + "/api/v1/namespaces/" + namespace + "/events"
+}
+
+// clusterCRURL builds the S1 address for one cluster: the Cluster CR's own URL,
+// `<apiBase>/apis/postgresql.cnpg.io/v1/namespaces/<ns>/clusters/<name>` — the
+// resource `internal/discovery/discovery.go:50`'s ClusterGVR names, spelled out
+// here because kube's five URL builders (transport.go:195-217) all render a
+// host:port URL from the port table and a custom resource has no port.
+//
+// The empty rule is eventsURL's, restated because it is the reason every
+// apiBase-less test call in targets_test.go keeps returning exactly the S2/S5 set
+// it asserts: an empty apiBase, namespace or name returns "" and add() rejects the
+// target. The TrimRight is for the kubeconfig shape that carries a trailing slash.
+func clusterCRURL(apiBase, namespace, name string) string {
+	if apiBase == "" || namespace == "" || name == "" {
+		return ""
+	}
+	return strings.TrimRight(apiBase, "/") + "/apis/postgresql.cnpg.io/v1/namespaces/" + namespace + "/clusters/" + name
 }
 
 // podLogsURL builds the S10 address for one pod: the API server's pod log

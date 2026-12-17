@@ -448,3 +448,92 @@ func TestCollectTargetsEmitsS11PerCluster(t *testing.T) {
 		t.Errorf("S11 Pod = %q, want empty (the read is namespaced, not pod-scoped)", got.Pod)
 	}
 }
+
+// TestClusterCRURL covers the S1 address builder, including the three empty-input
+// cases that keep collectTargets from emitting a relative URL. It is the S1 twin
+// of TestEventsURL and shares that test's reason for existing: kube's five URL
+// builders all render a host:port URL from the port table, so a custom resource's
+// URL has no producer outside this file.
+func TestClusterCRURL(t *testing.T) {
+	for _, tc := range []struct{ apiBase, ns, name, want string }{
+		{"https://10.0.0.1:6443", "db", "pg", "https://10.0.0.1:6443/apis/postgresql.cnpg.io/v1/namespaces/db/clusters/pg"},
+		{"http://localhost:8001", "postgres", "pg", "http://localhost:8001/apis/postgresql.cnpg.io/v1/namespaces/postgres/clusters/pg"},
+		// The kubeconfig shape that carries a trailing slash.
+		{"https://10.0.0.1:6443/", "db", "pg", "https://10.0.0.1:6443/apis/postgresql.cnpg.io/v1/namespaces/db/clusters/pg"},
+		{"", "db", "pg", ""},
+		{"https://10.0.0.1:6443", "", "pg", ""},
+		{"https://10.0.0.1:6443", "db", "", ""},
+		{"", "", "", ""},
+	} {
+		if got := clusterCRURL(tc.apiBase, tc.ns, tc.name); got != tc.want {
+			t.Errorf("clusterCRURL(%q, %q, %q) = %q, want %q", tc.apiBase, tc.ns, tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestCollectTargetsEmitsS1PerCluster is the target half of the inventory
+// collector: one S1 target per cluster, at that cluster's CR URL, and exactly one
+// per cluster regardless of instance count.
+//
+// The "exactly one" half is the load-bearing one. The S1 target is what makes the
+// collector schedulable at all — scheduler.go:855's applicable() pairs a collector
+// with a target only when both name the same Source — and a per-instance S1 target
+// would give a three-instance cluster three identical CR reads per round, each
+// publishing the same event set three times into three different buckets.
+func TestCollectTargetsEmitsS1PerCluster(t *testing.T) {
+	major := 17
+	inv := discovery.Inventory{Clusters: []dto.ClusterView{
+		{
+			Namespace: "db", Name: "pg", PGMajor: &major,
+			InstanceList: []dto.InstanceView{
+				{Name: "pg-1", Role: "primary", PodIP: "10.42.1.11"},
+				{Name: "pg-2", Role: "replica", PodIP: "10.42.1.12"},
+				{Name: "pg-3", Role: "replica", PodIP: "10.42.1.13"},
+			},
+		},
+	}}
+
+	var s1 []collector.Target
+	for _, tg := range collectTargets(inv, "https://10.0.0.1:6443", collector.LogSourceOff) {
+		if tg.Source == collector.SourceClusterStatus {
+			s1 = append(s1, tg)
+		}
+	}
+	if len(s1) != 1 {
+		t.Fatalf("S1 targets for a three-instance cluster = %d, want 1 (%+v)", len(s1), s1)
+	}
+	got := s1[0]
+	if want := "https://10.0.0.1:6443/apis/postgresql.cnpg.io/v1/namespaces/db/clusters/pg"; got.Address != want {
+		t.Errorf("S1 address = %q, want %q", got.Address, want)
+	}
+	if got.Namespace != "db" || got.Cluster != "pg" {
+		t.Errorf("S1 attribution = %q/%q, want db/pg (R9.3)", got.Namespace, got.Cluster)
+	}
+	if got.PGMajor != 17 {
+		t.Errorf("S1 PGMajor = %d, want 17 (the cluster's; the CR read does not consult it)", got.PGMajor)
+	}
+	if got.Pod != "" {
+		t.Errorf("S1 Pod = %q, want empty (the read is the CR, not a pod)", got.Pod)
+	}
+}
+
+// TestCollectTargetsS1WithoutAPIBase: the apiBase-less calls the rest of this file
+// use must not gain an S1 target. An empty apiBase makes clusterCRURL return "",
+// and add() rejects an addressless target — the same rule that keeps the S11 and
+// S10 targets from appearing as relative URLs, and the reason every
+// empty-apiBase count in this file still counts only the S2 and S5 set.
+func TestCollectTargetsS1WithoutAPIBase(t *testing.T) {
+	major := 16
+	inv := discovery.Inventory{Clusters: []dto.ClusterView{
+		{
+			Namespace: "db", Name: "pg", PGMajor: &major,
+			InstanceList: []dto.InstanceView{{Name: "pg-1", Role: "primary", PodIP: "10.42.1.11"}},
+		},
+	}}
+
+	for _, tg := range collectTargets(inv, "", collector.LogSourceOff) {
+		if tg.Source == collector.SourceClusterStatus {
+			t.Errorf("S1 target %v emitted with an empty apiBase, want none (add() rejects an empty address)", tg)
+		}
+	}
+}

@@ -94,7 +94,7 @@ func TestSQLConfigThreadsToTheOpener(t *testing.T) {
 
 	collected := 0
 	for _, e := range reg.Enabled() {
-		if e.Desc.Source == collector.SourcePoolerMetrics || e.Desc.Source == collector.SourceK8sEvents {
+		if e.Desc.Source == collector.SourcePoolerMetrics || e.Desc.Source == collector.SourceK8sEvents || e.Desc.Source == collector.SourceClusterStatus {
 			continue
 		}
 		if _, err := e.Col.Collect(context.Background(), r131Target); err != nil {
@@ -132,13 +132,13 @@ func TestSQLConfigThreadsToTheOpener(t *testing.T) {
 // pooler-clients, whose SHOW CLIENTS is an S6 pooler-runtime query on 5432 rather
 // than an S2 one, and which therefore counts toward the budget even though its
 // source id is not SourceSQL. D20's ruling is why the scope is the wire and not
-// the id: the field counts queries issued over the Postgres wire. The two
-// non-wire collectors with a file — `pooler` (S5) and `k8s-events` (S11) — are
-// both HTTP GETs through a kube.Client.GetDirect method value; each reports 0
-// round-trips by construction and needs a live client to be collected at all, so
-// both are skipped by source id. The two §3.3 collectors still without a file
-// (progress/S1, instance-metrics/S3) are non-wire too and add 0 when they land,
-// which is where the headroom under the budget goes.
+// the id: the field counts queries issued over the Postgres wire. The three
+// non-wire collectors with a file — `pooler` (S5), `k8s-events` (S11) and
+// `inventory` (S1) — are all HTTP GETs through a kube.Client.GetDirect method
+// value; each reports 0 round-trips by construction and needs a live client to be
+// collected at all, so all three are skipped by source id. The one §3.3 collector
+// still without a file (instance-metrics/S3) is non-wire too and adds 0 when it
+// lands, which is where the headroom under the budget goes.
 //
 // The measured figure is 23. D20's own arithmetic assumed thirteen collectors at
 // three queries each (39); the registry's ten SQL collectors average 2.3 queries
@@ -158,7 +158,7 @@ func TestPollCostBudget(t *testing.T) {
 
 	total, wire := 0, 0
 	for _, e := range reg.Enabled() {
-		if e.Desc.Source == collector.SourcePoolerMetrics || e.Desc.Source == collector.SourceK8sEvents {
+		if e.Desc.Source == collector.SourcePoolerMetrics || e.Desc.Source == collector.SourceK8sEvents || e.Desc.Source == collector.SourceClusterStatus {
 			continue
 		}
 		res, err := e.Col.Collect(context.Background(), r131Target)
