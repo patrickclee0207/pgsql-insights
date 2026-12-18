@@ -1008,7 +1008,7 @@ export interface SystemGroupView {
 /* ── wire: internal/api/dto/events.go ───────────────────────────────────── */
 
 /** One entry of R5.9's events timeline — the row type of `GET /api/v1/events`
- *  (R8.2), mirroring `dto.EventView` (`internal/api/dto/events.go:60`).
+ *  (R8.2), mirroring `dto.EventView` (`internal/api/dto/events.go:78`).
  *
  *  Five fields, in the Go order, none of them optional. The Go struct carries no
  *  `omitempty` anywhere and its own header gives the reason

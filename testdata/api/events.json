@@ -1,6 +1,8 @@
 {
   "data": [
     {
+      "namespace": "",
+      "cluster": "",
       "class": "backup",
       "at": "2026-11-20T09:11:42Z",
       "reason": "BackupSucceeded",
@@ -8,6 +10,8 @@
       "detail": "Backup of pgs-db completed in 41s; WAL segment 000000010000A1B3 archived, S4 lastFailedWAL cleared"
     },
     {
+      "namespace": "",
+      "cluster": "",
       "class": "fencing",
       "at": "2026-11-20T09:08:03Z",
       "reason": "Unfence",
@@ -15,6 +19,8 @@
       "detail": "cnpg.io/fencedInstances changed from [\"pgs-db-2\",\"pgs-db-3\"] to [\"pgs-db-2\"]"
     },
     {
+      "namespace": "",
+      "cluster": "",
       "class": "k8s-event",
       "at": "2026-11-20T09:04:11Z",
       "reason": "StartReplica",
@@ -22,6 +28,8 @@
       "detail": "Starting replica pgs-db-2: bootstrap method is online, joining the cluster as a standby"
     },
     {
+      "namespace": "",
+      "cluster": "",
       "class": "promotion",
       "at": "2026-11-20T09:02:58Z",
       "reason": "RoleChanged",
@@ -29,6 +37,8 @@
       "detail": "pgs-db-2 is now the primary; instancesReportedState.currentPrimaryTimestamp set to 2026-11-20T09:02:58Z"
     },
     {
+      "namespace": "",
+      "cluster": "",
       "class": "phase-transition",
       "at": "2026-11-20T08:57:20Z",
       "reason": "ClusterHealthy",

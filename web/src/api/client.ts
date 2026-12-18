@@ -772,7 +772,7 @@ export async function fetchDatabases(
  *  the generic envelope written inline because `dto` names no `UsersEnvelope`
  *  alias, and a per-route params type because the routes' sort vocabularies
  *  differ — this entry lists all ten of the DTO's json tags, starting at
- *  `userName` (`internal/api/dto/dimensions.go:95`).
+ *  `userName` (`internal/api/dto/dimensions.go:119`).
  *
  *  The one spelling note worth carrying here, because it is the field a caller
  *  gets wrong: the param and the row key are `userName`, not `user`. The route's
@@ -815,7 +815,7 @@ export async function fetchUsers(
  *
  *  The third dimensions.go fetcher, same shape as `fetchDatabases:750` and
  *  `fetchUsers:796`; the sort keys are the ten json tags starting at
- *  `clientAddress` (`internal/api/dto/dimensions.go:133`).
+ *  `clientAddress` (`internal/api/dto/dimensions.go:171`).
  *
  *  This is R6.4's (b) — the dimension the entry at `0147824:api/openapi.yaml:2291-2292`
  *  quotes Cloud SQL as modelling separately — and `0147824:api/openapi.yaml:2295-2297` is

@@ -2,6 +2,8 @@
   "data": [
     {
       "database": "openwebui",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 41.2,
       "pctLoadByQueries": 41.2,
       "avgExecTimeMs": 43.9,
@@ -14,6 +16,8 @@
     },
     {
       "database": "gateway",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 27.9,
       "pctLoadByQueries": 27.9,
       "avgExecTimeMs": 8.1,
@@ -26,6 +30,8 @@
     },
     {
       "database": "freeidp",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 12.8,
       "pctLoadByQueries": 12.8,
       "avgExecTimeMs": 4.8,
@@ -38,6 +44,8 @@
     },
     {
       "database": "orders",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 6.9,
       "pctLoadByQueries": 6.9,
       "avgExecTimeMs": 4.8,
@@ -50,6 +58,8 @@
     },
     {
       "database": "billing",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 6.3,
       "pctLoadByQueries": 6.3,
       "avgExecTimeMs": 12.5,
@@ -62,6 +72,8 @@
     },
     {
       "database": "cookbook",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 4.9,
       "pctLoadByQueries": 4.9,
       "avgExecTimeMs": 323.2,

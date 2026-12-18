@@ -2,6 +2,8 @@
   "data": [
     {
       "userName": "app_rw",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 46.5,
       "pctLoadByQueries": 46.5,
       "avgExecTimeMs": 9.7,
@@ -14,6 +16,8 @@
     },
     {
       "userName": "openwebui",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 20.5,
       "pctLoadByQueries": 20.5,
       "avgExecTimeMs": 43.9,
@@ -26,6 +30,8 @@
     },
     {
       "userName": "gateway",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 14.2,
       "pctLoadByQueries": 14.2,
       "avgExecTimeMs": 8.1,
@@ -38,6 +44,8 @@
     },
     {
       "userName": "frank",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 12.1,
       "pctLoadByQueries": 12.1,
       "avgExecTimeMs": 323.2,
@@ -50,6 +58,8 @@
     },
     {
       "userName": "cookbook",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 6.7,
       "pctLoadByQueries": 6.7,
       "avgExecTimeMs": 12.5,

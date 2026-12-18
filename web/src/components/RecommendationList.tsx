@@ -13,7 +13,7 @@
  *
  * ── the evidence half is navigable, and that is the point ─────────────────
  *
- * `dto/queries.go:707-711` states why the fingerprints are in the payload at all:
+ * `dto/queries.go:722-726` states why the fingerprints are in the payload at all:
  * "A client can follow a fingerprint back to R8.2's
  * `/insights/queries/{fingerprint}`, which is the reason the fingerprints are in
  * the payload rather than in a log line." A UI that prints the fingerprint as

@@ -621,11 +621,26 @@ type PlanChangeView struct {
 // struct answers R8.2's `/insights/tags` route, which exists because R3.12 and
 // R9.6 define tags, and borrows its load columns from R3.2 per R3.7's rule that
 // every rollup carries them.
+//
+// Namespace and Cluster are the pair A3's S398's sibling ruling in
+// requirements.md requires of every row whose route can return rows from more
+// than one cluster. R8.2's `/insights/tags` takes only ListQuery, whose
+// namespace and cluster are optional filters, so an unfiltered call spans the
+// fleet; the stored row it projects (dimension_rollup) is keyed (kind,
+// namespace, cluster, dim_hash, bucket_kind, bucket), so one tag seen in two
+// clusters is two rows and the wire named only the tag. The ruling's own cost
+// case is this route's single-field cursor identity: two clusters, one cursor
+// key, and paging drops a row.
 type TagView struct {
 	// TagHash is R3.12's `tag_hash` and R9.6's family key: the hash of the tag
 	// dimension set, so one tag is one series and two apps that agree on the
 	// dimensions agree on the hash.
 	TagHash string `json:"tagHash"`
+
+	// Namespace and Cluster name the cluster this tag was measured in. Neither
+	// carries omitempty: a dimension_rollup row always has both.
+	Namespace string `json:"namespace"`
+	Cluster   string `json:"cluster"`
 
 	// R3.12's (a): the always-available dimensions.
 	Application string `json:"application,omitempty"` // application_name

@@ -58,9 +58,23 @@ package dto
 // with R3.2's columns. Adding a size field would also force the question of which
 // of the three reference clusters' sizes a fixture row carries, which is a Phase 7
 // question (R5, R10.10) that this route does not own.
+//
+// Namespace and Cluster are the (namespace, cluster) pair A3's S398's sibling
+// ruling in requirements.md makes mandatory for a row whose route can return
+// rows from more than one cluster: this route takes only R8.4's ListQuery,
+// whose namespace and cluster are optional filters, so an unfiltered call spans
+// the fleet. The stored row it projects (dimension_rollup) is keyed
+// (kind, namespace, cluster, dim_hash, bucket_kind, bucket), so there is
+// exactly one cluster to name and the wire was not saying it.
 type DatabaseView struct {
 	// Database is datname — R3.7's "by database".
 	Database string `json:"database"`
+
+	// Namespace and Cluster name the cluster this row's dimension was measured
+	// in. Neither carries omitempty: a dimension_rollup row always has both, and
+	// an omitted key would be a different answer from an empty one.
+	Namespace string `json:"namespace"`
+	Cluster   string `json:"cluster"`
 
 	// LoadColumns is R3.2's set, which R3.7 requires of every rollup.
 	LoadColumns
@@ -90,9 +104,25 @@ type DatabaseView struct {
 // reports it, not on a tag dimension, so `userName` is right here and TagView's
 // `user` is right there. No rename — each is correct inside its own vocabulary, and
 // renaming either is a breaking change to web/src/api/types.ts.
+//
+// Namespace and Cluster are the pair A3's S398's sibling ruling in
+// requirements.md requires of every row whose route can return rows from more
+// than one cluster — which this one can, because R8.4's ListQuery takes
+// namespace and cluster as optional filters only. The stored row it projects
+// (dimension_rollup) is keyed (kind, namespace, cluster, dim_hash, bucket_kind,
+// bucket), so the row has exactly one cluster to name and the wire was not
+// saying it; the ruling's own cost case is that route's single-field cursor
+// identity, which collapses two same-named users in two clusters onto one cursor
+// key.
 type UserView struct {
 	// UserName is usename — R3.7's "by user".
 	UserName string `json:"userName"`
+
+	// Namespace and Cluster name the cluster this row's role was measured in.
+	// Neither carries omitempty: a dimension_rollup row always has both, and an
+	// omitted key would be a different answer from an empty one.
+	Namespace string `json:"namespace"`
+	Cluster   string `json:"cluster"`
 
 	// LoadColumns is R3.2's set, which R3.7 requires of every rollup.
 	LoadColumns
@@ -127,10 +157,24 @@ type UserView struct {
 //     under `pgbouncer` it is the real address SHOW CLIENTS maps the backend to,
 //     and under `off` (R3.13's `--record-client-address=false`) there are no rows
 //     to carry it.
+//
+// Namespace and Cluster are the pair A3's S398's sibling ruling in
+// requirements.md requires of every row whose route can return rows from more
+// than one cluster. This route's ListQuery filters are optional, so an
+// unfiltered call spans the fleet, and the stored row it projects
+// (dimension_rollup) is keyed (kind, namespace, cluster, dim_hash, bucket_kind,
+// bucket): one client address seen through two clusters is two rows, and before
+// this pair the wire could not tell them apart.
 type ClientAddressView struct {
 	// ClientAddress is client_addr — R3.7's "by client address", sourced per
 	// R6.4's (b) and R3.13's recording flag.
 	ClientAddress string `json:"clientAddress"`
+
+	// Namespace and Cluster name the cluster this address was seen in. Neither
+	// carries omitempty: a dimension_rollup row always has both, and an omitted
+	// key would be a different answer from an empty one.
+	Namespace string `json:"namespace"`
+	Cluster   string `json:"cluster"`
 
 	// LoadColumns is R3.2's set, which R3.7 requires of every rollup.
 	LoadColumns

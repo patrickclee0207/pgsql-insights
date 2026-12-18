@@ -1955,7 +1955,7 @@ describe("parseEventView", () => {
   });
 
   it("names the row by class@at in a missing-field error", () => {
-    // EventView carries no id (`internal/api/dto/events.go:60`'s struct is five
+    // EventView carries no id (`internal/api/dto/events.go:78`'s struct is five
     // fields), so the pair that separates two rows of a page is the class and the
     // instant — what `internal/api/events.go:152`'s `eventIdentity` concatenates,
     // and the reason the error string is built from those two rather than from a

@@ -1265,7 +1265,7 @@ function parseSamplePair(raw: unknown, where: string): SamplePair {
  *  five of them absent, and an event row has no field that can be.
  *
  *  `where` is `class` plus `at` rather than one field. `dto.EventView` has no id
- *  — `internal/api/dto/events.go:60`'s struct is five fields and its header's
+ *  — `internal/api/dto/events.go:78`'s struct is five fields and its header's
  *  paging section explains that the whole row is therefore the identity — so the
  *  pair that separates two rows of a page is the class and the instant, which is
  *  what `internal/api/events.go:152`'s `eventIdentity` concatenates.

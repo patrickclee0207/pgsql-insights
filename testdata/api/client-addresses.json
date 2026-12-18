@@ -2,6 +2,8 @@
   "data": [
     {
       "clientAddress": "10.44.1.19",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 54.8,
       "pctLoadByQueries": 54.8,
       "avgExecTimeMs": 9.4,
@@ -14,6 +16,8 @@
     },
     {
       "clientAddress": "10.44.2.7",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 33.6,
       "pctLoadByQueries": 33.6,
       "avgExecTimeMs": 4.8,
@@ -26,6 +30,8 @@
     },
     {
       "clientAddress": "10.44.0.51",
+      "namespace": "",
+      "cluster": "",
       "loadByTotalTime": 11.6,
       "pctLoadByQueries": 11.6,
       "avgExecTimeMs": 27.5,

@@ -16,8 +16,12 @@
 // with the field docs
 // quoting the collector's own where the collector states a rule worth repeating
 // (the `At` not-known rule at internal/collector/sink.go:213-220, the
-// `Subject` empty-means-the-cluster rule at internal/collector/sink.go:223-228). Nothing is added: no `id`, no `namespace`, no
-// `cluster`, no `severity`, none of the fields the producer does not emit. The
+// `Subject` empty-means-the-cluster rule at internal/collector/sink.go:223-228). Nothing else is added: no `id`, no
+// `severity`, none of the fields the producer does not emit. The one field the
+// producer does not carry and this one now does is the (namespace, cluster)
+// pair, and it is an exception with a ruling behind it rather than an
+// invention — see the EventView docblock and A3's S398's sibling ruling in
+// requirements.md. The
 // route's scope comes from the query string like every other R8.2 route, which is
 // what tags.go:56-60 records for TagView and what applies here verbatim.
 //
@@ -41,13 +45,15 @@
 //
 // # Why no field carries omitempty
 //
-// Every one of the five is a real answer on every row, including the empty ones.
+// Every one of the seven is a real answer on every row, including the empty ones.
 // `Subject: ""` and a missing `subject` key are different answers here — the first
 // means "the cluster itself", which internal/collector/sink.go:223-228 says is the right answer for a
 // cluster-level phase transition — and an omitted key would erase that. `Detail` is
 // non-empty by the collector's own rule (the S11 watch drops contentless events,
 // events.go), so a row with an empty Detail does not exist to be omitted. `Class`,
-// `At` and `Reason` are set by construction. The rule every list DTO follows is
+// `At` and `Reason` are set by construction, and so are `Namespace` and
+// `Cluster` — the pair comes from the stored row's key, never from a filter the
+// caller may have left empty. The rule every list DTO follows is
 // that omitempty is for fields that are legitimately absent; here none are, and
 // `EventView` is the case that says so out loud.
 package dto
@@ -57,7 +63,25 @@ import "time"
 // EventView is one entry of R5.9's events timeline — the row type of
 // GET /api/v1/events (R8.2), transcribed from collector.Event
 // (internal/collector/sink.go:210).
+//
+// Namespace and Cluster are the one part of this struct that is not part of that
+// transcription. collector.Event has no cluster field because the collector's
+// own row (event_current) is keyed (namespace, cluster, pod, collector) — the
+// producer knows the cluster and never states it — while this route takes
+// R8.4's ListQuery, whose namespace and cluster are optional filters, so an
+// unfiltered call spans the fleet and every row must name its own. That is
+// A3's S398's sibling ruling in requirements.md, and it is the same failure the
+// file already argues against for `subject`: an event whose cluster is unnamed
+// cannot be placed on a timeline that mixes clusters, and the route's
+// single-field cursor identity collapses two clusters' events onto one cursor
+// key and drops the second row.
 type EventView struct {
+	// Namespace and Cluster name the cluster the event came from. The pair sits
+	// ahead of the transcribed five because it is the stored row's key and the
+	// other five are its payload. Neither carries omitempty.
+	Namespace string `json:"namespace"`
+	Cluster   string `json:"cluster"`
+
 	// Class is which of R5.9's five signal classes this entry is:
 	// `phase-transition` (a cluster or instance moving between phases, from S1),
 	// `k8s-event` (one `events` API resource, the S11 payload), `fencing` (a

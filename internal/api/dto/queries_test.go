@@ -564,6 +564,11 @@ func TestTagViewCarriesR312sDimensions(t *testing.T) {
 		// controller, db_driver, framework, route, tag_hash`" — plus R3.12's (a)
 		// additions (usename) and R3.7's load columns.
 		"tagHash",
+		// The (namespace, cluster) pair A3's S398's sibling ruling in
+		// requirements.md requires of every row whose route can return rows from
+		// more than one cluster — which R8.2's /insights/tags can, because
+		// ListQuery's filters are optional. See TagView's docblock.
+		"namespace", "cluster",
 		"action", "application", "controller", "dbDriver", "framework", "route",
 		"database", "user", // R3.12's (a): datname, usename
 		// R3.7's load columns (embedded LoadColumns) plus the one column R3.7
