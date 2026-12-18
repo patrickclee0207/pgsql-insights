@@ -219,6 +219,8 @@
     "data": [
       {
         "database": "gateway",
+        "namespace": "",
+        "cluster": "",
         "loadByTotalTime": 27.9,
         "pctLoadByQueries": 27.9,
         "avgExecTimeMs": 8.1,
@@ -240,6 +242,8 @@
     "data": [
       {
         "userName": "gateway",
+        "namespace": "",
+        "cluster": "",
         "loadByTotalTime": 14.2,
         "pctLoadByQueries": 14.2,
         "avgExecTimeMs": 8.1,

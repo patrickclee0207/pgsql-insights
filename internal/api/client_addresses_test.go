@@ -213,8 +213,8 @@ func TestClientAddressesDefaultSourceIsAnEmptyPage(t *testing.T) {
 // argument. A handler that parsed the query string, validated it, and then asked the
 // source for *everything* would pass every other test in this file. Only the argument
 // proves the parse is wired to the read — and for this route it is the only thing that
-// proves the store receives the scope at all, since ClientAddressView carries no
-// namespace or cluster of its own.
+// proves the store receives the scope at all, since ClientAddressView's pair is filled
+// by the store, not by the handler — and here that is the load-bearing case.
 func TestClientAddressesPassesTheParsedQueryToTheSource(t *testing.T) {
 	st := &stubClientAddresses{rows: loadClientAddressFixture(t)}
 	s := newClientAddressesServer(t, st)
@@ -388,7 +388,7 @@ func TestClientAddressesQueryAccepts(t *testing.T) {
 		if k := clientAddressSortKey(row, key); key != SortClientAddress &&
 			k == clientAddressIdentity(row)+"|"+clientAddressIdentity(row) {
 			t.Errorf("clientAddressSortKey(_, %q) = %q, the no-case rendering — the switch has no "+
-				"case for it, so the route would page by address while claiming to sort by it", key, k)
+				"case for it, so the route would page by its key while claiming to sort by it", key, k)
 		}
 	}
 }

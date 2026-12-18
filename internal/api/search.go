@@ -75,16 +75,16 @@
 // MATCHING. Case-insensitive substring, per class, over the fields that identify
 // a row — the same fields the client's `haystackOf` joins (web/src/lib/search.ts:
 // 422, called at :365, :378, :390, :402): a cluster's name and namespace, a
-// database's name, a user's name, and a query's fingerprint, normalised text,
-// database and cluster. An empty `q` matches everything, which is not a special
-// case here either — it is the same behaviour `searchEntries` documents at
-// web/src/lib/search.ts:470 ("the empty string is a prefix of every title") and
-// it means the route answers R10.17's "jump to…" list with the same code path it
-// answers a typed query with. The palette's four-tier relevance ranking
-// (web/src/lib/search.ts:451) stays client-side: it ranks a *merged* list across
-// kinds, and a server that returned four separate pages has no merged list to
-// rank — that ordering is presentation, and R16.8's wire/presentation line is
-// where it belongs.
+// database's name and the cluster it was measured in, a user's name and its cluster,
+// and a query's fingerprint, normalised text, database and cluster. An empty `q`
+// matches everything, which is not a special case here either — it is the same
+// behaviour `searchEntries` documents at web/src/lib/search.ts:470 ("the empty
+// string is a prefix of every title") and it means the route answers R10.17's
+// "jump to…" list with the same code path it answers a typed query with. The
+// palette's four-tier relevance ranking (web/src/lib/search.ts:451) stays
+// client-side: it ranks a *merged* list across kinds, and a server that returned four
+// separate pages has no merged list to rank — that ordering is presentation, and
+// R16.8's wire/presentation line is where it belongs.
 
 package api
 
@@ -209,24 +209,24 @@ func searchClusters(rows []dto.ClusterView, q string) []dto.ClusterView {
 	return out
 }
 
-// searchDatabases keeps the databases whose name matches. DatabaseView carries no
-// namespace or cluster (dto/dimensions.go:61 — the scope is the request's, not the
-// row's), so the haystack is the one field the row has.
+// searchDatabases keeps the databases whose name — or the (namespace, cluster) pair
+// R8.4's third amendment gave the row (dto/dimensions.go:69) — matches. The pair joins
+// the haystack the way the client's `buildIndex` joins a database row's `rollup`.
 func searchDatabases(rows []dto.DatabaseView, q string) []dto.DatabaseView {
 	out := make([]dto.DatabaseView, 0, len(rows))
 	for _, v := range rows {
-		if searchMatch(v.Database, q) {
+		if searchMatch(v.Database+" "+v.Namespace+"/"+v.Cluster, q) {
 			out = append(out, v)
 		}
 	}
 	return out
 }
 
-// searchUsers keeps the roles whose name matches.
+// searchUsers keeps the roles whose name — or the pair R8.4 gave the row — matches.
 func searchUsers(rows []dto.UserView, q string) []dto.UserView {
 	out := make([]dto.UserView, 0, len(rows))
 	for _, v := range rows {
-		if searchMatch(v.UserName, q) {
+		if searchMatch(v.UserName+" "+v.Namespace+"/"+v.Cluster, q) {
 			out = append(out, v)
 		}
 	}

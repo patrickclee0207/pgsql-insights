@@ -171,23 +171,12 @@ func TestEventsRouteRegistered(t *testing.T) {
 }
 
 // TestEventViewMirrorsCollectorEvent is the R16.8 check the DTO cannot make from
-// inside its own package. dto.EventView is a transcription of collector.Event
-// (dto/events.go's header gives the reason a copy exists at all), and the failure
-// mode of a hand-copy is a field added to one and not the other — which no
-// compiler sees, because the two types are unrelated, and which the OpenAPI
-// generator cannot see either, since it reads only the dto one.
-//
-// It lives here because collector/plans.go:68 imports dto, so a dto test that
-// imported collector would be an import cycle in the test binary; server.go:41
-// already imports collector from this package, which is what makes the assertion
-// possible.
-//
-// The type comparison is deliberately narrow. Class is dto `string` over a
-// collector `EventClass` on purpose (dto/events.go's "Why `class` is a string and
-// not dto.EventClass" gives the argument), so the check requires the *underlying
-// kind* to agree rather than the named type — which is the whole of what a
-// transcription can be required to preserve without becoming the second enum the
-// header refuses to write.
+// inside its own package: dto.EventView is a transcription of collector.Event, and a
+// hand-copy that gains or loses a field is invisible to the compiler and to the
+// OpenAPI generator alike. It lives here because collector/plans.go:68 imports dto.
+// Class is dto `string` over a collector `EventClass` on purpose, so the check
+// requires the *underlying kind* to agree rather than the named type. And fields 0
+// and 1 are the (namespace, cluster) pair R8.4's amendment added on the api side.
 func TestEventViewMirrorsCollectorEvent(t *testing.T) {
 	col := reflect.TypeOf(collector.Event{})
 	view := reflect.TypeOf(dto.EventView{})
@@ -195,30 +184,41 @@ func TestEventViewMirrorsCollectorEvent(t *testing.T) {
 	if col.Kind() != reflect.Struct || view.Kind() != reflect.Struct {
 		t.Fatalf("collector.Event is %v and dto.EventView is %v, want both structs", col.Kind(), view.Kind())
 	}
-	if view.NumField() != col.NumField() {
+	if view.NumField() != col.NumField()+2 {
 		t.Fatalf("dto.EventView has %d fields, collector.Event has %d — the transcription "+
-			"must add none and drop none (R16.8)", view.NumField(), col.NumField())
+			"must add the (namespace, cluster) pair and nothing else (R16.8)", view.NumField(), col.NumField())
+	}
+
+	// Fields 0 and 1 are the pair R8.4's third amendment added. collector.Event has
+	// never carried it — the pair is the stored row's key, not a field the watch
+	// produces — so the loop below pairs the producer's field i against the view's
+	// i+2, and these two are checked on their own terms here.
+	for i, want := range [2]string{"Namespace", "Cluster"} {
+		vf, tag := view.Field(i), strings.Split(view.Field(i).Tag.Get("json"), ",")[0]
+		if vf.Name != want || tag != strings.ToLower(want) {
+			t.Errorf("dto.EventView field %d is %s tagged %q, want %q", i, vf.Name, tag, want)
+		} else if _, ok := vf.Tag.Lookup("omitempty"); ok {
+			t.Errorf("dto.EventView.%s carries omitempty — the empty key is an answer", want)
+		}
 	}
 
 	for i := 0; i < col.NumField(); i++ {
-		cf, vf := col.Field(i), view.Field(i)
-		// Order matters as much as the name set: dto/events.go says the fields are
-		// transcribed "in that order", and the order is what the fixture's key order
-		// and the document's property order both come from.
+		cf, vf := col.Field(i), view.Field(i+2)
+		// Order matters as much as the name set: the order the five are transcribed in
+		// is what the fixture's key order and the document's property order come from.
 		if cf.Name != vf.Name {
 			t.Errorf("field %d is %q in collector.Event and %q in dto.EventView", i, cf.Name, vf.Name)
 			continue
 		}
-		// The json tag is the wire name, and R8.1's generator turns it into the
-		// property name — so a tag that stops being the lower-cased field name is a
-		// rename of the API, not a formatting change.
+		// The json tag is the wire name and R8.1's generator turns it into the property
+		// name — so a tag that stops being the lower-cased field name renames the API.
 		tag := strings.Split(vf.Tag.Get("json"), ",")[0]
 		if tag != strings.ToLower(cf.Name) {
 			t.Errorf("dto.EventView field %q has json tag %q, want %q", vf.Name, tag, strings.ToLower(cf.Name))
 		}
 		if _, ok := vf.Tag.Lookup("omitempty"); ok {
 			t.Errorf("dto.EventView field %q has omitempty — dto/events.go's \"Why no field "+
-				"carries omitempty\" rules every one of the five present, including the empty ones", vf.Name)
+				"carries omitempty\" rules every one of the seven present, including the empty ones", vf.Name)
 		}
 		if cf.Type.Kind() != vf.Type.Kind() {
 			t.Errorf("field %q is %s in collector.Event and %s in dto.EventView — the "+
@@ -231,7 +231,7 @@ func TestEventViewMirrorsCollectorEvent(t *testing.T) {
 // TestEventsRowJSONMatchesFixture is the cross-check only this package can make:
 // the rows the handler emits are byte-identical to the fixture's rows. dto's test
 // proves the struct marshals to the fixture; this proves the *route* serves them —
-// a handler that built its own response map, dropped one of the five, or reordered
+// a handler that built its own response map, dropped one of the seven, or reordered
 // the fields fails here and nowhere else.
 func TestEventsRowJSONMatchesFixture(t *testing.T) {
 	rows := loadEventFixture(t)

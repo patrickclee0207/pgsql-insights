@@ -33,8 +33,8 @@
 //
 // The row type is internal/api/dto/dimensions.go:130's ClientAddressView. The shared
 // reasoning — one file per route on the api side, the route's job relative to the DTO,
-// and the single-field-identity caveat keyset paging inherits from a DTO with no
-// namespace or cluster fields — is written once in databases.go's header
+// and the identity caveat R8.4's third amendment resolved for a DTO that used to have
+// no namespace or cluster fields — is written once in databases.go's header
 // (databases.go:1-51) and not restated here.
 //
 // # Why this route needs a new sort const, unlike databases.go
@@ -106,18 +106,18 @@ func parseClientAddressesQuery(q url.Values) (ClientAddressesQuery, error) {
 	return parseListQuery(q, clientAddressesListQuerySpec)
 }
 
-// clientAddressIdentity is a row's unique key: `clientAddress` alone, because
-// dto.ClientAddressView carries no namespace or cluster fields. See databases.go:36-51
-// for what that costs and when it is paid — for this dimension the cost is lower than
-// for the other two, since one address is one client host and the same address appearing
-// under two clusters is the common case rather than an artefact (a jump host queried by
-// two clusters is one address with two sets of load rows).
-func clientAddressIdentity(v dto.ClientAddressView) string { return v.ClientAddress }
+// clientAddressIdentity is a row's unique key: R8.4's (namespace, cluster) pair, then
+// the address. See databases.go:36-51 for the ruling. This is the dimension where the
+// old single-field key did the most damage: one address is one client host, so the
+// same address appearing under two clusters is the common case rather than an
+// artefact of two clusters sharing a name. A jump host queried by two clusters is one
+// address with two sets of load rows, and the pair is what lets the wire tell apart.
+func clientAddressIdentity(v dto.ClientAddressView) string {
+	return v.Namespace + "/" + v.Cluster + "/" + v.ClientAddress
+}
 
-// clientAddressSortKey returns the string a row sorts on for one key, with the identity
-// appended as the tiebreaker. Floats go through the shared sortableFloat and the one
-// integral column through the same `%09d` rendering queries.go uses, for the reason it
-// gives.
+// clientAddressSortKey sorts a row on one key, the identity appended as the tiebreaker.
+// Floats go through sortableFloat and the integral column through the same padded `%09d`.
 //
 // Every key in clientAddressesListQuerySpec has a case here — the property
 // client_addresses_test.go proves by table, because a key the parser accepts but the
@@ -164,9 +164,9 @@ func pageClientAddresses(rows []dto.ClientAddressView, q ClientAddressesQuery, n
 // return the rows that match q's scope, not a page, because the handler pages them and
 // that is what makes `meta.total` mean R8.4's "matching objects before the page was cut".
 //
-// The store method this names does not exist yet, and the `var _
-// api.ClientAddressesSource = (*Store)(nil)` assertion belongs on the implementing side
-// when it lands, for the import-cycle reason tags.go:22-38 gives and databases.go repeats.
+// The store method this names has landed (rollups.go:762), and the `var _
+// api.ClientAddressesSource = (*Store)(nil)` assertion went in on the implementing
+// side at rollups.go:572 — the import-cycle reason tags.go:22-38 gives.
 type ClientAddressesSource interface {
 	ClientAddresses(ctx context.Context, q ListQuery) ([]dto.ClientAddressView, error)
 }

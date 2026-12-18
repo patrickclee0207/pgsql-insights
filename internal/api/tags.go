@@ -45,29 +45,29 @@
 // order A5's store lands, without a handler change; and it is what lets tags_test.go
 // hand the handler rows without a SQLite file.
 //
-// # Paging, and the one place this route's row identity is weaker than its siblings'
+// # Paging, and the row identity the (namespace, cluster) pair bought
 //
 // R8.10's shared pager does the work (pageTags is a wrapper over pageRows), and the
 // per-route answer is the row's sort key plus its identity as the tiebreaker — the
 // clusters.go and queries.go pattern, whose stated purpose is that without a
 // tiebreaker two equal-ranked rows swap between pages.
 //
-// For a query the identity is `namespace/cluster/fingerprint` (queries.go's
-// queryIdentity). For a tag it can only be `tagHash`, because dto.TagView has no
-// namespace or cluster fields: rollups.go:445 says so outright — "dto.TagView has no
-// namespace/cluster fields — the tag routes scope by query parameter instead of
-// returning the scope in the body, the way every R8.2 route does". That clause is
-// true of this DTO and false of the generalisation: QueryView *does* carry both, and
-// its pager uses them. The consequence is narrow and worth naming rather than
-// papering over — the store groups by (dim_hash, namespace, cluster), so one tag
-// running in two clusters is two rows whose only on-wire distinction is their load
-// numbers, and a fleet-wide request whose two rows happen to share every sorted
-// value yields one key, which keyset paging can place on at most one page. Every
-// cluster-scoped request (which is what web/src/routes.ts:263's `scope: "cluster"`
-// and its `/c/:ns/:name/tags` path ask for) has exactly one row per tagHash and
-// cannot hit it. Fixing the general case means two fields on TagView, which moves the
-// fixture, types.ts and the document — a dto change and A1's call, not a line in this
-// file.
+// A query's identity is `namespace/cluster/fingerprint` (queries.go's queryIdentity),
+// and so now is a tag's: R8.4's third amendment (A3's ruling, 2026-12-17) gave
+// TagView the pair, because a fleet-wide tags answer spans every cluster and so every
+// row has to name its own. This section used to quote rollups.go:445 outright —
+// "dto.TagView has no namespace/cluster fields" — and it named the cost rather than
+// papering over it: the store groups by (dim_hash, namespace, cluster), so one tag
+// running in two clusters is two rows whose only on-wire distinction used to be their
+// load numbers, and a fleet-wide request whose two rows happened to share every
+// sorted value yielded one key that pageRows' cursor step (internal/api/paging.go:293)
+// could place on at most one page. R8.10's "two consecutive pages never overlap or
+// drop a row" failed for it. The pair removes that failure.
+//
+// Population is the store's half of the boundary, not this file's: rollups.go's Tags
+// reads the pair off its dimensionRow and does not put it on the DTO. The
+// cluster-scoped requests web/src/routes.ts:263's `scope: "cluster"` and its
+// `/c/:ns/:name/tags` path issue have one row per tagHash either way.
 package api
 
 import (
@@ -166,9 +166,9 @@ func parseTagsQuery(q url.Values) (TagsQuery, error) {
 	return parseListQuery(q, tagsListQuerySpec)
 }
 
-// tagIdentity is a tag row's unique key — see the header's paging section for why it
-// is one field here where queryIdentity composes three.
-func tagIdentity(v dto.TagView) string { return v.TagHash }
+// tagIdentity is a tag row's unique key: R8.4's pair, then the hash. The same three
+// fields queryIdentity composes (queries.go:122), and the pair is what keys it.
+func tagIdentity(v dto.TagView) string { return v.Namespace + "/" + v.Cluster + "/" + v.TagHash }
 
 // tagSortKey returns the string a tag row sorts on for one key, with the identity
 // appended as the tiebreaker.

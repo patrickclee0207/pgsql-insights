@@ -207,8 +207,8 @@ func TestUsersDefaultSourceIsAnEmptyPage(t *testing.T) {
 // argument. A handler that parsed the query string, validated it, and then asked the
 // source for *everything* would pass every other test in this file. Only the argument
 // proves the parse is wired to the read — and for this route it is the only thing that
-// proves the store receives the scope at all, since UserView carries no namespace or
-// cluster of its own.
+// proves the store receives the scope at all, since UserView's (namespace, cluster)
+// pair is filled by the store, not by the handler.
 func TestUsersPassesTheParsedQueryToTheSource(t *testing.T) {
 	st := &stubUsers{rows: loadUserFixture(t)}
 	s := newUsersServer(t, st)
@@ -384,7 +384,7 @@ func TestUsersQueryAccepts(t *testing.T) {
 		if k := userSortKey(row, key); key != SortUserName &&
 			k == userIdentity(row)+"|"+userIdentity(row) {
 			t.Errorf("userSortKey(_, %q) = %q, the no-case rendering — the switch has no case "+
-				"for it, so the route would page by name while claiming to sort by it", key, k)
+				"for it, so the route would page by its key while claiming to sort by it", key, k)
 		}
 	}
 }

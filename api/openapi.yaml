@@ -6403,12 +6403,15 @@ components:
         of it — and `dto/queries_test.go`'s TestTagViewCarriesR312sDimensions is
         what keeps the field list against R3.12's own wording.
 
-        The row carries no `namespace` or `cluster` field: the route scopes by
-        query parameter instead of repeating the scope on every row (the store
-        groups by `(dim_hash, namespace, cluster)`, so the same tag in two
-        clusters is two rows the query told it apart, not the row).
+        The row now carries `namespace` and `cluster` (R8.4's third amendment):
+        the route takes only ListQuery, whose filters are optional, so an
+        unfiltered call spans the fleet, and the store groups by
+        `(kind, namespace, cluster, dim_hash, bucket_kind, bucket)` — one tag in
+        two clusters is two rows, and the pair is what tells them apart.
       required:
         - tagHash
+        - namespace
+        - cluster
         - loadByTotalTime
         - pctLoadByQueries
         - avgExecTimeMs
@@ -6427,6 +6430,13 @@ components:
             (`dto.TagDigest`), hex-encoded. Sorting the keys and dropping the
             empty ones is what makes `/* pgsi:route=/x,action=y */` and
             `/* pgsi:action=y,route=/x */` one tag.
+        namespace:
+          type: string
+          description: |
+            Namespace and Cluster name the cluster this tag was measured in.
+            Neither carries omitempty: a dimension_rollup row always has both.
+        cluster:
+          type: string
         application:
           type: string
           description: |
@@ -6560,11 +6570,15 @@ components:
         a projection that already exists rather than authoring a second
         spelling of it.
 
-        The row carries no `namespace` or `cluster` field: the route scopes
-        by query parameter instead of repeating the scope on every row
-        (dto/dimensions.go:61).
+        The row now carries `namespace` and `cluster` (R8.4's third amendment):
+        the route takes only ListQuery, whose namespace and cluster are optional
+        filters, so an unfiltered call spans the fleet, and the stored row it
+        projects — `dimension_rollup`, keyed `(kind, namespace, cluster,
+        dim_hash, bucket_kind, bucket)` — has exactly one cluster to name.
       required:
         - database
+        - namespace
+        - cluster
         - loadByTotalTime
         - pctLoadByQueries
         - avgExecTimeMs
@@ -6582,6 +6596,15 @@ components:
             The one dimension name both of requirements.md:314's vocabularies
             print identically, which is why queries.go's `SortDatabase` serves
             this route and R3.12's tag routes both.
+        namespace:
+          type: string
+          description: |
+            Namespace and Cluster name the cluster this row's dimension was
+            measured in. Neither carries omitempty: a dimension_rollup row
+            always has both, and an omitted key would be a different answer from
+            an empty one.
+        cluster:
+          type: string
         loadByTotalTime:
           type: number
           description: |
@@ -6682,11 +6705,15 @@ components:
         a projection that already exists rather than authoring a second
         spelling of it.
 
-        The row carries no `namespace` or `cluster` field: the route scopes
-        by query parameter instead of repeating the scope on every row
-        (dto/dimensions.go:93).
+        The row now carries `namespace` and `cluster` (R8.4's third amendment):
+        the route takes only ListQuery, whose filters are optional, so an
+        unfiltered call spans the fleet, and the stored row it projects —
+        `dimension_rollup`, keyed `(kind, namespace, cluster, dim_hash,
+        bucket_kind, bucket)` — has exactly one cluster to name.
       required:
         - userName
+        - namespace
+        - cluster
         - loadByTotalTime
         - pctLoadByQueries
         - avgExecTimeMs
@@ -6705,6 +6732,15 @@ components:
             requirements.md:314's ruling gives this spelling to a field naming
             the column and `user` to the R3.12 tag dimension, so the two
             spellings coexist and this one belongs to this route.
+        namespace:
+          type: string
+          description: |
+            Namespace and Cluster name the cluster this row's role was measured
+            in. Neither carries omitempty: a dimension_rollup row always has
+            both, and an omitted key would be a different answer from an empty
+            one.
+        cluster:
+          type: string
         loadByTotalTime:
           type: number
           description: |
@@ -6805,11 +6841,16 @@ components:
         a projection that already exists rather than authoring a second
         spelling of it.
 
-        The row carries no `namespace` or `cluster` field: the route scopes
-        by query parameter instead of repeating the scope on every row
-        (dto/dimensions.go:130).
+        The row now carries `namespace` and `cluster` (R8.4's third amendment):
+        the route takes only ListQuery, whose filters are optional, so an
+        unfiltered call spans the fleet, and the stored row it projects — one
+        client address seen through two clusters is two rows — and
+        `dimension_rollup`, keyed `(kind, namespace, cluster, dim_hash,
+        bucket_kind, bucket)`, names the one cluster each of them came from.
       required:
         - clientAddress
+        - namespace
+        - cluster
         - loadByTotalTime
         - pctLoadByQueries
         - avgExecTimeMs
@@ -6827,6 +6868,14 @@ components:
             `pg_stat_activity.client_addr`, camelCased. R6.4 decides what the
             value is (a real IP, the literal `local`, or absent) when the row
             is produced; this route only serves it.
+        namespace:
+          type: string
+          description: |
+            Namespace and Cluster name the cluster this address was seen in.
+            Neither carries omitempty: a dimension_rollup row always has both,
+            and an omitted key would be a different answer from an empty one.
+        cluster:
+          type: string
         loadByTotalTime:
           type: number
           description: |
@@ -7174,11 +7223,21 @@ components:
         nothing added and nothing dropped. internal/api/events_test.go's
         TestEventViewMirrorsCollectorEvent is what keeps the two structs agreeing:
         a dto-side test cannot check it, because internal/collector/plans.go
-        imports this package. The row carries no `namespace` or `cluster` field:
-        the route scopes by query parameter instead of repeating the scope on every
-        row.
-      required: [class, at, reason, subject, detail]
+        imports this package. The row now carries `namespace` and `cluster` as
+        well (R8.4's third amendment), the one part of the struct that is not a
+        transcription: the route takes ListQuery, whose filters are optional,
+        so an unfiltered call spans the fleet and every row must name the
+        cluster it came from.
+      required: [namespace, cluster, class, at, reason, subject, detail]
       properties:
+        namespace:
+          type: string
+          description: |
+            Namespace and Cluster name the cluster the event came from. The pair
+            sits ahead of the transcribed five because it is the stored row's
+            key and the other five are its payload. Neither carries omitempty.
+        cluster:
+          type: string
         class:
           type: string
           description: |

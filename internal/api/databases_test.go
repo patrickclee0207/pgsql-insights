@@ -28,10 +28,10 @@
 // does not fail to compile — it sorts on the identity alone, so the route would page
 // by database name while reporting `sort=loadByCPUMs`. One row of that table is a tie
 // case (freeidp and orders share avgExecTimeMs 4.8), which is where the identity
-// tiebreaker is actually load-bearing. Unlike tags_test.go, the tables here name rows
-// by their literal `database` strings rather than through a `hash()` helper: the
-// identity of a DatabaseView *is* its name (databases.go:115), so there is no 64-hex
-// value to shorten, and naming it directly is the shorter form of the same citation.
+// Unlike tags_test.go, the tables here name rows by their literal `database` strings
+// rather than through a `hash()` helper: the identity of a DatabaseView is its pair
+// and its name (databases.go:115), so there is no 64-hex value to shorten, and naming
+// it directly is the shorter form of the same citation.
 package api
 
 import (
@@ -214,8 +214,8 @@ func TestDatabasesDefaultSourceIsAnEmptyPage(t *testing.T) {
 // argument. A handler that parsed the query string, validated it, and then asked the
 // source for *everything* would pass every other test in this file. Only the argument
 // proves the parse is wired to the read — and for this route it is the only thing that
-// proves the store receives the scope at all, since DatabaseView carries no namespace
-// or cluster of its own (databases.go's identity section).
+// proves the store receives the scope at all, since DatabaseView's (namespace, cluster)
+// pair is filled by the store, not by the handler (databases.go's identity section).
 func TestDatabasesPassesTheParsedQueryToTheSource(t *testing.T) {
 	st := &stubDatabases{rows: loadDatabaseFixture(t)}
 	s := newDatabasesServer(t, st)
@@ -387,7 +387,7 @@ func TestDatabasesQueryAccepts(t *testing.T) {
 		if k := databaseSortKey(row, key); key != SortDatabase &&
 			k == databaseIdentity(row)+"|"+databaseIdentity(row) {
 			t.Errorf("databaseSortKey(_, %q) = %q, the no-case rendering — the switch has no case "+
-				"for it, so the route would page by name while claiming to sort by it", key, k)
+				"for it, so the route would page by its key while claiming to sort by it", key, k)
 		}
 	}
 }

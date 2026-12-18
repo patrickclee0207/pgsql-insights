@@ -33,22 +33,22 @@
 // groups by route because each route has its own source, its own sort vocabulary and
 // its own annotation.
 //
-// # Paging, and the identity caveat this DTO shares with TagView
+// # Paging, and the identity the (namespace, cluster) pair bought
 //
 // pageDatabases is a wrapper over R8.10's pageRows, and the identity used as every
-// sort's tiebreaker is `database` alone, because dto.DatabaseView carries no
-// namespace or cluster fields — the route scopes by query parameter instead of
-// returning the scope in the body, the way every R8.2 route does. That is true of
-// this DTO and false of the generalisation, exactly as tags.go:60-72 says of TagView:
-// QueryView carries both fields and its pager uses them. The consequence is the same
-// narrow one tags.go names rather than papers over — the store groups by
-// (dim_hash, namespace, cluster), so `openwebui` in two clusters is two rows whose
-// only on-wire distinction is their load numbers, and a fleet-wide request whose two
-// rows share every sorted value yields one key, which keyset paging can place on at
-// most one page. Every cluster-scoped request — which is what web/src/routes.ts's
-// `scope: "cluster"` pages ask for — has exactly one row per database and cannot hit
-// it. Fixing the general case means two fields on the DTO, which moves the fixture,
-// web/src/api/types.ts and the document: A1's call, not a line in this file.
+// sort's tiebreaker composes the pair with the dimension. R8.4's third amendment
+// (A3's ruling, 2026-12-17) turns that from a choice into a rule: a row type carries
+// `namespace` and `cluster` exactly when its route can return rows from more than one
+// cluster, and this route can — as tags.go:60-72 says of TagView, whose pager now
+// uses them the way QueryView's always did. The cost this section used to name and
+// defer is gone: the store groups by (dim_hash, namespace, cluster), so `openwebui`
+// in two clusters is two rows, and a fleet-wide request whose two rows shared every
+// sorted value used to yield one cursor key that pageRows' step (internal/api/paging.go:293)
+// could place on at most one page. Two rows that differ only by cluster differ in the key.
+//
+// What the ruling leaves open is population, and that is the store's half: rollups.go's
+// Databases reads the pair off its dimensionRow and sets neither field on the DTO.
+// topn.go's queryListRow.view is the precedent — it sets both.
 package api
 
 import (
@@ -110,20 +110,20 @@ func parseDatabasesQuery(q url.Values) (DatabasesQuery, error) {
 	return parseListQuery(q, databasesListQuerySpec)
 }
 
-// databaseIdentity is a row's unique key — see the header for why it is one field
-// here where queryIdentity composes three.
-func databaseIdentity(v dto.DatabaseView) string { return v.Database }
+// databaseIdentity is a row's unique key: R8.4's pair plus the dimension — the same
+// three fields queryIdentity composes (queries.go:122), and the pair is what keys it.
+func databaseIdentity(v dto.DatabaseView) string {
+	return v.Namespace + "/" + v.Cluster + "/" + v.Database
+}
 
-// databaseSortKey returns the string a row sorts on for one key, with the identity
-// appended as the tiebreaker. The float columns go through sortableFloat
-// (queries.go's, not a copy) and the one integral column through the same %09d
-// rendering it uses, for the reason it gives: a lexicographic sort orders `99999.1`
-// after `100000.2` unless both are padded to equal width.
+// databaseSortKey returns the string a row sorts on for one key, the identity appended
+// as the tiebreaker. Floats go through sortableFloat (queries.go's, not a copy) and the
+// one integral column through the same %09d rendering it uses: a lexicographic sort
+// orders `99999.1` after `100000.2` unless both are padded to equal width.
 //
-// Every key in databasesListQuerySpec has a case here, which is the property
-// tags_test.go's TestTagsSortKeys proves by table for its own route: a key the parser
-// accepts but the switch omits does not fail to compile, it sorts on the identity
-// alone and returns a page ordered by name.
+// Every key in databasesListQuerySpec has a case here — the property tags_test.go's
+// TestTagsSortKeys proves by table for its own route: a key the parser accepts but the
+// switch omits compiles fine and silently sorts on the identity alone.
 func databaseSortKey(v dto.DatabaseView, key string) string {
 	primary := v.Database
 	switch key {
@@ -169,16 +169,16 @@ func pageDatabases(rows []dto.DatabaseView, q DatabasesQuery, now time.Time) Dat
 // page was cut". A source that honoured `q.Limit` would be wrong here in a way the
 // compiler cannot catch and the shared pager can.
 //
-// The store method this interface names does not exist yet: internal/store exposes
-// Tags (rollups.go:490) and QueryList (topn.go:229) but no Databases, and
+// The store method this interface names has landed: internal/store exposes
+// Databases (rollups.go:725), Users (:742) and ClientAddresses (:762), and the
+// `var _ api.DatabasesSource = (*Store)(nil)` assertion went in beside them at
+// rollups.go:570 — on the implementing side, for the reason tags.go:22-38 gives:
+// internal/store imports internal/api, so an api-side assertion here would cycle.
+// What landed is the method, not the R8.4 pair: it reads the pair off its
+// dimensionRow and sets neither field on the DTO (databases.go:50 names it), so
+// the pager still cuts rows keyed on the dimension alone until A5's half lands.
 // dto/dimensions.go:24-31 explains why the rollup rows exist in
-// store.DimensionRollup without a per-dimension accessor. The interface is what lets
-// that method land without a handler change — the arrangement tags.go:22-38 describes
-// for its own route, where the store's docblock predicted the signature and the
-// `var _ api.TagsSource = (*Store)(nil)` assertion went in on the implementing side
-// because internal/store imports internal/api and an api-side test cannot name
-// *store.Store without a cycle. The same assertion for this interface belongs in
-// internal/store when the method lands, not here.
+// store.DimensionRollup without a per-dimension accessor.
 type DatabasesSource interface {
 	Databases(ctx context.Context, q ListQuery) ([]dto.DatabaseView, error)
 }

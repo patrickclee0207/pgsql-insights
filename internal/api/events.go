@@ -50,24 +50,24 @@
 // implementation outside this package's own test stub — which is the honest state,
 // not a gap this file can close.
 //
-// # Paging, and the row identity this DTO does not have
+// # Paging, and the row identity the (namespace, cluster) pair bought
 //
-// R8.10's shared pager does the work (pageEvents wraps pageRows), and the per-route
-// answer is the sort key plus the row's identity as the tiebreaker. clusters.go and
-// queries.go compose an identity from fields the row carries (namespace/name,
-// namespace/cluster/fingerprint); tags.go:56-70 documents the case where the row
-// has one field to compose from and what that costs.
+// R8.10's pager does the work (pageEvents wraps pageRows), and the per-route answer is
+// the sort key plus the row's identity as the tiebreaker. clusters.go and queries.go
+// compose an identity from fields the row carries; tags.go:56-70 documents the case
+// where the row has one field to compose from — and R8.4's third amendment (A3's
+// ruling, 2026-12-17) closed it: the stored row is keyed (namespace, cluster, pod,
+// collector), so a fleet-wide answer lets every row name the cluster it came from.
 //
-// EventView has no id, and no scope fields either — the route scopes by query
-// parameter like every R8.2 route, so the body carries no namespace/cluster pair to
-// key on. The identity is therefore the whole row: class, at, reason, subject and
-// detail joined. Two rows that agree on all five are indistinguishable on the wire,
-// so a keyset cursor can place at most one of them per page — the tags.go
-// weakness, and here it is both less likely (a nanosecond timestamp is a far
-// narrower collision class than a set of load averages) and unfixable in the same
-// place (an `id` on collector.Event, which is A1's type and A1's call). The
-// default sort sidesteps it in practice: `-at` orders by the field with the widest
-// cardinality the type has.
+// EventView still has no id. Its identity is the pair plus the whole payload — class,
+// at, reason, subject and detail joined — and the pair is what turns a description of
+// one row into a key: two events that agree on the payload and differ only by cluster
+// now differ in the key too. Without it, two rows that agreed on all five were
+// indistinguishable on the wire and a keyset cursor could place at most one of them
+// per page. That was the tags.go weakness; here it was both less likely (a nanosecond
+// timestamp is a far narrower collision class than a set of load averages) and
+// unfixable in the same place — an `id` on collector.Event is A1's type and A1's call.
+// The default sort sidesteps the residue: `-at` orders by the widest-keyed field.
 package api
 
 import (
@@ -146,11 +146,11 @@ func parseEventsQuery(q url.Values) (EventsQuery, error) {
 	return parseListQuery(q, eventsListQuerySpec)
 }
 
-// eventIdentity is an event row's unique key — see the header's paging section for
-// why it is the whole row here where queryIdentity composes three fields and
-// tagIdentity needs one.
+// eventIdentity is an event row's unique key: R8.4's pair plus the whole payload. The
+// two fields the producer's Event does not carry sit ahead of the five it does, and
+// the pair is what makes the key unique rather than the payload's summary.
 func eventIdentity(v dto.EventView) string {
-	return v.Class + "|" + eventTimeKey(v) + "|" + v.Reason + "|" + v.Subject + "|" + v.Detail
+	return v.Namespace + "|" + v.Cluster + "|" + v.Class + "|" + eventTimeKey(v) + "|" + v.Reason + "|" + v.Subject + "|" + v.Detail
 }
 
 // eventTimeKey renders At as the fixed-width integer the shared pager can order

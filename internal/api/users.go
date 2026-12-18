@@ -11,8 +11,8 @@
 //
 // The row type is internal/api/dto/dimensions.go:93's UserView. The shared reasoning —
 // why the DTO is one file for three routes, why the api side is one file per route,
-// what the route's job is relative to the DTO, and the single-field-identity caveat
-// that keyset paging inherits from it — is written once in databases.go's header
+// what the route's job is relative to the DTO, and the identity caveat R8.4's third
+// amendment resolved — is written once in databases.go's header
 // (databases.go:1-51) and not restated here; this header covers only what differs.
 //
 // # The two spellings of "user", and why this route needs a new sort const
@@ -91,10 +91,10 @@ func parseUsersQuery(q url.Values) (UsersQuery, error) {
 	return parseListQuery(q, usersListQuerySpec)
 }
 
-// userIdentity is a row's unique key: `userName` alone, because dto.UserView carries no
-// namespace or cluster fields. See databases.go:36-51 for what that costs and when it
-// is paid.
-func userIdentity(v dto.UserView) string { return v.UserName }
+// userIdentity is a row's unique key: R8.4's pair, then the role name. The same three
+// fields queryIdentity composes (queries.go:122), and the pair is what makes the key
+// unique rather than merely distinct. See databases.go:36-51 for the ruling.
+func userIdentity(v dto.UserView) string { return v.Namespace + "/" + v.Cluster + "/" + v.UserName }
 
 // userSortKey returns the string a row sorts on for one key, with the identity appended
 // as the tiebreaker. Floats go through the shared sortableFloat and the one integral
@@ -145,9 +145,9 @@ func pageUsers(rows []dto.UserView, q UsersQuery, now time.Time) UsersEnvelope {
 // that match q's scope, not a page, because the handler pages them and that is what
 // makes `meta.total` mean R8.4's "matching objects before the page was cut".
 //
-// The store method this names does not exist yet, and the `var _ api.UsersSource =
-// (*Store)(nil)` assertion belongs on the implementing side when it lands, for the
-// import-cycle reason tags.go:22-38 gives and databases.go repeats.
+// The store method this names has landed (rollups.go:742), and the `var _
+// api.UsersSource = (*Store)(nil)` assertion went in on the implementing side at
+// rollups.go:571 — the import-cycle reason tags.go:22-38 gives.
 type UsersSource interface {
 	Users(ctx context.Context, q ListQuery) ([]dto.UserView, error)
 }
