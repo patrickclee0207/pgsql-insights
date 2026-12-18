@@ -447,7 +447,7 @@ describe("ActiveQueriesPage — the terminate POST (R4.5's mutation half)", () =
     // `internal/api/server.go:297` (`Terminate`)): this assertion was first written against the
     // suffix-less URL the fetcher had and tightened to the exact string when A4's
     // `9790fda` added it, which is the pair the api suite asserts too at
-    // `client.test.ts:1580-1583` (the URL string at :1568, the method at :1570).
+    // `client.test.ts:1582-1585` (the URL string at :1568, the method at :1570).
     await waitFor(() =>
       expect(stub.calls).toContain(
         `POST /api/v1/sessions/${ROW_41288.pid}/terminate?namespace=open-webui&cluster=open-webui-pg&confirm=true`,
@@ -488,7 +488,7 @@ describe("ActiveQueriesPage — the terminate POST (R4.5's mutation half)", () =
 
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     // `describeFailure`'s line, so the verb is the POST's and not the list GET's
-    // — the reason `client.ts:1097` takes a method instead of hardcoding "GET",
+    // — the reason `client.ts:1100` takes a method instead of hardcoding "GET",
     // and the reason the mutation gets its own `role="alert"` rather than
     // borrowing the read's `role="status"` banner.
     expect(screen.getByRole("alert").textContent).toContain("POST → 403 Forbidden");

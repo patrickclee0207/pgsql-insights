@@ -11,7 +11,7 @@
 // earlier promotion states — the rule api/x-planned-paths.yaml:120-124 writes for
 // itself and internal/api/poolers.go:19-22 quotes.
 //
-// The row type is internal/api/dto/dimensions.go:61's DatabaseView: the dimension
+// The row type is internal/api/dto/dimensions.go:69's DatabaseView: the dimension
 // key, the embedded LoadColumns (dto/queries.go:86), and LockWaitMs, and nothing
 // else. This file adds no field to it. R3.7's sentence asks "which database accounts
 // for the most load" and the DTO answers it with R3.2's columns, so the route's whole

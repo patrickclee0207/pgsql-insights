@@ -12,7 +12,6 @@ metadata:
     app.kubernetes.io/version: "0.1.2"
     app.kubernetes.io/part-of: pgsql-insights
 automountServiceAccountToken: true
-
 ---
 # Source: pgsi/templates/configmap.yaml
 apiVersion: v1
@@ -36,7 +35,6 @@ data:
     # R13.7 — the config-layer half of the level. cmd/pgsi/config.go:151 maps the
     # flag `log-level` to this key, so the flag and the file carry one value.
     logLevel: "info"
-
 ---
 # Source: pgsi/templates/pvc.yaml
 # R11.15 — the storage access-mode contract: ReadWriteOnce for --role=serve.
@@ -57,7 +55,6 @@ spec:
   resources:
     requests:
       storage: "1Gi"
-
 ---
 # Source: pgsi/templates/role.yaml
 # R12.1 — the default Role is namespaced and least-privilege; the verb set comes
@@ -129,7 +126,6 @@ rules:
 - apiGroups: ["monitoring.coreos.com"]
   resources: ["podmonitors", "servicemonitors"]
   verbs: ["get", "list", "watch"]
-
 ---
 # Source: pgsi/templates/rolebinding.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -151,7 +147,6 @@ subjects:
   - kind: ServiceAccount
     name: pgsi
     namespace: pgsi
-
 ---
 # Source: pgsi/templates/service.yaml
 apiVersion: v1
@@ -177,7 +172,6 @@ spec:
   selector:
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-
 ---
 # Source: pgsi/templates/deployment.yaml
 apiVersion: apps/v1
@@ -329,7 +323,6 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: pgsi-data
-
 ---
 # Source: pgsi/templates/servicemonitor.yaml
 # R9.1 — the Service is scraped directly; R11.7 ships the PodMonitor as a variant.
@@ -420,4 +413,3 @@ spec:
         readOnlyRootFilesystem: true
         seccompProfile:
           type: RuntimeDefault
-

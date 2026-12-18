@@ -18,7 +18,7 @@
  * The swap was one function and one call site, as this header promised:
  * `collectCorpus` makes one request — `web/src/api/client.ts`'s `fetchSearch` —
  * and reads four sections out of one `SearchResponse`
- * (`web/src/api/types.ts:1296`). Three things survived unchanged: `SearchEntry`
+ * (`web/src/api/types.ts:1359`). Three things survived unchanged: `SearchEntry`
  * and `SearchTarget`, which the palette renders; `buildIndex`, which turns a
  * corpus into rows; and the ranking, which stays client-side either way — the
  * tiers are computed over a *merged* list, and the route answers four pages.

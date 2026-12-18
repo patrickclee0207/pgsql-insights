@@ -27,7 +27,6 @@ spec:
     - ports:
         - port: 8080
           protocol: TCP
-
 ---
 # Source: pgsi/templates/serviceaccount.yaml
 apiVersion: v1
@@ -42,7 +41,6 @@ metadata:
     app.kubernetes.io/version: "0.1.2"
     app.kubernetes.io/part-of: pgsql-insights
 automountServiceAccountToken: true
-
 ---
 # Source: pgsi/templates/configmap.yaml
 apiVersion: v1
@@ -66,7 +64,6 @@ data:
     # R13.7 — the config-layer half of the level. cmd/pgsi/config.go:151 maps the
     # flag `log-level` to this key, so the flag and the file carry one value.
     logLevel: "info"
-
 ---
 # Source: pgsi/templates/pvc.yaml
 # R11.15 — the storage access-mode contract: ReadWriteOnce for --role=serve.
@@ -87,7 +84,6 @@ spec:
   resources:
     requests:
       storage: "5Gi"
-
 ---
 # Source: pgsi/templates/clusterrole.yaml
 # R12.3 — cluster-scoped RBAC exists ONLY when rbac.allNamespaces=true, and
@@ -159,7 +155,6 @@ rules:
 - apiGroups: ["monitoring.coreos.com"]
   resources: ["podmonitors", "servicemonitors"]
   verbs: ["get", "list", "watch"]
-
 ---
 # Source: pgsi/templates/clusterrolebinding.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -180,7 +175,6 @@ subjects:
   - kind: ServiceAccount
     name: pgsi
     namespace: pgsi
-
 ---
 # Source: pgsi/templates/service.yaml
 apiVersion: v1
@@ -206,7 +200,6 @@ spec:
   selector:
     app.kubernetes.io/name: pgsi
     app.kubernetes.io/instance: pgsi
-
 ---
 # Source: pgsi/templates/deployment.yaml
 apiVersion: apps/v1
@@ -367,7 +360,6 @@ spec:
         - name: token
           secret:
             secretName: pgsi-api-token
-
 ---
 # Source: pgsi/templates/ingress.yaml
 apiVersion: networking.k8s.io/v1
@@ -393,7 +385,6 @@ spec:
                 name: pgsi
                 port:
                   name: http
-
 ---
 # Source: pgsi/templates/servicemonitor.yaml
 # R9.1 — the Service is scraped directly; R11.7 ships the PodMonitor as a variant.
@@ -484,4 +475,3 @@ spec:
         readOnlyRootFilesystem: true
         seccompProfile:
           type: RuntimeDefault
-

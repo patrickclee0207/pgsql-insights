@@ -92,7 +92,7 @@ describe("RecommendationList", () => {
   });
 
   it("renders confidence as plain text, with no status colour", () => {
-    // `dto/queries.go:636` flags that R7.6 never names the confidence vocabulary.
+    // `dto/queries.go:651` flags that R7.6 never names the confidence vocabulary.
     // A coloured chip would freeze an undefined scale and spend a reserved status
     // colour (R10.23), so the value renders in text ink.
     const { container } = render(
@@ -103,7 +103,7 @@ describe("RecommendationList", () => {
   });
 
   it("links an evidence fingerprint to that query's detail page", () => {
-    // `dto/queries.go:624` says the fingerprints are in the payload *so that* a
+    // `dto/queries.go:634` says the fingerprints are in the payload *so that* a
     // client can follow them to R8.2's route. Printing one as text and stopping
     // there declines the reason it was sent.
     const { container } = render(

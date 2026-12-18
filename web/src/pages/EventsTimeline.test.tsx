@@ -6,7 +6,7 @@
  * contract, and a fifth spelling of it is a fifth place for the rules to drift.
  * `./ClientAddresses.test.tsx:359-391` is the single-payload precedent for the
  * banner pair; this file carries the same two cases with `EVENT_NOUN`
- * (`../api/envelope.ts:1533`), because the composed sentence counts events here
+ * (`../api/envelope.ts:1570`), because the composed sentence counts events here
  * and a copied string would test the wrong noun.
  *
  * What this file has that the others do not comes from S243, a3's finding on
@@ -88,15 +88,18 @@ function renderPage(overrides: Partial<EventsTimelinePageProps> = {}) {
 }
 
 /** One `EventView`, so a test can build a payload without copying the fixture's
- *  prose into five places. */
+ *  prose into seven places. The `namespace`/`cluster` pair R8.4's third amendment
+ *  makes mandatory defaults to the page's own mount cluster. */
 function row(
   class_: string,
   at: string,
   reason = "R",
   detail = "d",
   subject = "s",
+  namespace = "ai-api-gateway",
+  cluster = "rev-proxy-pg",
 ): EventView {
-  return { class: class_, at, reason, subject, detail };
+  return { namespace, cluster, class: class_, at, reason, subject, detail };
 }
 
 /** The fixture with its payload and/or its meta replaced. Both are arguments
@@ -113,7 +116,7 @@ describe("EVENT_CLASSES / tokenForClass / labelForClass", () => {
   it("pairs the six classes with slots 1-6 in the order the Go const block lists them", () => {
     // The pairing is the requirement's content, so it is asserted as a table
     // rather than as a length. `internal/collector/sink.go:160-178` declares the
-    // six in this order and `web/src/api/types.ts:1032`'s `EventView.class`
+    // six in this order and `web/src/api/types.ts:1093`'s `EventView.class`
     // docblock repeats the same list; `tokens.css:36-38` ("Assign in order 1→8")
     // is the rule the token column obeys. A page that assigned hues by count —
     // `--series-1` to whichever class has the most rows — would keep every other
@@ -129,7 +132,7 @@ describe("EVENT_CLASSES / tokenForClass / labelForClass", () => {
   });
 
   it("has a roster entry for every class the contract's fixture carries", () => {
-    // The cross-check S243's file lacks: `web/src/api/fixtures.ts:205` imports
+    // The cross-check S243's file lacks: `web/src/api/fixtures.ts:216` imports
     // the payload from `testdata/api/events.json`, which is generated from the
     // Go DTO, so the fixture's class strings are the Go side's spelling. A class
     // that appears on the wire with no roster entry renders its raw value
@@ -155,7 +158,7 @@ describe("EVENT_CLASSES / tokenForClass / labelForClass", () => {
   });
 
   it("returns null and the raw string for a class outside the six", () => {
-    // `web/src/api/types.ts:1041` types the field as `string`, not as the Go
+    // `web/src/api/types.ts:1104` types the field as `string`, not as the Go
     // enum, so the renderer needs an answer for a value
     // `internal/collector/sink.go:184`'s
     // `ValidEventClass` would have rejected.
@@ -354,7 +357,7 @@ describe("EventsTimelinePage — R10.22's banner", () => {
     // only in its easy form (`./Poolers.test.tsx:436-467`,
     // `./ClientAddresses.test.tsx:359-391`). Two rows served out of a `total` of
     // seven, a cursor for the rest, and a namespace that failed to sync: the
-    // served count comes from `data.length` (`../api/envelope.ts:1488-1491`), never
+    // served count comes from `data.length` (`../api/envelope.ts:1525-1528`), never
     // from `meta.total` — reading `total` here would say "7 events served" above
     // a list of two, which is the bug the fleet suite shipped green.
     const env = envelopeWith(FIXTURE_EVENTS.data.slice(0, 2), {
@@ -456,9 +459,9 @@ describe("EventsTimelinePage — the header", () => {
   });
 
   it("renders the cluster itself for an event whose subject is empty", () => {
-    // `web/src/api/types.ts:1054` says an empty `subject` means the cluster,
+    // `web/src/api/types.ts:1117` says an empty `subject` means the cluster,
     // which is an answer and not a missing one — the fixture's phase-transition
-    // row is exactly that case (`web/src/api/fixtures.ts:205`).
+    // row is exactly that case (`web/src/api/fixtures.ts:216`).
     const { container } = renderPage();
     const rowEl = [...container.querySelectorAll<HTMLElement>(".event-row")].find(
       (li) => li.dataset.class === "phase-transition",
@@ -617,7 +620,7 @@ describe("useEventsFetch", () => {
       await Promise.resolve();
     });
     // The full query string, not just the path: `search(params)` serialises every
-    // param the route takes that the page sets (`web/src/api/client.ts:1001`), so
+    // param the route takes that the page sets (`web/src/api/client.ts:1004`), so
     // a page that dropped `namespace` from the request would still get a 200 and
     // a payload from the wrong scope.
     expect(requested).toBe(

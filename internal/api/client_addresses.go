@@ -31,7 +31,7 @@
 // commit deletes that line and the route appears under `paths` in api/openapi.yaml (the
 // delete-rather-than-mark rule, api/x-planned-paths.yaml:120-124).
 //
-// The row type is internal/api/dto/dimensions.go:130's ClientAddressView. The shared
+// The row type is internal/api/dto/dimensions.go:168's ClientAddressView. The shared
 // reasoning — one file per route on the api side, the route's job relative to the DTO,
 // and the identity caveat R8.4's third amendment resolved for a DTO that used to have
 // no namespace or cluster fields — is written once in databases.go's header
@@ -42,10 +42,10 @@
 // requirements.md:314's ruling (`A3's S153`) assigns field spellings by what the field
 // names, and `clientAddress` is a column-derived name (the `client_address` column of
 // `pg_stat_activity`, camelCased) — the same vocabulary that gives UserView `userName`
-// (dto/dimensions.go:95) and SessionView its own spelling (dto/sessions.go:101-103).
-// No existing route sorts on it: TagView's dimension set (dto/queries.go:631-633) has
+// (dto/dimensions.go:119) and SessionView its own spelling (dto/sessions.go:101-103).
+// No existing route sorts on it: TagView's dimension set (dto/queries.go:646-648) has
 // no address member, so there is no const to reuse and no risk of forking one. The
-// string is `clientAddress`, matching the json tag at dto/dimensions.go:133 exactly —
+// string is `clientAddress`, matching the json tag at dto/dimensions.go:171 exactly —
 // the rule every route follows, that a sort key is the field's wire spelling and not a
 // second name for it.
 package api
@@ -75,7 +75,7 @@ const ClientAddressPath = "/api/v1/insights/client-addresses"
 type ClientAddressesEnvelope = dto.Envelope[dto.ClientAddressView]
 
 // SortClientAddress is this route's dimension sort key, spelled exactly as the json tag
-// at dto/dimensions.go:133 spells it, for the reason in the header.
+// at dto/dimensions.go:171 spells it, for the reason in the header.
 const SortClientAddress = "clientAddress"
 
 // clientAddressesListQuerySpec is this route's sort vocabulary: the dimension key plus

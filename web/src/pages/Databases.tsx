@@ -13,7 +13,7 @@
  *
  * ── what the row is, and the one field that makes it a rollup ───────────────
  *
- * `api/types.ts:934`'s `DatabaseView` is `LoadColumns` plus `database`
+ * `api/types.ts:946`'s `DatabaseView` is `LoadColumns` plus `database`
  * (`datname`) plus `lockWaitMs`. The eight `LoadColumns` fields are the same
  * eight every R3.7 aggregate carries; `lockWaitMs` is the field R3.2 withholds
  * per query and grants on the aggregate — `dto.QueryView` has no source for it
@@ -26,7 +26,7 @@
  * asymmetry is the reason the column is in the default set here
  * (`components/ColumnMenu.tsx`'s `DEFAULTS.databases`) and the reason it is not
  * a placeholder on this page: `dto.DatabaseView` carries no `omitempty` on any
- * field (`api/envelope.ts:588`'s `parseDatabaseView` is written against that),
+ * field (`api/envelope.ts:599`'s `parseDatabaseView` is written against that),
  * so every field is present in every response and there is no
  * missing-field-for-missing-data case to render. The `—` this page can still
  * show is `NULL_VALUE` from a formatter given a value it cannot format, not a
@@ -51,7 +51,7 @@
  * hold-previous-on-error, `Phase` *imported* from `../state/useFleet` rather
  * than restated — written so that extracting it to `state/useDatabases.ts`
  * later is a cut-paste rather than a rewrite. The standing ask on `web/src/api/`
- * is unchanged by this file: `fetchDatabases` exists (`client.ts:744`, A4's
+ * is unchanged by this file: `fetchDatabases` exists (`client.ts:745`, A4's
  * `9b1c6fa`), the hook does not.
  *
  * No polling. R10.8 names 15 s for Active Queries and `useQueries.ts:111`
@@ -216,7 +216,7 @@ export function DatabasesPage(props: DatabasesPageProps): ReactElement {
 /** Breadcrumb, title, the R10.21 stamp, and R10.15's range control.
  *
  *  The range is here because the route takes it: `DatabasesParams` has
- *  `from`/`to` (`client.ts:737`), so the window is part of what the page asks
+ *  `from`/`to` (`client.ts:738`), so the window is part of what the page asks
  *  for, and R10.15's five presets are the only vocabulary for stating one.
  *  Changing it patches the URL, which re-derives `params`, which refetches — the
  *  same chain `Tags.tsx:363`'s header drives. */
@@ -351,7 +351,7 @@ export function databasesKey(params: DatabasesParams): string {
   return `${params.namespace ?? ""}/${params.cluster ?? ""}`;
 }
 
-/** `fetchDatabases` (`client.ts:750`) behind R10.22's refetch envelope.
+/** `fetchDatabases` (`client.ts:751`) behind R10.22's refetch envelope.
  *
  *  `useTagsFetch`'s body, inlined for the reason the header gives. Four rules
  *  carry across verbatim, and they are the four that make a fetch correct rather

@@ -1,6 +1,6 @@
 # Session handoff
 
-The state of the build as of **2026-12-17**, and the instructions another developer needs
+The state of the build as of **2026-12-18**, and the instructions another developer needs
 to pick it up. Read the root `agents.md` for the routing, then `docs/agents.md` for the
 roster, then `docs/implementation/README.md` for per-phase status.
 
@@ -83,7 +83,7 @@ S306–S319.
 
 ## 3. Open work
 
-**Live now.** Nothing is spawned; both sides of the cap are idle. The chain since the last revision is `2cdadf6` (this file, recording A1's `d829a55`), `960c31a` (the root `agents.md` router, and the bare-name cite in `docs/agents.md` that adding it shadowed) and `2487ab3` (A1: the inventory collector that gives R5.9's four dead event kinds a producer). What remains dispatchable is A5's `search` route, unblocked by A4's palette, and the three `dto` views that still lack `namespace`/`cluster` — which needs an A3 ruling before it needs a diff.
+**Live now.** Nothing is spawned; both sides of the cap are idle. The chain since the last revision is `0d2b03f` (A1's dto half of A3's R8.4 third amendment — the `(namespace, cluster)` pair onto the five ruled row types), `5882fd8` (A2's api half, making the pair the five rows' key) and `6217a1a` (A5's store half, putting the pair on the five views the store builds); the tip this file now lands on is `6217a1a`, and this commit is the web half — the TypeScript mirror of the same pair. A5's `search` route, which the previous revision still listed as dispatchable, is no longer open work: it landed in `33c8834` on 2026-12-15.
 **To resume after an interruption:** read `git log -1 --format=%H` for the tip, then this section; resume a slot that has reported by message rather than re-spawning it, and wait for the notification from one that has not — a running spawn has no result worth guessing at.
 Nothing here is the user's approval of anything: the standing authorizations are the push policy and the cap that §5 and §4 record, and every other decision needs asking. The bullets below are the 2026-12-15 round's deliveries, kept as the record of what each slot closed.
 The §2 table is A3's own state rather than a transcription of the other slots' reports — A3 owns the only hand that may flip a phase status or close a finding row — and its commit ruled the four phases above and added the 14 rows S306–S319.
@@ -122,8 +122,9 @@ The §2 table is A3's own state rather than a transcription of the other slots' 
   prose this file said was still unbuilt had already been corrected. R10.17's
   command palette, the last item on its list, landed in `0bc4cb3`, its cite repairs in `f70756e`.
 - **A5** — Phase 5's three remaining R8.2 routes: `recommendations` (needs R7.1, Post-0.1 and
-  unscheduled) and `explain` (needs A1 + A2 files) stay blocked; `search` is **unblocked** now
-  that A4's palette has landed. Its Phase 8 ask — the `Events` store method — is closed.
+  unscheduled) and `explain` (needs A1 + A2 files) stay blocked; `search` **landed** in `33c8834`
+  on 2026-12-15. Its Phase 8 ask — the `Events` store method — is closed, and `6217a1a` puts the
+  `(namespace, cluster)` pair on the five views this package builds.
 
 ## 4. The roster, and how to restart it
 
@@ -287,7 +288,10 @@ Three things the flags table does not show:
 ## 7. Git state
 
 One branch is local — `main` — and `origin/main` sits at the same rev, which is what the
-push recipe's CAS `update-ref` guarantees. The other five rows below are remote-only refs
+push recipe's CAS `update-ref` guarantees. Before this commit landed on it the tip was
+`6217a1a`, and the three commits beneath it — `0d2b03f`, `5882fd8`, `6217a1a` — are the
+dto/api/store halves of A3's R8.4 third amendment; this commit is the web half. The other
+five rows below are remote-only refs
 (`refs/remotes/origin/*`, no local counterpart), so the sentence this replaces — "Every
 local branch is pushed" — now describes exactly one branch and says nothing about the five
 labels the table goes on to enumerate. The remote also carries refs the table does not list

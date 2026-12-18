@@ -9,7 +9,7 @@
 // appears under `paths` in api/openapi.yaml (the delete-rather-than-mark rule,
 // api/x-planned-paths.yaml:120-124).
 //
-// The row type is internal/api/dto/dimensions.go:93's UserView. The shared reasoning —
+// The row type is internal/api/dto/dimensions.go:117's UserView. The shared reasoning —
 // why the DTO is one file for three routes, why the api side is one file per route,
 // what the route's job is relative to the DTO, and the identity caveat R8.4's third
 // amendment resolved — is written once in databases.go's header
@@ -20,9 +20,9 @@
 // requirements.md:314 now carries A3's ruling on the field-name divergence I raised
 // from the dto commit (`A3's S153`): two vocabularies decide a field's spelling by what
 // it names — a tag dimension takes the name with `_name` dropped (`user`, at
-// dto/queries.go:631-633), and a field naming a column read from `pg_stat_activity` or
+// dto/queries.go:646-648), and a field naming a column read from `pg_stat_activity` or
 // `pg_roles` takes the column's camelCase form (`userName`, at dto/sessions.go:103 and
-// dto/dimensions.go:95). Both are correct inside their own vocabulary, so neither is
+// dto/dimensions.go:119). Both are correct inside their own vocabulary, so neither is
 // renamed.
 //
 // That ruling is why this file declares `SortUserName` rather than reusing tags.go's

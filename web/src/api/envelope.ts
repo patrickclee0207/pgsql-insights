@@ -477,8 +477,9 @@ function checkQuerySeriesPoint(raw: unknown, where: string, index: number): void
  *  one field list, and the fixture import is where it comes from.
  *
  *  The required/optional split is the Go struct's `omitempty` set read off
- *  queries.go:544-570, not a judgement made here. `tagHash` and `lockWaitMs`
- *  have no omitempty, so both are required; all eight dimension strings do — the
+ *  queries.go:544-570, not a judgement made here. `tagHash`, `lockWaitMs` and
+ *  the `namespace`/`cluster` pair R8.4's third amendment makes mandatory have no
+ *  omitempty, so all are required; all eight dimension strings do — the
  *  (a) trio (`application`/`database`/`user`, from `application_name`,
  *  `datname`, `usename`) because a collector that has not resolved one sends
  *  nothing, and the comment-grammar five (`action`, `route`, `controller`,
@@ -541,6 +542,16 @@ export function parseTagView(raw: unknown): TagView {
   }
   require("lockWaitMs", "number");
 
+  // The pair R8.4's third amendment makes mandatory: `/insights/tags` takes only
+  // ListQuery, so an unfiltered call spans the fleet and every row must name its
+  // own cluster. Required, like `tagHash`, and the cast below is why it must be
+  // checked here rather than trusted to the TS type. Checked after the columns
+  // this route has always required, so the error a rejection test sees is the
+  // load column it was written about — the amendment does not reorder the
+  // message precedence.
+  require("namespace", "string");
+  require("cluster", "string");
+
   // The (a) trio and the (b) five, all omitempty.
   for (const dim of [
     "application",
@@ -561,7 +572,7 @@ export function parseTagView(raw: unknown): TagView {
 /** Check one `/insights/databases` row and name it in the error.
  *
  *  The first of the three `dto/dimensions.go` parsers, and the last published row
- *  type to get one. `web/src/api/types.ts:934` has had the type and `web/src/api/fixtures.ts:152` the
+ *  type to get one. `web/src/api/types.ts:946` has had the type and `web/src/api/fixtures.ts:154` the
  *  fixture since the fixture set landed, and `5f660ba:api/openapi.yaml:2142` has carried
  *  `x-status: implemented` since the Go handler did — but `parseEnvelope` had no
  *  parser for the payload, so the route's only client-side type check was the
@@ -575,8 +586,8 @@ export function parseTagView(raw: unknown): TagView {
  *  `pg_stat_activity`. So is the check: the key as a string, the eight load
  *  columns as numbers, `lockWaitMs` as a number, nothing else.
  *
- *  No `requireIfPresent` block, unlike `parseTagView:500`. Not one of the ten
- *  json tags on `dto.DatabaseView` (`internal/api/dto/dimensions.go:61-73`)
+ *  No `requireIfPresent` block, unlike `parseTagView:500`. Not one of the twelve
+ *  json tags on `dto.DatabaseView` (`internal/api/dto/dimensions.go:69-87`)
  *  carries `omitempty` — every field is required, so an absent one is a contract
  *  break and not a blank cell. That is the one structural difference from the tags
  *  parser, and the reason the two cannot share a body despite embedding the same
@@ -613,7 +624,7 @@ export function parseDatabaseView(raw: unknown): DatabaseView {
     }
   };
 
-  // LoadColumns, embedded in Go (dimensions.go:66) and flat on the wire.
+  // LoadColumns, embedded in Go (dimensions.go:80) and flat on the wire.
   for (const col of [
     "loadByTotalTime",
     "pctLoadByQueries",
@@ -626,8 +637,15 @@ export function parseDatabaseView(raw: unknown): DatabaseView {
   ] as const) {
     require(col, "number");
   }
-  // The column R3.2 withholds per query and grants here (dimensions.go:71).
+  // The column R3.2 withholds per query and grants here (dimensions.go:85).
   require("lockWaitMs", "number");
+
+  // The pair R8.4's third amendment makes mandatory: the route takes only
+  // ListQuery, so an unfiltered call spans the fleet and every row names its own
+  // cluster. Required like `database`, and the cast below is why the TS type
+  // cannot be the only check.
+  require("namespace", "string");
+  require("cluster", "string");
 
   return raw as unknown as DatabaseView;
 }
@@ -636,9 +654,9 @@ export function parseDatabaseView(raw: unknown): DatabaseView {
  *
  *  Same rule as `parseDatabaseView:588`, which carries the reasoning for all
  *  three dimensions.go parsers: the fields Go declares non-`omitempty` and stop
- *  (dimensions.go:93-104 — `userName` :95, the embedded `LoadColumns` :98,
+ *  (dimensions.go:117-134 — `userName` :95, the embedded `LoadColumns` :98,
  *  `lockWaitMs` :102). `dto.UserView.UserName` is `usename`, and the header at
- *  dimensions.go:91-92 keeps the two spellings apart on purpose — web/src/api/types.ts:945
+ *  dimensions.go:105-106 keeps the two spellings apart on purpose — web/src/api/types.ts:970
  *  mirrors the Go, not the page's word for it, so a parser that checked `user`
  *  here would be a second contract and the first rename would break it. */
 export function parseUserView(raw: unknown): UserView {
@@ -676,6 +694,10 @@ export function parseUserView(raw: unknown): UserView {
     require(col, "number");
   }
   require("lockWaitMs", "number");
+  // The pair R8.4's third amendment makes mandatory (see `parseDatabaseView`
+  // for the reasoning it carries in full).
+  require("namespace", "string");
+  require("cluster", "string");
 
   return raw as unknown as UserView;
 }
@@ -683,11 +705,11 @@ export function parseUserView(raw: unknown): UserView {
 /** Check one `/insights/client-addresses` row.
  *
  *  The third dimensions.go parser, same rule as `parseDatabaseView:588`
- *  (dimensions.go:130-142 — `clientAddress` :133, `LoadColumns` :136,
- *  `lockWaitMs` :140).
+ *  (dimensions.go:168-185 — `clientAddress` :171, `LoadColumns` :180,
+ *  `lockWaitMs` :184).
  *
  *  The one field here with a documented empty case is the key itself, and it is
- *  not omitempty: dimensions.go:128-129 explains that under R3.13's
+ *  not omitempty: dimensions.go:158-159 explains that under R3.13's
  *  `--record-client-address=false` there are no rows to carry it, so the route
  *  returns an empty list rather than rows with a blank address. That is why
  *  `""` is a legal value to accept here and why the check is a type check, not a
@@ -730,6 +752,10 @@ export function parseClientAddressView(raw: unknown): ClientAddressView {
     require(col, "number");
   }
   require("lockWaitMs", "number");
+  // The pair R8.4's third amendment makes mandatory (see `parseDatabaseView`
+  // for the reasoning it carries in full).
+  require("namespace", "string");
+  require("cluster", "string");
 
   return raw as unknown as ClientAddressView;
 }
@@ -1066,8 +1092,8 @@ export function parseExtensionPresenceView(raw: unknown): ExtensionPresenceView 
 }
 
 /** Check the body of `GET /api/v1/insights/queries` — the third named, non-envelope
- *  body this file validates, after `web/src/api/envelope.ts:956` (`parseActiveQueriesResponse`) and
- *  `web/src/api/envelope.ts:1003` (`parseTerminateResponse`). The route's body is `dto.QueriesResponse`
+ *  body this file validates, after `web/src/api/envelope.ts:982` (`parseActiveQueriesResponse`) and
+ *  `web/src/api/envelope.ts:1029` (`parseTerminateResponse`). The route's body is `dto.QueriesResponse`
  *  (`17abc98:api/openapi.yaml:4613`), which replaced the `QueriesEnvelope` alias over
  *  `dto.Envelope[dto.QueryView]` because "a route with a named struct has a name
  *  already, so keeping both would be two names for one body".
@@ -1253,19 +1279,22 @@ function parseSamplePair(raw: unknown, where: string): SamplePair {
 /** Check one `/api/v1/events` row and name it in the error.
  *
  *  The row type of R5.9's timeline (`33c8834:api/openapi.yaml:6962`'s `EventView`,
- *  served by `17abc98`). All five of `dto.EventView`'s json tags are
- *  non-`omitempty` — `internal/api/dto/events.go:44-51` says so in as many
+ *  served by `17abc98`). All seven of `dto.EventView`'s json tags are
+ *  non-`omitempty` — `internal/api/dto/events.go:48-57` says so in as many
  *  words, and the reason is the `subject: ""` case: an omitted subject means
  *  "no subject" and an empty one means "the cluster itself", so the empty string
- *  has to be a check and not an omission. That makes this the shortest parser
- *  shape in the file — two identity checks and three `require`s, with no
+ *  has to be a check and not an omission. Two of the seven are the
+ *  `namespace`/`cluster` pair R8.4's third amendment makes mandatory —
+ *  `/events` takes only `ListQuery`, so an unfiltered call spans the fleet and
+ *  every row names its own cluster. That makes this the shortest parser
+ *  shape in the file — two identity checks and five `require`s, with no
  *  `requireIfPresent` anywhere — and the reason `parseDatabaseView:588`'s
  *  structure copies over exactly while `parseTagView:500`'s cannot: tags' eight
  *  dimension fields are omitempty because a statement with no `pgsi:` comment has
  *  five of them absent, and an event row has no field that can be.
  *
  *  `where` is `class` plus `at` rather than one field. `dto.EventView` has no id
- *  — `internal/api/dto/events.go:78`'s struct is five fields and its header's
+ *  — `internal/api/dto/events.go:78`'s struct is seven fields and its header's
  *  paging section explains that the whole row is therefore the identity — so the
  *  pair that separates two rows of a page is the class and the instant, which is
  *  what `internal/api/events.go:152`'s `eventIdentity` concatenates.
@@ -1276,9 +1305,9 @@ function parseSamplePair(raw: unknown, where: string): SamplePair {
  *  `typeof raw.name === "string"`, so a row whose identity field is the mistyped
  *  one answers `pooler object: …` — the row loses its name exactly when the field
  *  that names it is the one under suspicion. `EventView` has that collision twice
- *  over, because `class` and `at` are both its identity and two of its five
- *  payload fields: a guard-based `where` would degrade the message for a mistyped
- *  `at` *and* for a mistyped `class` — two of the five fields, and the only two the
+ *  over, because `class` and `at` are both its identity and two of its seven
+ *  fields: a guard-based `where` would degrade the message for a mistyped
+ *  `at` *and* for a mistyped `class` — two of the seven, and the only two the
  *  message is built from. Checking the pair first means every later message
  *  carries the real pair, and the two
  *  checks carry `parseDatabaseView:598-601`'s `database row: field "database" is …`
@@ -1286,7 +1315,7 @@ function parseSamplePair(raw: unknown, where: string): SamplePair {
  *
  *  `at` is type-checked as a string and never parsed as a date. Every time field
  *  in this module is a string (`parseClusterView:146`'s `createdAt`,
- *  `parsePoolerView:218`'s `creationTime`), and `internal/api/dto/events.go:73-81`
+ *  `parsePoolerView:218`'s `creationTime`), and `internal/api/dto/events.go:97-105`
  *  states the rule that makes a malformed one a contract break rather than a
  *  value to normalise: a collector that cannot read a real time omits the row
  *  instead of stamping a guess, so a row whose `at` is not an RFC3339 string did
@@ -1316,13 +1345,21 @@ export function parseEventView(raw: unknown): EventView {
   };
 
   // The remaining three, in the Go struct's order
-  // (`internal/api/dto/events.go:83-106`). `class` and `at` are checked above as
-  // the identity pair, so all five of the non-`omitempty` tags are still checked —
+  // (`internal/api/dto/events.go:107-130`). `class` and `at` are checked above as
+  // the identity pair, so all seven of the non-`omitempty` tags are still checked —
   // the case the docblock is about — and `subject` is in the list even when it is
   // `""`, which is the whole point of that paragraph.
   require("reason", "string");
   require("subject", "string");
   require("detail", "string");
+
+  // The pair R8.4's third amendment makes mandatory: `/events` takes only
+  // ListQuery, so an unfiltered call spans the fleet and every row names its own
+  // cluster (see `parseDatabaseView` for the reasoning in full). Last in the
+  // check order so the message precedence the rejection tests pin does not move:
+  // a row missing `detail` still answers `"detail"`, not the amendment.
+  require("namespace", "string");
+  require("cluster", "string");
 
   return raw as unknown as EventView;
 }
@@ -1517,8 +1554,8 @@ export const SESSION_NOUN: BannerNoun = { one: "session", many: "sessions" };
 export const TAG_NOUN: BannerNoun = { one: "tag", many: "tags" };
 // The three R3.7 rollup pages' nouns. `USER_NOUN` is "user"/"users" rather than
 // "role"/"roles" because the page's title is `routes.ts:253`'s "Users" and the
-// row field is `UserView.userName` (`web/src/api/types.ts:953`); R3.2's `rolname` is the
-// Postgres spelling and `web/src/api/client.ts:771-773` is the record of which one the
+// row field is `UserView.userName` (`web/src/api/types.ts:989`); R3.2's `rolname` is the
+// Postgres spelling and `web/src/api/client.ts:772-774` is the record of which one the
 // product uses where.
 export const DATABASE_NOUN: BannerNoun = { one: "database", many: "databases" };
 export const USER_NOUN: BannerNoun = { one: "user", many: "users" };
@@ -1536,7 +1573,7 @@ export const POOLER_NOUN: BannerNoun = { one: "pooler", many: "poolers" };
 export const ALERT_NOUN: BannerNoun = { one: "alert", many: "alerts" };
 
 // R5.9's noun, added with the page that consumes it (`pages/EventsTimeline.tsx`).
-// `c1acd9e` mirrored the payload — `client.ts:1001`'s `fetchEvents` — without
+// `c1acd9e` mirrored the payload — `client.ts:1004`'s `fetchEvents` — without
 // adding the noun its banner counts, so the page that consumes it had to either
 // import nothing or invent one locally; the docblock above is explicit that
 // adding it here, with the page, is the pattern.
@@ -1594,9 +1631,9 @@ function joinNames(names: readonly string[]): string {
 /** Check `GET /api/v1/search` — R10.17's palette payload.
  *
  *  The fourth named, non-envelope body this file validates, after
- *  `web/src/api/envelope.ts:956` (`parseActiveQueriesResponse`),
- *  `web/src/api/envelope.ts:1003` (`parseTerminateResponse`) and
- *  `web/src/api/envelope.ts:1086` (`parseQueriesResponse`) — and the only one of
+ *  `web/src/api/envelope.ts:982` (`parseActiveQueriesResponse`),
+ *  `web/src/api/envelope.ts:1029` (`parseTerminateResponse`) and
+ *  `web/src/api/envelope.ts:1112` (`parseQueriesResponse`) — and the only one of
  *  the four composed of other answers rather than of rows. The body is the four
  *  routes' payloads beside one another (`internal/api/search.go:125-131`), so
  *  each section is checked by the parser that already serves that route and the

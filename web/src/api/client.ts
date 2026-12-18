@@ -369,7 +369,7 @@ export async function fetchQueries(
     // The one query fixture the contract has, and the params are ignored on this
     // arm exactly as `fetchFleet` ignores them when serving a fleet fixture:
     // R10.12's named states are fleet-side, so there is no named set to choose
-    // between here. The two arms reach `QueryResponse` (web/src/api/types.ts:1059) by
+    // between here. The two arms reach `QueryResponse` (web/src/api/types.ts:1122) by
     // different functions — this one returns the `FIXTURE_QUERIES` constant, which
     // fixtures.ts builds with `toQueriesResponse(apiQueriesJson,
     // apiQueriesJson.pgStatStatements)`, and the http arm parses with
@@ -470,7 +470,7 @@ export type QuerySeriesParams = {
  *  column and the one R10.7's detail chart reuses with a batch of one.
  *
  *  Returns `QuerySeriesEnvelope` — `dto.QuerySeriesEnvelope` verbatim, the
- *  alias over `Envelope<QuerySeries>` (web/src/api/types.ts:716), not a re-typed copy of
+ *  alias over `Envelope<QuerySeries>` (web/src/api/types.ts:728), not a re-typed copy of
  *  it — because the route serves the generic envelope and the alias is its
  *  published name on both sides. `points` is `[]` and never null (R8.3):
  *  `parseEnvelope(json, parseQuerySeries)` is what enforces it, since
@@ -524,7 +524,7 @@ export async function fetchQuerySeries(
  *  `QueryListParams`. Structurally the two are identical today, and aliasing them
  *  would make the queries route's shape the contract for this one: the pair
  *  drifts the first time either route gains a param, and the two routes' `sort`
- *  key sets already differ (this route's entry lists all eighteen of TagView's
+ *  key sets already differ (this route's entry lists all twenty of TagView's
  *  json tags as sort keys where the queries entry curates a subset), so one
  *  shared type would be a stricter contract than one of the two published ones.
  *  `limit` is passed through unclamped for R8.10's reason, stated in full on
@@ -582,7 +582,7 @@ export async function fetchTags(
  *  for not sharing with `QueryListParams`: the routes' `sort` vocabularies
  *  differ. This route accepts the seven keys `poolersQuerySpec` lists
  *  (`internal/api/poolers.go:107` — namespace, name, cluster, type, poolMode,
- *  phase, instances) where tags' entry lists eighteen, so one shared type would
+ *  phase, instances) where tags' entry lists twenty, so one shared type would
  *  be a stricter contract than either published one. `limit` passes through
  *  unclamped for R8.10's reason, stated on `QueryListParams`. */
 export type PoolersParams = {
@@ -711,8 +711,8 @@ export async function terminateSession(
  *  The first of three dimensions.go fetchers, and the last published list route
  *  to get one. The route has had a Go handler since `0147824`, a document entry
  *  since the r8.2-catalogue listed it, and `x-status: implemented` since the
- *  entry moved up to `paths`; `web/src/api/types.ts:934`
- *  has the row type and `web/src/api/fixtures.ts:152` the fixture — and until this commit
+ *  entry moved up to `paths`; `web/src/api/types.ts:946`
+ *  has the row type and `web/src/api/fixtures.ts:154` the fixture — and until this commit
  *  nothing in this file returned one, so the Databases page had nothing
  *  contract-shaped to call. That is the gap `fetchTags:543` documents for its own
  *  route ("the fetcher lands first so the page has a contract-shaped call to make
@@ -729,9 +729,10 @@ export async function terminateSession(
  *  Params are the route's own eight, `$ref`'d from `components/parameters` and
  *  every one `required: false`, and the reason for a third identical shape is the
  *  reason `fetchPoolers:599` gives for the second: the sort vocabularies differ.
- *  This route's entry lists all ten of the DTO's json tags as sort keys —
- *  `database`, the eight load columns and `lockWaitMs` — where tags' entry lists
- *  eighteen and poolers' seven. `db` is the one param that reads oddly on a
+ *  This route's entry lists all twelve of the DTO's json tags as sort keys —
+ *  `database`, the eight load columns, `lockWaitMs` and the `namespace`/`cluster`
+ *  pair — where tags' entry lists twenty and poolers' seven. `db` is the one param
+ *  that reads oddly on a
  *  by-database rollup, filtering a group-by-database list by database, and it is
  *  there because R8.4's list is uniform across every list route — which is what
  *  lets one param object move between tabs. `limit` passes through unclamped for
@@ -771,7 +772,7 @@ export async function fetchDatabases(
  *  Same shape as `fetchDatabases:750`, which carries the reasoning for the pair:
  *  the generic envelope written inline because `dto` names no `UsersEnvelope`
  *  alias, and a per-route params type because the routes' sort vocabularies
- *  differ — this entry lists all ten of the DTO's json tags, starting at
+ *  differ — this entry lists all twelve of the DTO's json tags, starting at
  *  `userName` (`internal/api/dto/dimensions.go:119`).
  *
  *  The one spelling note worth carrying here, because it is the field a caller
@@ -814,7 +815,7 @@ export async function fetchUsers(
  *  over HTTP, R10.3's Client Addresses tab (`0147824:api/openapi.yaml:2273`).
  *
  *  The third dimensions.go fetcher, same shape as `fetchDatabases:750` and
- *  `fetchUsers:796`; the sort keys are the ten json tags starting at
+ *  `fetchUsers:796`; the sort keys are the twelve json tags starting at
  *  `clientAddress` (`internal/api/dto/dimensions.go:171`).
  *
  *  This is R6.4's (b) — the dimension the entry at `0147824:api/openapi.yaml:2291-2292`
@@ -947,16 +948,16 @@ export async function fetchMetricsSystem(
  *  eight shared parameters with none inlined as required" — because a
  *  fleet-wide request that merges every cluster's events into one time-ordered
  *  stream is a real answer here, and `EventView.subject` is what keeps a merged
- *  row attributable (`internal/api/dto/events.go:92-98`).
+ *  row attributable (`internal/api/dto/events.go:116-122`).
  *
  *  The reason for a fifth per-route shape is the reason `PoolersParams:587`
  *  gives for the second and `DatabasesParams:738` for the third: the routes'
  *  `sort` vocabularies differ, so one shared type would be a stricter contract
  *  than any of the published ones. This route's vocabulary is
  *  `eventsListQuerySpec`'s `Sorts` list (`internal/api/events.go:128-132`) —
- *  exactly the five `EventView` json tags, `class`, `at`, `reason`, `subject`,
- *  `detail`, curated by being the field list — where poolers' spec lists seven
- *  and databases' ten. `sort` stays a plain string for the reason
+ *  exactly the seven `EventView` json tags, `namespace`, `cluster`, `class`,
+ *  `at`, `reason`, `subject`, `detail`, curated by being the field list — where
+ *  poolers' spec lists seven and databases' twelve. `sort` stays a plain string for the reason
  *  `QueryListParams:351` gives: the `Sort` component (`17abc98:api/openapi.yaml:3319`)
  *  is `type: string` with no `enum:`, so an enum here would be stricter than the
  *  published contract, and the route's default (`-at`, newest first, from
@@ -983,7 +984,7 @@ export type EventsParams = {
  *  (`internal/api/events.go:95-98`) — and the TS side declines it anyway, the way
  *  `fetchDatabases:750` declines the one `internal/api/databases.go:74` has: a
  *  TS alias over `Envelope<T>` is a second hand-written copy of R8.4's envelope,
- *  and `Envelope<EventView>` is the definition. `web/src/api/types.ts:788`'s
+ *  and `Envelope<EventView>` is the definition. `web/src/api/types.ts:800`'s
  *  `QuerySeriesEnvelope` is the
  *  one named instance in types.ts and its header gives that same reason for
  *  being an alias rather than a restatement; the newer routes write the generic
@@ -992,9 +993,11 @@ export type EventsParams = {
  *  The fixture arm ignores `params` like every other arm does — one fixture,
  *  `testdata/api/events.json`, five rows, one per `EventClass` — and returns it
  *  with no parsing, which is the arm's general property that `fetchQueries:363`
- *  documents: the constant is the imported JSON, so the fixture arm cannot
- *  disagree with the wire shape while the http arm can. The http arm runs
- *  `parseEnvelope(json, parseEventView)` (`web/src/api/envelope.ts:1295`), which
+ *  documents: the constant is the imported JSON — plus the pair `fixtures.ts`
+ *  fills for R8.4's amendment, the same construction the other four rollup
+ *  fixtures use — so the fixture arm cannot disagree with the wire shape while
+ *  the http arm can. The http arm runs
+ *  `parseEnvelope(json, parseEventView)` (`web/src/api/envelope.ts:1324`), which
  *  is the shortest row parser in that file for the reason its own docblock gives:
  *  `dto.EventView` has no `omitempty` anywhere, so there is no
  *  `requireIfPresent` to call and an absent `subject` is a contract break rather
@@ -1048,7 +1051,7 @@ export type QueryPlansParams = {
  *  `prepare_execute` sample with a plan and one
  *  `unavailable (insufficient table privileges)` `explain` sample with a message
  *  and no plan, which is R3.10's (c) pair. The http arm parses with
- *  `parsePlanSampleView` (`web/src/api/envelope.ts:1365`) rather than casting,
+ *  `parsePlanSampleView` (`web/src/api/envelope.ts:1402`) rather than casting,
  *  for the reason the file header gives. */
 export async function fetchQueryPlans(
   cfg: ClientConfig,
@@ -1112,9 +1115,9 @@ function describeFailure(
  * (`33c8834:api/openapi.yaml:2507`), and the sixteenth fetcher in this file.
  *
  * The only one whose body is not an envelope. The response is `SearchResponse`
- * (`web/src/api/types.ts:1296`): the four envelope types the other routes already serve,
+ * (`web/src/api/types.ts:1359`): the four envelope types the other routes already serve,
  * composed side by side, plus the term the request asked for. Its parser
- * (`web/src/api/envelope.ts:1624`) checks all five keys and throws on a missing one, so a
+ * (`web/src/api/envelope.ts:1661`) checks all five keys and throws on a missing one, so a
  * payload that omits a section is a rejected payload rather than that section quietly
  * becoming an empty list — the `?? []` defect class the palette has no other way to report
  * around.

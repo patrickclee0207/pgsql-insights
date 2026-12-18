@@ -13,7 +13,7 @@
  * `web/src/routes.ts:313`'s `endpoint` is `GET /api/v1/poolers/{ns}/{name}`, and that
  * route answers with `PoolerView` — identity, `spec.pgbouncer.parameters`, pods,
  * `metricsURL`. That is R6.5's panel and nothing else. The DTO carries no
- * numbers, which `../api/fixtures.ts:336-345` documents as R6.2's shape rather than a
+ * numbers, which `../api/fixtures.ts:347-356` documents as R6.2's shape rather than a
  * fixture gap ("the metrics surface's pool identity cannot be derived from the
  * payload the Poolers page renders"), and the ruling at
  * `../../../internal/api/poolers.go:25-26` routes R6.1–R6.3 through the metrics surface
@@ -22,11 +22,11 @@
  * So the page reads a second route: R8.3's `/metrics/system`, whose
  * `x-promql-catalogue` lists the nine pgbouncer families R6.1/R6.2/R6.3 name
  * (`d72e464:api/openapi.yaml:1320-1323` and `d72e464:api/openapi.yaml:1334-1338`).
- * `../api/client.ts:921`'s docblock says so outright — "This is the route the Poolers
+ * `../api/client.ts:922`'s docblock says so outright — "This is the route the Poolers
  * page (R10.11) reads its charts from" — and `fetchPoolers:593` is the
  * one-fetcher-per-route half of R10.1. The two payloads meet only on
  * namespace/cluster/pooler, which is why `seriesFor` matches on those labels and
- * why the fixture's `POOLER_LABELS` (`../api/fixtures.ts:395`) exists at all.
+ * why the fixture's `POOLER_LABELS` (`../api/fixtures.ts:406`) exists at all.
  *
  * One metrics request, not nine. `POOLER_METRICS_QUERY` is a single PromQL
  * selector with a regex `__name__` matcher over the nine families, so the page
@@ -127,7 +127,7 @@ interface PoolerChart {
  *  The order is not a choice. `d72e464:api/openapi.yaml:1320-1323` publishes the four
  *  `pgbouncer_pools_*` families and `d72e464:api/openapi.yaml:1334-1338` the five
  *  `pgbouncer_stats_total_*` ones — R6.2's utilisation set then R6.3's
- *  throughput set — and `../api/fixtures.ts:380-395` builds `FIXTURE_METRICS_SYSTEM`
+ *  throughput set — and `../api/fixtures.ts:391-406` builds `FIXTURE_METRICS_SYSTEM`
  *  from the same two lists in the same order, so the chart set, the catalogue and
  *  the fixture are one inventory written down three ways and checkable against
  *  each other. */
@@ -199,9 +199,9 @@ export const POOLER_METRICS_QUERY: string = `{__name__=~"${POOLER_CHARTS.map(
  *
  *  Three layers of "maybe there is no result here" collapse into one function so
  *  `seriesFor` and the Alerts page read the same rule instead of each writing
- *  their own: `promqlResult` is nullable (`../api/types.ts:1123-1129` — null
+ *  their own: `promqlResult` is nullable (`../api/types.ts:1186-1192` — null
  *  means "not an answer", and the empty case is `result: []`), and `result`
- *  itself is `PromQLSeries[] | number | string` (`../api/types.ts:1150`) because
+ *  itself is `PromQLSeries[] | number | string` (`../api/types.ts:1213`) because
  *  OpenAPI 3.0 cannot tie a property's type to a sibling's value
  *  (`0cced62:api/openapi.yaml:4081-4086`). A `scalar` or `string` answer has no
  *  series to plot, which is what `Array.isArray` decides here — not a type
@@ -228,7 +228,7 @@ export function seriesOf(
  *  3. a lone series with no `__name__` — the published example's shape
  *     (`d72e464:api/openapi.yaml:1258-1262` and
  *     `d72e464:api/openapi.yaml:1378-1383` both omit the label, as
- *     `../api/fixtures.ts:358-363` notes), which a response with exactly one
+ *     `../api/fixtures.ts:369-374` notes), which a response with exactly one
  *     series can be;
  *  4. nothing — an empty array, which the caller renders as the empty line
  *     rather than as a zero.
@@ -630,7 +630,7 @@ export function poolersKey(params: PoolersParams): string {
   return `${params.namespace ?? ""}/${params.cluster ?? ""}`;
 }
 
-/** `fetchPoolers` (`web/src/api/client.ts:599`) and `fetchMetricsSystem` (`../api/client.ts:927`)
+/** `fetchPoolers` (`web/src/api/client.ts:599`) and `fetchMetricsSystem` (`../api/client.ts:928`)
  *  behind R10.22's refetch envelope, as one hook.
  *
  *  One hook for two routes because the requirement is one page: R10.11's charts

@@ -33,6 +33,7 @@ import {
   FIXTURE_METRICS_SYSTEM,
   FIXTURE_EVENTS,
   FIXTURE_SEARCH,
+  FIXTURE_SEARCH_WIRE,
 } from "./fixtures";
 import {
   ApiError,
@@ -86,10 +87,11 @@ import OPENAPI_YAML from "../../../api/openapi.yaml?raw";
 // the two-key body below it, or the three-key one `ae9cc86` produced — has to
 // name the json: the presentation type has already renamed `data` to `queries`.
 import apiQueriesJson from "../../../testdata/api/queries.json";
-// And the same move for R10.17's body, for the reason the comment above gives: two
-// of `SearchResponse`'s four sections have had `data` renamed on the way through
-// `parseSearchResponse`, so the wire body is the json and `FIXTURE_SEARCH` is not.
-import apiSearchJson from "../../../testdata/api/search.json";
+// R10.17's wire body comes from the fixtures file now: the json import used
+// to be named here, and the pair R8.4's third amendment fills into the
+// databases and users sections lives in `FIXTURE_SEARCH_WIRE` — the stub must be
+// the filled wire, because `parseSearchResponse` polices the pair the live
+// arm will police too.
 import * as api from "./client";
 
 describe("resolveConfig", () => {
@@ -1644,7 +1646,7 @@ describe("parseDatabaseView", () => {
 
   it("parses every row the contract fixture ships, and returns them unchanged", () => {
     // All six. The three dimensions.go fixtures are the only place these rows
-    // exist on the TS side, and `web/src/api/types.ts:934`'s annotation on the fixture was,
+    // exist on the TS side, and `web/src/api/types.ts:946`'s annotation on the fixture was,
     // until this parser existed, the only check any of them got.
     expect(rows).toHaveLength(6);
     for (const r of rows) expect(parseDatabaseView(r)).toEqual(r);
@@ -1674,7 +1676,7 @@ describe("parseDatabaseView", () => {
   });
 
   it("requires database, and rejects it typed as a number", () => {
-    // No omitempty on any of the ten tags (dimensions.go:61-73), so absence is a
+    // No omitempty on any of the ten tags (dimensions.go:69-87), so absence is a
     // break — and the key is checked before the require helper runs, because
     // every other message on the row is labelled with it.
     const { database: _dropped, ...rest } = row;
@@ -1766,7 +1768,7 @@ describe("parseUserView", () => {
   });
 
   it("requires userName, the field a caller spells `user` and gets ignored", () => {
-    // dimensions.go:95's tag is `userName`; TagView's `user` is the other
+    // dimensions.go:119's tag is `userName`; TagView's `user` is the other
     // vocabulary's spelling and this parser does not accept it, which is the point
     // of checking the key's name rather than just its type.
     const { userName: _dropped, ...rest } = row;
@@ -1851,7 +1853,7 @@ describe("parseClientAddressView", () => {
   });
 
   it("requires clientAddress, and accepts the empty string R6.4's `local` case makes", () => {
-    // The key is not omitempty (dimensions.go:133), so absence is a break; but a
+    // The key is not omitempty (dimensions.go:171), so absence is a break; but a
     // row whose address is `""` is a legal value, not a malformed one — R6.4's
     // `local`/absent cases are decided by `--pooler-attribution` when the rows are
     // produced, and a parser that required a non-empty string would be a second
@@ -1938,7 +1940,7 @@ describe("parseEventView", () => {
   });
 
   it("accepts the phase-transition row's empty subject and rejects the same row with the key dropped", () => {
-    // The case `internal/api/dto/events.go:44-51` exists to keep, and the reason
+    // The case `internal/api/dto/events.go:48-57` exists to keep, and the reason
     // this parser has no `requireIfPresent` anywhere: `subject: ""` means "the
     // cluster itself" and a missing `subject` means "no subject", so the empty
     // string is a legal value and the absent key a contract break. Every other
@@ -1969,7 +1971,7 @@ describe("parseEventView", () => {
 
   it("rejects each identity field typed as a number, which is not the contract's string", () => {
     // The parser type-checks `at` and never parses it as a date. Every time field
-    // in envelope.ts is a string, and `internal/api/dto/events.go:73-81` gives the
+    // in envelope.ts is a string, and `internal/api/dto/events.go:97-105` gives the
     // reason a malformed one is a contract break rather than a value to normalise:
     // a collector that cannot read a real time omits the row instead of stamping a
     // guess, so a row whose `at` is not a string did not come from the collector.
@@ -2077,7 +2079,7 @@ describe("parsePlanSampleView", () => {
 
   it("rejects the row with `method` or `availability` dropped, naming it by capturedAt", () => {
     // The two remaining fields with no `omitempty` in the Go struct
-    // (web/src/api/envelope.ts:1390-1392). Dropping them from the *available*
+    // (web/src/api/envelope.ts:1427-1429). Dropping them from the *available*
     // row — the one with all seven keys — is the case that matters: a parser that
     // validated only the fields the second row happens to fill passes the test
     // above and fails here, which is R10.22's "the case the requirement names, not
@@ -2094,7 +2096,7 @@ describe("parsePlanSampleView", () => {
 
   it("gives a row with no `capturedAt` the address-less message", () => {
     // Every other message in the parser interpolates `where`
-    // (web/src/api/envelope.ts:1379), which is the capturedAt value, so the field
+    // (web/src/api/envelope.ts:1416), which is the capturedAt value, so the field
     // that supplies the address is checked first and its own failure cannot use
     // it: `plan sample: field "capturedAt" is …`, the noun with no address. A
     // timestamp typed as a number is the same shape — the parser type-checks it
@@ -2111,7 +2113,7 @@ describe("parsePlanSampleView", () => {
 
   it("type-checks the four optional fields without requiring them", () => {
     // `sql`, `plan`, `planHash` and `message` all carry `omitempty`
-    // (web/src/api/envelope.ts:1397-1414), so an absent one is legal — the second
+    // (web/src/api/envelope.ts:1434-1451), so an absent one is legal — the second
     // fixture row proves it by having no plan and no planHash — and a present one
     // must still be the type the contract gives it. `plan` is the one field whose
     // type is not a string, and its check rejects the bare array Postgres's own
@@ -2275,7 +2277,7 @@ describe("fetchSearch", () => {
   const emptyMeta = { total: 0, truncated: false, generatedAt: FIXTURE_GENERATED_AT };
 
   it("puts `q` first in the query string", async () => {
-    stub(apiSearchJson);
+    stub(FIXTURE_SEARCH_WIRE);
     await fetchSearch(http, { q: "gateway", namespace: "ai-api-gateway" });
     // `q` first because it is the route's own parameter and the one a caller reading
     // the URL is looking for; the scope keys follow in the order the fetcher
@@ -2286,7 +2288,7 @@ describe("fetchSearch", () => {
   });
 
   it("sends no `q` at all when the palette has not typed one", async () => {
-    stub(apiSearchJson);
+    stub(FIXTURE_SEARCH_WIRE);
     await fetchSearch(http, {});
     // `search` drops the undefined keys, so the browse-all list is the absence of a
     // parameter rather than an empty one. `?q=` would say the same thing twice —
@@ -2295,7 +2297,7 @@ describe("fetchSearch", () => {
   });
 
   it("returns the parsed corpus for a valid 200", async () => {
-    stub(apiSearchJson);
+    stub(FIXTURE_SEARCH_WIRE);
     // The json the route answers with, through the fetcher's own arm — and the
     // object it agrees with is the fixture the parser built from the same json,
     // which is the property `FIXTURE_ENVELOPE`'s header argues for the file. Each
@@ -2313,7 +2315,7 @@ describe("fetchSearch", () => {
     // fixture arm substitutes the requested term, because no server is there to
     // answer for it. `internal/api/search.go:179` makes the same two moves on the
     // same parameter, so the two agree by construction rather than by luck.
-    stub(apiSearchJson);
+    stub(FIXTURE_SEARCH_WIRE);
     await expect(fetchSearch(http, { q: "tea" })).resolves.toEqual(FIXTURE_SEARCH);
     await expect(fetchSearch(fixture, { q: "tea" })).resolves.toEqual({ ...FIXTURE_SEARCH, query: "tea" });
   });
@@ -2323,7 +2325,7 @@ describe("fetchSearch", () => {
     // absent rather than letting `parseEnvelope` report "expected an Envelope
     // object from the API, got undefined" about an index the caller never named —
     // the `?? []` class, caught at the section the payload omitted.
-    const missing: Record<string, unknown> = { ...apiSearchJson };
+    const missing: Record<string, unknown> = { ...FIXTURE_SEARCH_WIRE };
     delete missing.databases;
     stub(missing);
     const err = await fetchSearch(http, {}).catch((e: unknown) => e);
@@ -2424,7 +2426,7 @@ describe("the fixture payload", () => {
  * `Envelope<Row>`). Neither half reaches the request line: `efdabb3` shipped
  * `terminateSession` building `/api/v1/sessions/48213?...` for a route the
  * contract publishes as `/api/v1/sessions/{pid}/terminate`, and the suite was
- * green because `web/src/api/client.test.ts:1427` asserted the same suffix-less string the
+ * green because `web/src/api/client.test.ts:1429` asserted the same suffix-less string the
  * fetcher built — a fixture pins the body, and the bug was in the URL. A6 found
  * it from the page three commits later; `9790fda` fixed it.
  *
@@ -2605,12 +2607,13 @@ describe("every fetcher path is a contract path", () => {
         }),
     },
     // R10.17's route — the sixteenth fetcher, and the one whose body is the four
-    // sections composed rather than one envelope. `apiSearchJson` for the reason the
-    // import at the top of the file gives: `FIXTURE_SEARCH` has already had `data`
-    // renamed, so it is the parsed body and not the one a stub serves.
+    // sections composed rather than one envelope. `FIXTURE_SEARCH_WIRE` for the
+    // reason the comment at the top of the file gives: `FIXTURE_SEARCH` has
+    // already had `data` renamed, so it is the parsed body and not the one a
+    // stub serves.
     {
       name: "fetchSearch",
-      body: apiSearchJson,
+      body: FIXTURE_SEARCH_WIRE,
       call: () => fetchSearch(http, { q: "gateway" }),
     },
   ];

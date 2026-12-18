@@ -124,7 +124,7 @@ Full text at `1b11199:IMPLEMENTATION.md` §3.5; the short version:
   `docs/implementation/phases/phase-1.md:104` and the 1b half named none, which is `A3's S255`; it
   filed `A3's S265` (major, `web/package.json`: the entry pins "vite 8.3.8" but the manifest declares
   no `vite` — it arrives through `@vitejs/plugin-react ~6.3.0`'s peer `"vite": "^8.0.0"`,
-  `web/package-lock.json:2273`), `A3's S266` (`web/src/api/fixtures.ts:268`/`:321`: two baselines, one blob) and `A3's S267` (major: four numbers for one test count).
+  `web/package-lock.json:2273`), `A3's S266` (`web/src/api/fixtures.ts:279`/`:321`: two baselines, one blob) and `A3's S267` (major: four numbers for one test count).
 - **Toolchain (R10.1)** — react 19.3.1, typescript 5.9.3, vite 8.3.8 (the rolldown-based build:
   `build.rollupOptions` is deprecated there, so the config uses `build.rolldownOptions`), vitest
   4.1.12 pinned with `~` (vitest 5's `engines` exclude node 25, which this machine runs, and a

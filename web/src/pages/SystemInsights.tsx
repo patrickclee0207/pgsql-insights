@@ -8,7 +8,7 @@
  * `/api/v1/insights/system/{metric}` for each tab's series — R8.2's pair, filed
  * at api/x-planned-paths.yaml:147-148. The aggregate half has landed: the
  * handler is A2's and the DTO is `internal/api/dto/system.go`, mirrored in
- * `web/src/api/types.ts:995-1001`. The series half has not — the standing ask
+ * `web/src/api/types.ts:1046-1052`. The series half has not — the standing ask
  * on A1/A2 — and this page is the ruling rendered on both sides of that line:
  * the aggregate answers the summary cards and the chart note, and the chart
  * slot waits, sentence-bearing, for a DTO R10.13 forbids a blank plot without.
@@ -41,7 +41,7 @@
  * (`web/src/api/types.ts:165`) — every route returns it, and `Tags.tsx` types
  * an R8.2 route's payload as `Envelope<TagView>` for exactly that reason, so
  * the page's payload is `Envelope<SystemGroupView>`. `FIXTURE_SYSTEM`
- * (`web/src/api/fixtures.ts:185`) is the captured `testdata/api/system.json`,
+ * (`web/src/api/fixtures.ts:193`) is the captured `testdata/api/system.json`,
  * and the fetch falls back to it on the fixture source — the arm every fetcher
  * in `client.ts` has, kept page-local here for the same reason `useTagsFetch`
  * is: the state layer serves the hooks it owns, and this one's payload it hasn't.

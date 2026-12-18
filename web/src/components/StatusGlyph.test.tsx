@@ -290,7 +290,7 @@ describe("Glyph -- the generalised primitive", () => {
  * R4.1's session states (`requirements.md:112`).
  *
  * The health block pins geometry; this block pins the mapping the geometry is
- * keyed on, which is the part with no type behind it — `web/src/api/types.ts:813`
+ * keyed on, which is the part with no type behind it — `web/src/api/types.ts:825`
  * types `status` as a plain `string`, so there is no union for the compiler to
  * check and this table is the only second copy. The two pages that render it
  * (`pages/ActiveQueries.tsx`, `pages/WaitEvents.tsx`) have their own blocks

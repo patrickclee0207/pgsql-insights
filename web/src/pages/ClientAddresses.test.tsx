@@ -12,7 +12,7 @@
  * reports is the pooler's address, not the client's, so a naive rollup collapses
  * every connection into two or three rows and the page is wrong in a way that
  * looks like a short payload rather than a wrong one. The spec resolves it on
- * the *server*, and `client.ts:833`'s docblock states the fetcher's half as
+ * the *server*, and `client.ts:834`'s docblock states the fetcher's half as
  * "the envelope and nothing else: no address parsing, no CIDR grouping, no
  * `local` special case." The page inherits that wording rule, and it is the one
  * thing here a page can violate silently — a `cell` that renders
@@ -178,7 +178,7 @@ describe("ClientAddressesPage — cell", () => {
     //    the server kept apart, which is a second attribution model in the
     //    client and exactly what R6.4 forbids;
     //  - the literal `local`, what a Unix-socket connection yields. Labelling it
-    //    "Unix socket" is the `local` special case `client.ts:833` names.
+    //    "Unix socket" is the `local` special case `client.ts:834` names.
     //
     // All three go through the same assertion so a future `formatAddress()`
     // cannot satisfy the test by handling one of them.
@@ -233,7 +233,7 @@ describe("ClientAddressesPage — the header", () => {
   });
 
   it("offers the five R10.15 presets and patches the URL on change", () => {
-    // `ClientAddressesParams` takes `from`/`to` (`client.ts:822`), so the window
+    // `ClientAddressesParams` takes `from`/`to` (`client.ts:823`), so the window
     // is part of what this page asks for and R10.15's five presets are the only
     // vocabulary for stating one.
     const { onPatch } = renderPage();
@@ -354,7 +354,7 @@ describe("ClientAddressesPage — R10.12's named states", () => {
     // `copyFor` composes the sentence from the response rather than using
     // `CLIENT_ADDRESSES_COPY.partial`'s fixed body, and the noun is the page's
     // own — the sentence counts addresses, not the clusters the fleet's copy
-    // counts. The noun comes from `web/src/api/envelope.ts:1525-1528`'s `CLIENT_ADDRESS_NOUN`
+    // counts. The noun comes from `web/src/api/envelope.ts:1562-1565`'s `CLIENT_ADDRESS_NOUN`
     // (`{one: "client address", many: "client addresses"}`), so "3 client
     // addresses" here is also the assertion that the page passed a noun at all.
     const { container } = renderPage({

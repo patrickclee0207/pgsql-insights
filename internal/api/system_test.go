@@ -56,7 +56,7 @@ var fixtureMetricRE = regexp.MustCompile(`pgsi_[a-z0-9_]+`)
 
 // systemFixturePath is R16.8's named location for this route's contract (repo-root
 // testdata/api/system.json), reached from this package's directory. The same file is the
-// SPA's Vitest fixture (web/src/api/fixtures.ts:183) and the subject of
+// SPA's Vitest fixture (web/src/api/fixtures.ts:191) and the subject of
 // internal/api/dto/system_test.go:128; this is the third consumer.
 const systemFixturePath = "../../testdata/api/system.json"
 

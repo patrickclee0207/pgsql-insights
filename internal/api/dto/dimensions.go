@@ -6,7 +6,7 @@ package dto
 // R3.7 (requirements.md:314) names four per-dimension rollups — "by database, by
 // user, by application name, by client address" — and R10.3 (requirements.md:416)
 // names the four pages that render them: Databases, Users, Tags, Client Addresses.
-// Tags is already served — TagView (queries.go:624), testdata/api/tags.json, read
+// Tags is already served — TagView (queries.go:634), testdata/api/tags.json, read
 // by internal/store/rollups.go:492 — because R3.12's tag page is the same rollup
 // shape wearing R3.12's dimension set. The three structs here are the other three,
 // and R8.2 gives each its own route:
@@ -95,10 +95,10 @@ type DatabaseView struct {
 // vocabularies and what the field names decides which applies. A field naming an
 // R3.12 tag dimension takes the dimension name with the `_name` suffix dropped —
 // application, user, database (`internal/api/dto/queries.go:334`,
-// `internal/api/dto/queries.go:633`); a field naming a column read from
+// `internal/api/dto/queries.go:648`); a field naming a column read from
 // pg_stat_activity or pg_roles takes the column's camelCase form — applicationName,
-// userName, database (`internal/api/dto/sessions.go:101-103`, `internal/api/dto/dimensions.go:63`,
-// `internal/api/dto/dimensions.go:95`). `database` is the one spelling both print,
+// userName, database (`internal/api/dto/sessions.go:101-103`, `internal/api/dto/dimensions.go:71`,
+// `internal/api/dto/dimensions.go:119`). `database` is the one spelling both print,
 // so the divergence stays invisible until the user/application pair. This struct is
 // in the second vocabulary: R3.7's rollup groups on the role as pg_stat_activity
 // reports it, not on a tag dimension, so `userName` is right here and TagView's

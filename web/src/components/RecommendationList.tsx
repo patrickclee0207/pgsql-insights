@@ -5,7 +5,7 @@
  * R7.6 is the requirement that makes a recommendation a contract: "Every
  * recommendation carries: the finding, the evidence (metrics + query
  * fingerprints), the suggested action, and a `confidence` field. Recommendations
- * the data cannot support are suppressed, not guessed." `dto/queries.go:693-701`
+ * the data cannot support are suppressed, not guessed." `dto/queries.go:708-716`
  * draws the consequence out — a recommendation that cannot cite its evidence is
  * not suppressible, because there is nothing to check — and that is why the UI
  * renders the four fields as four labelled parts instead of a sentence a reader
@@ -33,7 +33,7 @@
  *
  * ── confidence, and why it has no colour ──────────────────────────────────
  *
- * `dto/queries.go:718-726` flags the gap this component inherits: R7.6 requires the
+ * `dto/queries.go:733-741` flags the gap this component inherits: R7.6 requires the
  * field and never names its values, R7.1 (the recommender) is post-0.1, so there
  * is no vocabulary to derive a scale from and the type is a bare `string`. The
  * tempting render — a coloured chip, high/medium/low — is exactly what the

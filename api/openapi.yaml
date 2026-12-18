@@ -2280,7 +2280,7 @@ paths:
         this commit moved the entry up to `paths` (the delete-rather-than-mark
         rule every earlier promotion states, and the disjointness R14.7 checks).
 
-        The row is `dto.DatabaseView` (dto/dimensions.go:61): the database
+        The row is `dto.DatabaseView` (dto/dimensions.go:69): the database
         name, the eight embedded LoadColumns and `lockWaitMs`, and nothing
         else. The handler adds no field to it — R3.7's question is "which
         database accounts for the most load", and the DTO answers it with
@@ -2417,7 +2417,7 @@ paths:
         up to `paths` (the delete-rather-than-mark rule every earlier promotion
         states, and the disjointness R14.7 checks).
 
-        The row is `dto.UserView` (dto/dimensions.go:93), and its dimension key
+        The row is `dto.UserView` (dto/dimensions.go:117), and its dimension key
         is spelled `userName`, not `user`. requirements.md:314's ruling assigns
         a field's spelling by what the field names, and this one names the
         `pg_roles`/`pg_stat_activity` role column — the column-derived
@@ -2542,7 +2542,7 @@ paths:
         delete-rather-than-mark rule every earlier promotion states, and the
         disjointness R14.7 checks).
 
-        The row is `dto.ClientAddressView` (dto/dimensions.go:130). R6.4 is the
+        The row is `dto.ClientAddressView` (dto/dimensions.go:168). R6.4 is the
         row that scopes this dimension's correctness: requirements.md:359
         letters the two places attribution applies to — (a) the R4.1
         active-session list via `SHOW CLIENTS`, and (b) "the **R3.7

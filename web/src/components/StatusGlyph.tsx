@@ -164,7 +164,7 @@ export function StatusChip({ health, size = 10 }: StatusGlyphProps) {
  * `idle in session`, `fast function call`, R4.6\'s `starting`, or a value from
  * a future PG) falls to that arm, which borrows `dash` for the same reason
  * `unknown` borrows it: it is not a state the spec draws, and inventing a third
- * icon would be inventing a spec. `web/src/api/types.ts:813` types `status` as
+ * icon would be inventing a spec. `web/src/api/types.ts:825` types `status` as
  * a plain `string`, not a union, which is why the mapping is a function with a
  * default rather than a `Record` the compiler checks.
  * -------------------------------------------------------------------------- */
@@ -244,7 +244,7 @@ export function SessionStatusChip({ status, blocked = false, size = 10 }: Sessio
  * a cluster", `requirements.md:223`) plus the two answers a rule can give that
  * the requirement does not name: a rule whose `expr` matched nothing is
  * `inactive`, and a rule with no answer at all (`promqlResult: null`,
- * `web/src/api/types.ts:1133-1139`) is `unavailable`. Both are R10.12\'s states
+ * `web/src/api/types.ts:1196-1202`) is `unavailable`. Both are R10.12\'s states
  * applied per row instead of per panel.
  *
  * The colours are Alertmanager\'s own three, drawn from the reserved status

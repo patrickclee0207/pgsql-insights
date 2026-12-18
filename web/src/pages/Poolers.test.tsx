@@ -18,7 +18,7 @@
  * been missed once for being tested only in its easy form: *truncated* and
  * *partial* together. `./ClientAddresses.test.tsx:359-391` carries both that
  * case and the "truncated alone" case; this file carries both too, with the
- * poolers noun, because `POOLER_NOUN` (`../api/envelope.ts:1535`) is what the
+ * poolers noun, because `POOLER_NOUN` (`../api/envelope.ts:1572`) is what the
  * composed sentence counts here and a copy of the fleet's string would pass a
  * test about the wrong noun.
  *
@@ -226,7 +226,7 @@ describe("seriesOf / seriesFor", () => {
   const sent = POOLER_CHARTS[6]!;
 
   it("reads the result array out of the polymorphic `result` field", () => {
-    // `../api/types.ts:1150` types `result` as `PromQLSeries[] | number |
+    // `../api/types.ts:1213` types `result` as `PromQLSeries[] | number |
     // string`; a page that indexes it unconditionally is a page that compiles
     // and crashes on a scalar answer.
     const one: PromQLSeries = { metric: { __name__: waiting.metric }, values: [[1795194720, "1"]] };
@@ -758,7 +758,7 @@ describe("usePoolersFetch — the R10.22 envelope (S96/S97)", () => {
     // R10.22's rule: a failed *refresh* over a good frame is ready-with-a-banner,
     // not an error screen replacing a table that still has data in it. The
     // payload asserted is the one from the first load, and `error` is the
-    // `ApiError`'s own line (`../api/client.ts:964`'s `super(message)`), which is
+    // `ApiError`'s own line (`../api/client.ts:965`'s `super(message)`), which is
     // what the page renders in its banner — a hook that stringified the error
     // object would say `[object Object]` here (the R16.8 half).
     const hold = holdFetch();

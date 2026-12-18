@@ -128,7 +128,9 @@ export const FIXTURE_QUERY_PLANS: Envelope<PlanSampleView> = apiQueryPlansJson;
 export const FIXTURE_QUERY_SERIES = apiQuerySeriesJson as QuerySeriesEnvelope;
 
 /** GET /api/v1/insights/tags — R3.12's dimensions with R3.7's rollup. Three
- *  tags: a full comment, no comment at all, and a partial one. */
+ *  tags: a full comment, no comment at all, and a partial one. Each row names
+ *  its own namespace and cluster (R8.4's third amendment); `tags.json` carries
+ *  the pair, so the import is the whole fixture. */
 export const FIXTURE_TAGS: Envelope<TagView> = apiTagsJson;
 
 /** GET /api/v1/active-queries — R4.1's sessions and scorecard plus R4.4's
@@ -152,16 +154,22 @@ export const FIXTURE_TERMINATE_SESSION: TerminateResponse = apiSessionsTerminate
  *  `loadByTotalTime` column sums to exactly 100.0: the dimension partitions the query
  *  population, which is the invariant the by-user and by-client-address fixtures share
  *  and `tags.json` deliberately does not (its rows overlap, so it sums to 241.1).
- *  Assigned, not cast: the same one-line drift check `FIXTURE_ENVELOPE` is. */
+ *  Assigned, not cast: the same one-line drift check `FIXTURE_ENVELOPE` is. Each
+ *  row names its own namespace and cluster (R8.4's third amendment) and
+ *  `databases.json` carries the pair. */
 export const FIXTURE_DATABASES: Envelope<DatabaseView> = apiDatabasesJson;
 
 /** GET /api/v1/insights/users — R3.7's by-user rollup. Five rows, same 100.0
- *  partition invariant. */
+ *  partition invariant, each naming its own namespace and cluster
+ *  (R8.4's third amendment) out of `users.json`. */
 export const FIXTURE_USERS: Envelope<UserView> = apiUsersJson;
 
 /** GET /api/v1/insights/client-addresses — R3.7's by-client-address rollup, the
  *  surface R6.4's (b) names for the pooler-attribution fix. Three rows, all real
- *  client IPs (10.44.0.51, 10.44.1.19, 10.44.2.7) and no `local` row. */
+ *  client IPs (10.44.0.51, 10.44.1.19, 10.44.2.7) and no `local` row. Each row
+ *  names its own namespace and cluster (R8.4's third amendment); the addresses
+ *  are not derivable from the cluster list — its pod IPs are 10.42.x — so the
+ *  pair comes from `client-addresses.json` rather than from a lookup. */
 export const FIXTURE_CLIENT_ADDRESSES: Envelope<ClientAddressView> = apiClientAddressesJson;
 
 /** GET /api/v1/poolers — R8.2's pgbouncer poolers, flattened out of the cluster
@@ -190,18 +198,21 @@ export const FIXTURE_SYSTEM: Envelope<SystemGroupView> = apiSystemJson;
  *  `EventClass`, newest first, and `meta.total: 5` equal to `data.length` — the
  *  pairing every envelope fixture is asserted on rather than trusted. Assigned,
  *  not cast: the same one-line drift check `FIXTURE_ENVELOPE` is, so a json tag
- *  renamed on `dto.EventView` (internal/api/dto/events.go:60) fails the typecheck here. The Go
+ *  renamed on `dto.EventView` (internal/api/dto/events.go:78) fails the typecheck here. The Go
  *  side byte-compares the same file in `TestEventsRowJSONMatchesFixture`
  *  (`internal/api/events_test.go:236`), which is the TS-side and Go-side pair
  *  R16.8 asks for: the fixture cannot be shaped differently from the API on
  *  either side.
  *
  *  The `phase-transition` row carries `"subject": ""`, and that empty string is
- *  the reason this fixture has five keys on every row where the other envelopes
- *  have optional ones: `internal/api/dto/events.go:44-51` says an omitted `subject` and an
- *  empty one are different answers, and importing the file rather than typing a
- *  literal is what keeps the TS copy from dropping the one that looks
- *  redundant. */
+ *  the reason the file keeps the key on every row where the other envelopes have
+ *  optional ones: `internal/api/dto/events.go:48-57` says an omitted `subject`
+ *  and an empty one are different answers. The `(namespace, cluster)` pair
+ *  R8.4's third amendment makes mandatory arrives with `events.json` itself —
+ *  `postgres`/`pgs-db` on every row, the namespace the route's own tests use
+ *  (`internal/api/events_test.go:304`) — so this fixture is the import and not a
+ *  copy of it, and importing the file rather than typing a literal is what keeps
+ *  the TS copy from dropping the key that looks redundant. */
 export const FIXTURE_EVENTS: Envelope<EventView> = apiEventsJson;
 
 
@@ -360,7 +371,7 @@ export const FIXTURE_UNAVAILABLE: FleetResponse =
  *  (`internal/api/promql.go:98`) without updating this object and the typecheck
  *  fails; hand `client.test.ts` a malformed one and `parsePromQLQueryResponse`
  *  throws. `value` stays the string `"0.4182"` rather than a number for the
- *  reason `types.ts:1188-1196` gives: Prometheus renders sample values as
+ *  reason `types.ts:1251-1259` gives: Prometheus renders sample values as
  *  strings and a float loses the distinction between `"1.5"` and
  *  `"1.5000000000000002"`. */
 export const FIXTURE_METRICS_QUERY: PromQLQueryResponse = {
@@ -382,7 +393,7 @@ export const FIXTURE_METRICS_QUERY: PromQLQueryResponse = {
 
 /** The pgbouncer label set every pooler series carries: the pooler's own
  *  identity plus the two pool dimensions R6.1 keys the `pools_*` families by
- *  (`database`, `user` — `types.ts:1173-1175` lists them).
+ *  (`database`, `user` — `types.ts:1236-1238` lists them).
  *
  *  The pair is the fixture's own, and it has to be: `PoolerView`
  *  (`testdata/api/poolers.json`) describes the *pooler* — its mode, its
@@ -426,7 +437,7 @@ function poolerSeries(name: string, end: number, values: readonly string[]): Pro
  *  *charts*, and a chart needs a range, so this fixture is the range form of the
  *  same shape: `resultType: matrix`, and each series carries `values` instead of
  *  `value` — the pairing `TestPromQLSeriesMarshalsPerResultType` pins on the Go
- *  side and `types.ts:1177-1183` mirrors.
+ *  side and `types.ts:1240-1246` mirrors.
  *
  *  Nine series, and the nine are not a free choice: they are the four
  *  `pgbouncer_pools_*` families the route's own `x-promql-catalogue` lists at
@@ -494,7 +505,7 @@ function promqlVector(labels: Record<string, string>, at: number, value: string)
 
 /** The empty answer — a rule whose `expr` matched nothing.
  *
- *  `types.ts:1133-1139` is unusually explicit that this is not `null`: a
+ *  `types.ts:1196-1202` is unusually explicit that this is not `null`: a
  *  successful query that matched nothing answers with `resultType` plus an empty
  *  result array, and `null` means "not an answer". R10.26's inactive state is
  *  the empty array, and its unavailable state is the null. */
@@ -547,7 +558,7 @@ const ALERT_INACTIVE: readonly string[] = [
 ];
 
 /** The one rule with no answer at all: `promqlResult: null`, which
- *  `types.ts:1133-1139` reserves for "not an answer" (an ErrorBody is what the
+ *  `types.ts:1196-1202` reserves for "not an answer" (an ErrorBody is what the
  *  route really returns in that case, and `parseErrorBody` is what parses it).
  *  R10.12's unavailable state, per row. */
 const ALERT_UNAVAILABLE: readonly string[] = ["PGSIAPILatencyHigh"];
@@ -578,10 +589,12 @@ export const FIXTURE_ALERT_METRICS: Record<string, PromQLQueryResponse> = {
  *  The one fixture here whose body is not a single envelope, and the reason it is
  *  the last one in the file rather than filed with the routes it is made of.
  *
- *  The annotation reaches the JSON through `searchWire` and not through the
- *  export, which is how `FIXTURE_QUERIES` gets its check too — `toQueriesResponse`'s
- *  first parameter is `Envelope<QueryView>`, and a builder's *declared return
- *  type* would have voided the annotation on the fixture itself. So `searchWire`
+ *  The annotation reaches the JSON through the exported `FIXTURE_SEARCH_WIRE` and
+ *  not through `FIXTURE_SEARCH`, which is how `FIXTURE_QUERIES` gets its check too —
+ *  `toQueriesResponse`'s first parameter is `Envelope<QueryView>`, and a builder's
+ *  *declared return type* would have voided the annotation on the fixture itself.
+ *  The wire is exported so `client.test.ts` can stub the http arm with the same
+ *  JSON the parser is built from. So `FIXTURE_SEARCH_WIRE`
  *  names the wire shape by hand and the compiler is what checks it: rename
  *  `json:"query"` in `search.go`, or `data`/`meta` in any of the four dto files,
  *  and `make typecheck-web` fails here. `queries` is an intersection because the
@@ -593,8 +606,10 @@ export const FIXTURE_ALERT_METRICS: Record<string, PromQLQueryResponse> = {
  *  `ai-api-gateway/rev-proxy-pg` cluster, the `gateway` database, the `gateway`
  *  user and two fingerprints from that cluster. So `truncated` is `false` in all
  *  four metas, no section is a truncation note, and the per-kind cap
- *  (`DEFAULT_SEARCH_OPTIONS.perKind`) is never what a test is looking at. */
-const searchWire: {
+ *  (`DEFAULT_SEARCH_OPTIONS.perKind`) is never what a test is looking at. The
+ *  `databases` and `users` sections carry the pair R8.4's third amendment makes
+ *  mandatory, and `search.json` carries it there too. */
+export const FIXTURE_SEARCH_WIRE: {
   query: string;
   clusters: Envelope<ClusterView>;
   databases: Envelope<DatabaseView>;
@@ -605,4 +620,4 @@ const searchWire: {
 /** R10.17's corpus, through the parser the live arm runs — the fixture and the
  *  wire answer the same way, which is the property `FIXTURE_ENVELOPE`'s header
  *  argues for the whole file. */
-export const FIXTURE_SEARCH: SearchResponse = parseSearchResponse(searchWire);
+export const FIXTURE_SEARCH: SearchResponse = parseSearchResponse(FIXTURE_SEARCH_WIRE);

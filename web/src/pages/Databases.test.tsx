@@ -150,7 +150,7 @@ describe("DatabasesPage — the table (R10.3's seventh page)", () => {
       ).toBe(true);
     }
     // And the column list is the type's field list: `DatabaseView` is
-    // `LoadColumns`' eight + `database` + `lockWaitMs` (`api/types.ts:946`), so
+    // `LoadColumns`' eight + `database` + `lockWaitMs` (`api/types.ts:971`), so
     // ten is the number the DTO says and the number a rename can break.
     expect(DATABASE_COLUMNS).toHaveLength(10);
     expect(new Set(DATABASE_COLUMNS.map((c) => c.key)).size).toBe(10);
@@ -203,7 +203,7 @@ describe("DatabasesPage — the header", () => {
   });
 
   it("offers the five R10.15 presets and patches the URL on change", () => {
-    // `DatabasesParams` takes `from`/`to` (`client.ts:737`), so the window is
+    // `DatabasesParams` takes `from`/`to` (`client.ts:738`), so the window is
     // part of what this page asks for and R10.15's five presets are the only
     // vocabulary for stating one.
     const { onPatch } = renderPage();

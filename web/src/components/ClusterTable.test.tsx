@@ -81,7 +81,7 @@ const freeidp = rows.find((r) => r.namespace === "freeidp") as FleetRow;
  *  no source that can answer — live-probe Finding 1), so the *populated* half of
  *  the four metric columns has no fixture. It is built here rather than in
  *  `fixtures.ts` because `metrics` is a presentation field, not a wire one
- *  (`web/src/api/types.ts:1054`), and the numbers below are chosen to be exactly
+ *  (`web/src/api/types.ts:1117`), and the numbers below are chosen to be exactly
  *  representable so the formatter assertions can't fail on rounding: 1234 not
  *  1234.5, 71.5 not 71.25. */
 const MEASURED: ClusterMetrics = {
@@ -297,7 +297,7 @@ describe("renderCell", () => {
     expect(td.textContent).toBe(formatTimestamp(gateway.observedAt, { withZone: false }));
     expect(td.getAttribute("title")).toBe(formatTimestamp(gateway.observedAt, { withZone: true }));
     // The value is the envelope's `meta.generatedAt` denormalised onto the row
-    // (`web/src/api/envelope.ts:1271`), not a per-cluster timestamp — the
+    // (`web/src/api/envelope.ts:1300`), not a per-cluster timestamp — the
     // cluster's own is `createdAt`.
     expect(gateway.observedAt).toBe(FIXTURE_GENERATED_AT);
   });

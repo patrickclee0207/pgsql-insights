@@ -35,7 +35,7 @@
  * are fetched "using R9.11's rules", so the page cannot invent a shorter list,
  * and `ALERT_RULES` below is that file transcribed field-for-field: each entry's
  * comment carries the yaml line it came from, so the table is checkable against
- * the chart by reading it. `../api/fixtures.ts:510`'s `FIXTURE_ALERT_METRICS` is
+ * the chart by reading it. `../api/fixtures.ts:521`'s `FIXTURE_ALERT_METRICS` is
  * keyed by the same sixteen names, and the two sets are equal — eleven rules with
  * a sample, four answering `result: []`, one with no answer at all.
  *
@@ -50,7 +50,7 @@
  * ── firing, pending, and the clock ──────────────────────────────────────────
  *
  * R10.26 names two states and the fixture names the rule that produces them
- * (`../api/fixtures.ts:458-463`): Alertmanager's own — a rule must hold for its
+ * (`../api/fixtures.ts:469-474`): Alertmanager's own — a rule must hold for its
  * `for` before it fires. `deriveAlertState` implements exactly that, on the
  * sample's timestamp and a `now` the caller supplies, so the split is a pure
  * function of the payload and a test can pin it by passing the fixture's own
@@ -118,7 +118,7 @@ export interface AlertRule {
  *  Transcribed from `../../../chart/templates/prometheusrule.yaml`; every entry's
  *  comment carries the yaml line it came from, so the table can be checked
  *  against the chart by reading one column. The fixture's
- *  `../api/fixtures.ts:510` table has an answer for each of these sixteen names
+ *  `../api/fixtures.ts:521` table has an answer for each of these sixteen names
  *  and for no others. */
 export const ALERT_RULES: readonly AlertRule[] = [
   // PGSINotScraped — `../../../chart/templates/prometheusrule.yaml:52`, group pgsi.critical, `for: 10m`
@@ -298,7 +298,7 @@ export interface AlertsResponse {
 /** The rule's sample, and the three ways a rule can have none.
  *
  *  `undefined` — there is no answer (`promqlResult: null`,
- *  `../api/types.ts:1123-1129`, or no entry at all for the rule);
+ *  `../api/types.ts:1186-1192`, or no entry at all for the rule);
  *  `null` — there is an answer with no sample (`result: []`), which the same
  *  docblock reserves for "the query matched nothing";
  *  a `SamplePair` — the reading to date the rule from.
@@ -306,7 +306,7 @@ export interface AlertsResponse {
  *  The two absences are different values because they mean different things and
  *  render as different states, and collapsing them is how an unavailable rule
  *  ends up looking like an inactive one. A `scalar`/`string` `result`
- *  (`../api/types.ts:1150`) has no sample and is not an answer, so it joins the
+ *  (`../api/types.ts:1213`) has no sample and is not an answer, so it joins the
  *  first group rather than becoming a fourth case. */
 function sampleOf(answer: PromQLQueryResponse | undefined): SamplePair | null | undefined {
   if (answer === undefined || answer.promqlResult === null) return undefined;
@@ -315,7 +315,7 @@ function sampleOf(answer: PromQLQueryResponse | undefined): SamplePair | null | 
   const first = result[0];
   if (first === undefined) return null;
   // `value` is a vector's sample, `values` a matrix's; both are optional on
-  // `PromQLSeries` (`../api/types.ts:1232-1246`) so that one type serves both
+  // `PromQLSeries` (`../api/types.ts:1295-1309`) so that one type serves both
   // result types. A series with neither is not an answer.
   return first.value ?? first.values?.[0] ?? undefined;
 }
@@ -323,7 +323,7 @@ function sampleOf(answer: PromQLQueryResponse | undefined): SamplePair | null | 
 /** R10.26's firing/pending split, plus the two states it does not name.
  *
  *  Alertmanager's rule, and the one the fixture documents at
- *  `../api/fixtures.ts:458-463`: a rule must hold for its `for` before it fires.
+ *  `../api/fixtures.ts:469-474`: a rule must hold for its `for` before it fires.
  *  The sample's timestamp is when the condition became true, so a sample older
  *  than `now - for` has held (firing) and a newer one has not (pending).
  *
@@ -365,7 +365,7 @@ export function alertViewFor(
 /** Every rule in `ALERT_RULES`, judged against the answers the fetch returned.
  *
  *  Iterates the rule list and looks the answer up, not the other way round, for
- *  the reason `../api/fixtures.ts:512-516` gives: a rule with no answer renders
+ *  the reason `../api/fixtures.ts:523-527` gives: a rule with no answer renders
  *  as `unavailable` instead of disappearing from the table, so the list the page
  *  shows is always R9.11's list and a gap is visible. */
 export function buildAlerts(
@@ -376,7 +376,7 @@ export function buildAlerts(
 }
 
 /** The instant the fixture's answers are judged at: `FIXTURE_GENERATED_AT`, the
- *  epoch `../api/fixtures.ts:458-463` says the whole alert table is anchored to.
+ *  epoch `../api/fixtures.ts:469-474` says the whole alert table is anchored to.
  *  Passing anything else makes the fixture's firing/pending split move. */
 export const FIXTURE_ALERT_NOW: string = FIXTURE_GENERATED_AT;
 
@@ -665,7 +665,7 @@ export function alertQueryFor(
   };
 }
 
-/** `fetchMetricsQuery` (`../api/client.ts:899`) sixteen times behind R10.22's
+/** `fetchMetricsQuery` (`../api/client.ts:900`) sixteen times behind R10.22's
  *  refetch envelope.
  *
  *  One `Promise.all` over `ALERT_RULES`, so the sixteen queries are one

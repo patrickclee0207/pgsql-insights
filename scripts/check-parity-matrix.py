@@ -986,14 +986,14 @@ dump(path_bad, lambda f, n, kind, msg: f"  {f}:{n} [{kind}] {msg}")
 # drops with it, so the table drains instead of growing.
 CODE_CITE_BASELINE = {
     # api/openapi.yaml's (0, 1, 0) row drained: its one ambiguous cite now resolves.
-    "scripts/cardinality-check.py": (1, 0, 0),
+    # scripts/cardinality-check.py: (1, 0, 0) row drained; measured (0, 0, 0) 2026-12-18.
     # scripts/check-parity-matrix.py: (0, 1, 0) drained -- the :694 cite now names its package.
     "scripts/recrawl-cites.py": (0, 0, 2),
-    "web/src/pages/Alerts.test.tsx": (2, 0, 0),
-    "web/src/pages/Alerts.tsx": (3, 0, 0),
-    "web/src/pages/EventsTimeline.test.tsx": (4, 0, 0),
-    "web/src/pages/Poolers.test.tsx": (2, 0, 0),
-    "web/src/pages/Poolers.tsx": (4, 0, 0),
+    # web/src/pages/Alerts.test.tsx: (2, 0, 0) row drained; measured (0, 0, 0) 2026-12-18.
+    # web/src/pages/Alerts.tsx: (3, 0, 0) row drained; measured (0, 0, 0) 2026-12-18.
+    # web/src/pages/EventsTimeline.test.tsx: (4, 0, 0) row drained; measured (0, 0, 0).
+    # web/src/pages/Poolers.test.tsx: (2, 0, 0) row drained; measured (0, 0, 0) 2026-12-18.
+    # web/src/pages/Poolers.tsx: (4, 0, 0) row drained: this commit's POOLER_LABELS cite.
 }
 
 def _code_counts(bad, amb, unres):
@@ -1075,7 +1075,7 @@ dump(ug_new, lambda f: f"  {f}: {ug_actual.get(f, 0)} unrevved vs {UNREVVED_GENE
 # 11 of them failing across 9 (message, path) keys, and the table below is that measurement
 # generated from the tier's own output rather than hand-written. The classes, from the same run:
 # start-line-blank (27e1a45's checker cites at :1284 and :1295, 16a2ee5's finding-index cite,
-# 7dfd6e2's finding-index cite, 10d0021's server.go cite, 0628717's client.test.ts:1286 -- whose
+# 7dfd6e2's finding-index cite, 10d0021's server.go cite, 0628717's client.test.ts:1288 -- whose
 # claim spans :1286-1288 -- and client.ts:426): the message quotes the pre-change line and the
 # commit deletes it, so the number is right at the parent and blank inside the commit, which is
 # the finding rather than a fixable typo -- grading at the writing commit is what makes the

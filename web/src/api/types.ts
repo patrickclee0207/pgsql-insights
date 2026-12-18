@@ -658,8 +658,20 @@ export interface QueryDetailView extends QueryView {
 }
 
 /** One R3.12 tag: the tag's dimensions plus R3.7's load rollup over every query
- *  carrying it. */
+ *  carrying it.
+ *
+ *  `namespace` and `cluster` name the row's own cluster, and both are required:
+ *  R8.4's third amendment — the row-identity rule at `requirements.md:166`, a
+ *  sibling of A3's S398 — puts the pair on a dto row exactly when its route can
+ *  return rows from more than one cluster, and `/insights/tags` takes only
+ *  `ListQuery`, whose namespace and cluster are optional filters, so an
+ *  unfiltered call spans the fleet and every row must name its own cluster. The
+ *  Go fields are non-`omitempty` `string`s, so they are required here — the
+ *  spelling `QueryView` and `SessionView` already carry — not `PoolerView`'s
+ *  optional pair, whose Go side says `omitempty`. */
 export interface TagView extends LoadColumns {
+  namespace: string;
+  cluster: string;
   /** The hash of the tag's dimension set (R3.12's `tag_hash`), and R8.2's path
    *  key for `/insights/tags/{tag_hash}`. 64 lowercase hex, so it is URL-safe
    *  like the fingerprint. */
@@ -936,10 +948,23 @@ export interface TerminateResponse {
 /* ── wire: internal/api/dto/dimensions.go ───────────────────────────────── */
 
 /** One row of `GET /api/v1/insights/databases` — R3.7's by-database rollup, the
- *  row R10.3's Databases page renders. Mirrors `dto.DatabaseView`. */
+ *  row R10.3's Databases page renders. Mirrors `dto.DatabaseView`.
+ *
+ *  `namespace` and `cluster` name the row's own cluster, and both are required:
+ *  R8.4's third amendment — the row-identity rule at `requirements.md:166`, a
+ *  sibling of A3's S398 — puts the pair on a dto row exactly when its route can
+ *  return rows from more than one cluster, and `/insights/databases` takes only
+ *  `ListQuery`, whose namespace and cluster are optional filters, so an
+ *  unfiltered call spans the fleet and every row must name its own cluster. The
+ *  Go fields are non-`omitempty` `string`s, so they are required here — the
+ *  spelling `QueryView` and `SessionView` already carry, after `database` as
+ *  `QueryView` carries them — not `PoolerView`'s optional pair, whose Go side
+ *  says `omitempty`. */
 export interface DatabaseView extends LoadColumns {
   /** `datname`. */
   database: string;
+  namespace: string;
+  cluster: string;
   /** R3.7's lock wait, sourced at rollup level from `pg_locks` +
    *  `pg_stat_activity`. The per-query view has no source for this (see
    *  `LoadColumns`), the rollup does, and that asymmetry is the spec's. */
@@ -947,10 +972,23 @@ export interface DatabaseView extends LoadColumns {
 }
 
 /** One row of `GET /api/v1/insights/users` — R3.7's by-user rollup, the row
- *  R10.3's Users page renders. Mirrors `dto.UserView`. */
+ *  R10.3's Users page renders. Mirrors `dto.UserView`.
+ *
+ *  `namespace` and `cluster` name the row's own cluster, and both are required:
+ *  R8.4's third amendment — the row-identity rule at `requirements.md:166`, a
+ *  sibling of A3's S398 — puts the pair on a dto row exactly when its route can
+ *  return rows from more than one cluster, and `/insights/users` takes only
+ *  `ListQuery`, whose namespace and cluster are optional filters, so an
+ *  unfiltered call spans the fleet and every row must name its own cluster. The
+ *  Go fields are non-`omitempty` `string`s, so they are required here — the
+ *  spelling `QueryView` and `SessionView` already carry, after `userName` as
+ *  `QueryView` carries them after `database` — not `PoolerView`'s optional
+ *  pair, whose Go side says `omitempty`. */
 export interface UserView extends LoadColumns {
   /** `usename`. */
   userName: string;
+  namespace: string;
+  cluster: string;
   /** R3.7's lock wait, sourced at rollup level from `pg_locks` +
    *  `pg_stat_activity`; R3.7 names the database/user level explicitly. */
   lockWaitMs: number;
@@ -960,12 +998,25 @@ export interface UserView extends LoadColumns {
  *  rollup, and one of the two surfaces R6.4 names as in scope for its
  *  pooler-attribution fix ("...and (b) the R3.7 by-client-address rollup, which
  *  Cloud SQL itself models as a separate dimension"). Mirrors
- *  `dto.ClientAddressView`. */
+ *  `dto.ClientAddressView`.
+ *
+ *  `namespace` and `cluster` name the row's own cluster, and both are required:
+ *  R8.4's third amendment — the row-identity rule at `requirements.md:166`, a
+ *  sibling of A3's S398 — puts the pair on a dto row exactly when its route can
+ *  return rows from more than one cluster, and `/insights/client-addresses`
+ *  takes only `ListQuery`, whose namespace and cluster are optional filters, so
+ *  an unfiltered call spans the fleet and every row must name its own cluster.
+ *  The Go fields are non-`omitempty` `string`s, so they are required here — the
+ *  spelling `QueryView` and `SessionView` already carry, after `clientAddress`
+ *  as `QueryView` carries them after `database` — not `PoolerView`'s optional
+ *  pair, whose Go side says `omitempty`. */
 export interface ClientAddressView extends LoadColumns {
   /** `client_addr`. Under `--pooler-attribution=cloudsql` this is the literal
    *  `local` Google renders; under `pgbouncer` it is the real address
    *  `SHOW CLIENTS` maps the backend to. */
   clientAddress: string;
+  namespace: string;
+  cluster: string;
   /** R3.7's lock wait, sourced at rollup level from `pg_locks` +
    *  `pg_stat_activity`. */
   lockWaitMs: number;
@@ -1010,14 +1061,24 @@ export interface SystemGroupView {
 /** One entry of R5.9's events timeline — the row type of `GET /api/v1/events`
  *  (R8.2), mirroring `dto.EventView` (`internal/api/dto/events.go:78`).
  *
- *  Five fields, in the Go order, none of them optional. The Go struct carries no
- *  `omitempty` anywhere and its own header gives the reason
- *  (`internal/api/dto/events.go:44-51`): `subject: ""` means "the cluster
- *  itself" and is a different answer from a missing key, so every field is
- *  present on every row. `envelope.ts`'s `parseEventView` follows from that —
- *  it requires all five and has no `requireIfPresent` to call.
+ *  Seven fields, none of them optional: the `(namespace, cluster)` pair first,
+ *  then the five in the Go order. The Go struct carries no `omitempty` anywhere
+ *  and its own header gives the reason (`internal/api/dto/events.go:48-57`):
+ *  `subject: ""` means "the cluster itself" and is a different answer from a
+ *  missing key, so every field is present on every row. `envelope.ts`'s
+ *  `parseEventView` follows from that — it requires all seven and has no
+ *  `requireIfPresent` to call.
  *
- *  `class` is `string`, not a union of the six values. `internal/api/dto/events.go:32-40`
+ *  The pair names the row's own cluster: R8.4's third amendment — the
+ *  row-identity rule at `requirements.md:166`, a sibling of A3's S398 — puts it
+ *  on a dto row exactly when its route can return rows from more than one
+ *  cluster, and `/events` takes only `ListQuery`, whose namespace and cluster
+ *  are optional filters, so an unfiltered call spans the fleet. The Go fields
+ *  are non-`omitempty` `string`s, so they are required here — the spelling
+ *  `QueryView` and `SessionView` already carry — not `PoolerView`'s optional
+ *  pair, whose Go side says `omitempty`.
+ *
+ *  `class` is `string`, not a union of the six values. `internal/api/dto/events.go:36-44`
  *  declines to re-declare the collector's `EventClass` because a second named
  *  enum over the same six is R16.8's second copy, and the TS mirror declines
  *  for the same reason: a union here would be that copy in the other language,
@@ -1030,6 +1091,8 @@ export interface SystemGroupView {
  *  `PlanSampleView.capturedAt:604`): Go's `time.Time` marshals to RFC3339 and
  *  the mirror keeps the wire spelling rather than inventing a `Date`. */
 export interface EventView {
+  namespace: string;
+  cluster: string;
   /** Which of R5.9's six signal classes the entry is: `phase-transition` (from
    *  S1), `k8s-event` (the S11 payload), `fencing` (a change to the
    *  cnpg.io/fencedInstances annotation), `promotion` (from S4's

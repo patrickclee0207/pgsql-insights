@@ -4,7 +4,7 @@
 // k8s-events (S11)" — written when those were the three left after pooler.go
 // itself, and S10 is not among them. Everything else for S10 shipped long ago:
 // collector.go:125-127 declares SourcePodLogs with a docblock naming this
-// file's flag and requirement, deploy/plain-yaml/all.yaml:107-110 grants
+// file's flag and requirement, deploy/plain-yaml/all.yaml:104-107 grants
 // pods/log:[get,list] under the comment "R5.10: full Postgres logs. Inert while
 // --log-source=off (R12.1)", and requirements.md:134 is the row. The collector
 // was the one piece missing.
@@ -81,7 +81,7 @@ const (
 	LogSourceOff LogSource = "off"
 	// LogSourcePodsLog is the only non-off member R5.10 names: read the pod log
 	// subresource, which is architecture.md:63's S10 row and what
-	// deploy/plain-yaml/all.yaml:107-110 already grants RBAC for.
+	// deploy/plain-yaml/all.yaml:104-107 already grants RBAC for.
 	LogSourcePodsLog LogSource = "pods-log"
 	// DefaultLogSource is R5.10's stated default, in its own words: "(default
 	// off)". Named so the flag's default and this package's notion of the unset

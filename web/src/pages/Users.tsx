@@ -11,12 +11,12 @@
  *
  * ── the field is `userName`, and the page has to be careful about it ────────
  *
- * `api/types.ts:945`'s `UserView` is `LoadColumns` plus `userName` plus
- * `lockWaitMs`. `client.ts:790`'s docblock is the reason this sentence exists at
+ * `api/types.ts:970`'s `UserView` is `LoadColumns` plus `userName` plus
+ * `lockWaitMs`. `client.ts:791`'s docblock is the reason this sentence exists at
  * all: *"the param and the row key are `userName`, not `user`… A caller that
  * passes `{ user: "app" }` to this route sends a param the server ignores."* R3.2
  * (`requirements.md` §3) calls the role `rolname` in Postgres and `userName` in
- * the DTO, and `UsersParams` (`client.ts:785`) takes `userName` — so a page that
+ * the DTO, and `UsersParams` (`client.ts:786`) takes `userName` — so a page that
  * renders `row.user` gets `undefined` rendered as an empty cell, and a page that
  * filters with `{ user: … }` gets an unfiltered answer. Both are silent. This
  * file names the field in its header, uses it in `usersKey` and `cell`, and the
@@ -27,7 +27,7 @@
  * — the same asymmetry `pages/Databases.tsx:18-23` spells out for its own view,
  * and the reason the column is in `ColumnMenu.DEFAULTS.users`: the per-query
  * table cannot answer "which role waits on locks", this one can. No field on
- * `dto.UserView` carries `omitempty` (`api/envelope.ts:638`'s `parseUserView` is
+ * `dto.UserView` carries `omitempty` (`api/envelope.ts:656`'s `parseUserView` is
  * written against that), so there is no missing-field case to render.
  *
  * ── the rest of the page ────────────────────────────────────────────────────
@@ -180,7 +180,7 @@ export function UsersPage(props: UsersPageProps): ReactElement {
 
 /** Breadcrumb, title, the R10.21 stamp, and R10.15's range control.
  *
- *  The range is here because `UsersParams` takes `from`/`to` (`client.ts:783`),
+ *  The range is here because `UsersParams` takes `from`/`to` (`client.ts:784`),
  *  so the window is part of what the page asks for, and R10.15's five presets are
  *  the only vocabulary for stating one. Changing it patches the URL, which
  *  re-derives `params`, which refetches. */
@@ -265,8 +265,8 @@ export function cell(row: UserView, key: string): ReactElement | string {
  *  fleet-wide form to fall back to.
  *
  *  `userName` is the param this page would most plausibly set and does not:
- *  `UsersParams` (`client.ts:785`) declares the eight uniform params and has no
- *  `userName` field at all — the route has one (`client.ts:771-773`'s spelling note
+ *  `UsersParams` (`client.ts:786`) declares the eight uniform params and has no
+ *  `userName` field at all — the route has one (`client.ts:772-774`'s spelling note
  *  is about it), the TS type does not, so there is nothing here to map.
  *  `UrlState` has no per-user filter field either, so adding one would be a
  *  URL-scheme change in a page file rather than an R10.16 change in
@@ -311,7 +311,7 @@ export function usersKey(params: UsersParams): string {
   return `${params.namespace ?? ""}/${params.cluster ?? ""}`;
 }
 
-/** `fetchUsers` (`client.ts:796`) behind R10.22's refetch envelope.
+/** `fetchUsers` (`client.ts:797`) behind R10.22's refetch envelope.
  *
  *  `useTagsFetch`'s body (`pages/Tags.tsx:641`), inlined for the reason the
  *  header gives. The four rules that make a fetch correct rather than merely

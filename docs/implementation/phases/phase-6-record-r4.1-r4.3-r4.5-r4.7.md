@@ -95,7 +95,7 @@ coordinator ruled the 6a/6b split means this commit *"should not touch `phase-6.
 `5f995c6:docs/implementation/phases/phase-6.md:86` still reads `**in-progress (A1)**` and this file is the
 only place A6's R4.1 work is dated. The row flips when A1's half does.
 
-**`status` has no type to switch on.** `web/src/api/types.ts:813` types `SessionView.status` as a
+**`status` has no type to switch on.** `web/src/api/types.ts:825` types `SessionView.status` as a
 plain `string`, so the mapping is a function with a default arm rather than a `Record` the
 compiler checks, and the test's 12-row table is the contract's only second copy. Narrowing the DTO
 field to a union is an A1/A2 change to request, not a local interface to invent, and this proposal

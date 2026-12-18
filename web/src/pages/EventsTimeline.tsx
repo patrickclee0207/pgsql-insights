@@ -5,7 +5,7 @@
  * The route entry is `web/src/routes.ts:332-340` (`page: "events"`, `requirement:
  * "R5.9"`, `endpoint: "GET /api/v1/events"`, `path: "/c/:ns/:name/events"`);
  * `web/src/routes.ts:338`'s `component:` was `null` until this commit. The client mirror landed
- * first — `web/src/api/client.ts:1002` (`fetchEvents`) shipped in `c1acd9e` with
+ * first — `web/src/api/client.ts:1005` (`fetchEvents`) shipped in `c1acd9e` with
  * no page to mount it — so this file is the half that gives the route a body.
  *
  * ── the form, and why it is not a chart ─────────────────────────────────────
@@ -77,11 +77,11 @@
  * ── the rest ────────────────────────────────────────────────────────────────
  *
  * R10.21's stamp is `meta.generatedAt`, labelled, with the absolute UTC on hover —
- * the payload's field, not a per-row one, which is what `web/src/api/types.ts:1021`
+ * the payload's field, not a per-row one, which is what `web/src/api/types.ts:1082`
  * says the envelope's `generatedAt` is for.
  *
  * R10.22's banner comes from `copyFor` (`web/src/components/StatePanel.tsx:912`)
- * with `EVENT_NOUN` (`web/src/api/envelope.ts:1543`), the noun `c1acd9e` left out
+ * with `EVENT_NOUN` (`web/src/api/envelope.ts:1580`), the noun `c1acd9e` left out
  * of the `*_NOUN` list while it added the payload the banner counts.
  *
  * The derivation lives *here*, not in `StatePanel.tsx`: `web/src/components/**` is
@@ -119,7 +119,7 @@ import { clusterPairFrom, windowFrom } from "../components/RollupTable";
  *
  *  The set is closed: `internal/collector/sink.go:184`'s `ValidEventClass`
  *  rejects anything else, so a response cannot carry a seventh value
- *  `web/src/api/types.ts:1038` types the field as `string` rather than a union,
+ *  `web/src/api/types.ts:1101` types the field as `string` rather than a union,
  *  so the renderer still needs an answer for one it does not know. That answer is
  *  `tokenForClass`'s `null`, and `EventRow` falls back to `--series-other`
  *  (`tokens.css:47`, the slot the palette reserves for series 9+) rather than
@@ -127,7 +127,7 @@ import { clusterPairFrom, windowFrom } from "../components/RollupTable";
  *  that fails to render hides the bug. */
 export interface EventClassEntry {
   /** The wire value, spelled identically in Go, on the wire and in the
-   *  document's `enum:` (`web/src/api/types.ts:1021`'s docblock is the record). */
+   *  document's `enum:` (`web/src/api/types.ts:1082`'s docblock is the record). */
   readonly class: string;
   /** R5.9's own words for it (requirements.md:133 lists the five), so the UI and
    *  the requirement never hold two names for one class — R16.8 again. */
@@ -189,7 +189,7 @@ export function countsByClass(env: Envelope<EventView>): Map<string, number> {
  *  the route's own default sort (`internal/api/events.go:130-131`, `-at`).
  *
  *  Sorted here rather than trusted from the server because the fixture arm returns
- *  the file verbatim (`web/src/api/client.ts:1001`'s docblock says the arm cannot
+ *  the file verbatim (`web/src/api/client.ts:1004`'s docblock says the arm cannot
  *  disagree with the wire shape but also does not re-run the server's ORDER BY),
  *  and a timeline whose order is a property of the response rather than of the
  *  page is a timeline a fixture can render wrong. */
@@ -416,7 +416,7 @@ function EventRow({ row }: { row: EventView }): ReactElement {
         {labelForClass(row.class)}
       </span>
       <span className="event-reason">{row.reason}</span>
-      {/* `subject` empty means the cluster itself (`web/src/api/types.ts:1021`'s
+      {/* `subject` empty means the cluster itself (`web/src/api/types.ts:1082`'s
           docblock), which is a real answer and not a missing one — so it renders
           as the cluster, not as an empty cell. */}
       <span className="event-subject">{row.subject === "" ? "cluster" : row.subject}</span>
@@ -528,7 +528,7 @@ export function eventsKey(params: EventsParams): string {
   return `${params.namespace ?? ""}/${params.cluster ?? ""}`;
 }
 
-/** `fetchEvents` (`web/src/api/client.ts:1002`) behind R10.22's refetch envelope.
+/** `fetchEvents` (`web/src/api/client.ts:1005`) behind R10.22's refetch envelope.
  *
  *  `usePoolersFetch`'s body (`Poolers.tsx:654`), inlined for the same reason
  *  `Poolers.tsx:59` gives (`web/src/state/` has no `useEvents` to import). The

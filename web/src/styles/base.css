@@ -1266,7 +1266,7 @@ button.query-link {
   color: var(--text-primary);
 }
 
-/* R7.6 never names the confidence vocabulary (`dto/queries.go:636` flags it), so
+/* R7.6 never names the confidence vocabulary (`dto/queries.go:651` flags it), so
    this is text and not a chip: a chip would freeze an undefined scale and spend
    one of the four reserved status colours on it. */
 .recommendation-confidence {

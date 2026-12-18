@@ -16,7 +16,7 @@
  * four values a row can take — firing, pending, inactive, unavailable — from one
  * fixture, because a fixture that carried only firing rows would leave the
  * `for:` comparison, the empty-result arm and the null-result arm each untested
- * while the suite still went green. `../api/fixtures.ts:458-463` is the table
+ * while the suite still went green. `../api/fixtures.ts:469-474` is the table
  * that pins them; this file is the check that the page reads it the same way.
  *
  * Rendered directly, not through `<App>`, for the reason
@@ -265,7 +265,7 @@ describe("deriveAlertState / alertViewFor", () => {
 
   it("fires when the sample is exactly `for` old", () => {
     // The boundary is `held >= for`, and the fixture's own firing rows sit on it
-    // (`../api/fixtures.ts:471-476`), so the comparison is tested at the value
+    // (`../api/fixtures.ts:482-487`), so the comparison is tested at the value
     // where `>` and `>=` disagree rather than only far from it.
     expect(deriveAlertState(RULE, vector(NOW_EPOCH - 300, "1"), NOW)).toBe("firing");
   });
@@ -288,7 +288,7 @@ describe("deriveAlertState / alertViewFor", () => {
   });
 
   it("treats a scalar answer as no answer", () => {
-    // `../api/types.ts:1150` types `result` as `PromQLSeries[] | number |
+    // `../api/types.ts:1213` types `result` as `PromQLSeries[] | number |
     // string`. A scalar has no sample and is not a rule's reading, so it joins
     // the unavailable group rather than becoming a fourth case.
     expect(deriveAlertState(RULE, { promqlResult: { resultType: "scalar", result: 42 } }, NOW)).toBe(
@@ -413,7 +413,7 @@ describe("AlertsPage — R10.12's named states", () => {
 
   it("renders the fixture as a partial render, not a ready one", () => {
     // The fixture's sixteen rows include one `unavailable` rule
-    // (`../api/fixtures.ts:549-553`), so mounting it exercises R10.22's partial
+    // (`../api/fixtures.ts:560-564`), so mounting it exercises R10.22's partial
     // state and not only the easy `ready` one — the state the charter records as
     // having been missed once, for being tested only in its easy form.
     const { container } = renderPage();

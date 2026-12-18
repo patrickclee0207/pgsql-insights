@@ -24,7 +24,7 @@
  * Plus `tagHash` (R3.12's `tag_hash`, the hash of the dimension set and R8.2's
  * path key) and R3.7's load rollup over every query carrying the tag — the
  * eight `LoadColumns` fields plus `lockWaitMs`, which the rollup has and the
- * per-query row does not (`types.ts:680`).
+ * per-query row does not (`types.ts:692`).
  *
  * The fixture's three rows are exactly the three cases R3.12 allows, and the
  * table renders all eighteen columns so the difference between them is visible
@@ -125,7 +125,7 @@ import { StatePanel, TAGS_COPY, copyFor, deriveTagsPanelState, type FetchPhase }
  *  to — the app's windowed tables all window against one height. */
 const VIEWPORT_HEIGHT = 640;
 
-// The subject's noun for R10.22's banner comes from `api/envelope.ts:1517`
+// The subject's noun for R10.22's banner comes from `api/envelope.ts:1554`
 // (A4's `cdf81c9`, 2026-11-24) — a value import, not the `import type` this
 // file first carried: with `verbatimModuleSyntax: true` a type-only specifier
 // emits no runtime import, so a local `const TAG_NOUN: BannerNoun` annotated
