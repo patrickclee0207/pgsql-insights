@@ -49,18 +49,18 @@
 //
 // # What the read can scope by, and what it cannot
 //
-// api.ListQuery carries six fields; three of them are usable here. namespace and
-// cluster are columns of the table. q.DB is not, and cannot be: dto.EventView has
-// five fields and none of them is a database — dto/events.go:19 is explicit ("
-// Nothing is added: no `id`, no `namespace`, no `cluster`"), and api/events.go:61-63
-// says the same of the route ("EventView has no id, and no scope fields either").
-// So a cluster whose pods serve two databases stores one blob per (pod, collector)
-// and no filter can separate the two databases' events, because the row does not
-// know which database it is about. That is the DTO's gap and not this method's:
-// the moment EventView gains the scope pair, the columns already in the table
-// answer it with no migration. q.Limit is unused for the reason QueryList and
-// Tags give it — R8.10's paging is the handler's, and a source that returned a
-// page makes meta.total report the page size.
+// api.ListQuery carries six fields; two of them are usable here as filters, and
+// both are now on the row as well: namespace and cluster are columns of the table,
+// and A3's S398's sibling ruling in requirements.md moved them onto dto.EventView
+// as the row's key — which is what the read below copies onto every view it
+// returns, from the row's own columns and not from q. q.DB is not usable and cannot
+// be: the row has no database to compare against, so a cluster whose pods serve two
+// databases stores one blob per (pod, collector) and no filter can separate the two
+// databases' events. That is the DTO's gap and not this method's — the ruling gave
+// the row its scope pair and left the database axis where the collector left it, on
+// the query rows, because collector.Event carries no datname to filter on. q.Limit
+// is unused for the reason QueryList and Tags give it — R8.10's paging is the
+// handler's, and a source that returned a page makes meta.total report the page.
 //
 // The window filter runs in Go rather than SQL for the same reason the blob forces
 // everything else to: At lives inside the payload, not in a column. s.window
@@ -238,11 +238,13 @@ func (s *Store) Events(ctx context.Context, q api.ListQuery) ([]dto.EventView, e
 				continue
 			}
 			out = append(out, dto.EventView{
-				Class:   string(e.Class),
-				At:      at,
-				Reason:  e.Reason,
-				Subject: e.Subject,
-				Detail:  e.Detail,
+				Namespace: namespace,
+				Cluster:   cluster,
+				Class:     string(e.Class),
+				At:        at,
+				Reason:    e.Reason,
+				Subject:   e.Subject,
+				Detail:    e.Detail,
 			})
 		}
 	}

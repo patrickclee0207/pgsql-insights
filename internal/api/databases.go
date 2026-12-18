@@ -170,9 +170,9 @@ func pageDatabases(rows []dto.DatabaseView, q DatabasesQuery, now time.Time) Dat
 // compiler cannot catch and the shared pager can.
 //
 // The store method this interface names has landed: internal/store exposes
-// Databases (rollups.go:725), Users (:742) and ClientAddresses (:762), and the
+// Databases (rollups.go:728), Users (:742) and ClientAddresses (:762), and the
 // `var _ api.DatabasesSource = (*Store)(nil)` assertion went in beside them at
-// rollups.go:570 — on the implementing side, for the reason tags.go:22-38 gives:
+// rollups.go:572 — on the implementing side, for the reason tags.go:22-38 gives:
 // internal/store imports internal/api, so an api-side assertion here would cycle.
 // What landed is the method, not the R8.4 pair: it reads the pair off its
 // dimensionRow and sets neither field on the DTO (databases.go:50 names it), so

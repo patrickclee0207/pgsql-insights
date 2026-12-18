@@ -7,7 +7,7 @@ package dto
 // user, by application name, by client address" — and R10.3 (requirements.md:416)
 // names the four pages that render them: Databases, Users, Tags, Client Addresses.
 // Tags is already served — TagView (queries.go:624), testdata/api/tags.json, read
-// by internal/store/rollups.go:490 — because R3.12's tag page is the same rollup
+// by internal/store/rollups.go:492 — because R3.12's tag page is the same rollup
 // shape wearing R3.12's dimension set. The three structs here are the other three,
 // and R8.2 gives each its own route:
 //

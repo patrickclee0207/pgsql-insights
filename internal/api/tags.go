@@ -11,7 +11,7 @@
 //   - testdata/api/tags.json, the R16.8 fixture, which web/src/api/fixtures.ts:115
 //     already imports and annotates `Envelope<TagView>` — the TS side has had a
 //     contract for this route longer than the Go side has had a handler;
-//   - internal/store/rollups.go:490's `Tags(ctx, api.ListQuery) ([]dto.TagView,
+//   - internal/store/rollups.go:492's `Tags(ctx, api.ListQuery) ([]dto.TagView,
 //     error)`, whose header predicted this route's signature: "Envelope[TagView]
 //     means the handler pages it, and every paged list route takes the shared
 //     api.ListQuery — so Tags takes that and returns []dto.TagView. When A2 writes
@@ -158,7 +158,7 @@ type TagsQuery = ListQuery
 
 // parseTagsQuery validates this route's parameters through the shared parser. The
 // route takes all eight shared parameters with none inlined as required: the store
-// filters on namespace, cluster and db each only when present (rollups.go:509-515),
+// filters on namespace, cluster and db each only when present (rollups.go:511-517),
 // so a fleet-wide tags answer is a real answer here, unlike active-queries, where
 // pg_stat_activity is per-instance and the route has to name one cluster to have a
 // subject at all.
@@ -236,7 +236,7 @@ func pageTags(rows []dto.TagView, q TagsQuery, now time.Time) TagsEnvelope {
 // The contract on an implementation is the one QueryList states and rollups.go
 // follows: return the rows that match q's scope, not a page, because the handler
 // pages them and that is what makes `meta.total` mean R8.4's "matching objects before
-// the page was cut". rollups.go:488 adds the route-specific half — "q.Limit is unused
+// the page was cut". rollups.go:490 adds the route-specific half — "q.Limit is unused
 // for the reason QueryList gives (R8.10's paging is the handler's, and a source that
 // returned a page makes meta.total report the page size)" — so a source that honoured
 // `limit` would be wrong here in a way the compiler cannot catch and the shared pager

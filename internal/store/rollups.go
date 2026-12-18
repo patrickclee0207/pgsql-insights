@@ -442,17 +442,17 @@ type tagRow struct {
 	// get wrong — which is the point of naming the struct the same way.
 	dto.TagView
 
-	// Which cluster the row belongs to. dto.TagView has no namespace/cluster
-	// fields — the tag routes scope by query parameter instead of returning the
-	// scope in the body, the way every R8.2 route does — so these two are not
-	// copied into the DTO. They are here because the row needs them for one thing:
-	// the LoadByTotalTime denominator is per cluster, and without them a tag seen
-	// in two clusters is one summed row with no way to know which cluster's total
-	// to divide by. Grouping by them makes the row's identity the table's PK minus
-	// the bucket, which is the same rule queryListGroupBy follows for the query
-	// table, and it means the same tag in two clusters is two rows with two
-	// correct percentages rather than one row with a number that belongs to
-	// neither.
+	// Which cluster the row belongs to — and, since A3's S398's sibling ruling in
+	// requirements.md gave dto.TagView the pair, which cluster the DTO names too.
+	// view below copies these two onto the view instead of dropping them, which is
+	// what the route's cursor identity needed and what this comment used to call a
+	// deliberate omission ("the tag routes scope by query parameter instead of
+	// returning the scope in the body"). They were here before that for the
+	// LoadByTotalTime denominator, which is per cluster: without them a tag seen in
+	// two clusters is one summed row with no way to know which cluster's total to
+	// divide by. Grouping by them makes the row's identity the table's PK minus the
+	// bucket, which is the same rule queryListGroupBy follows for the query table,
+	// and it means two clusters' tags are two rows with two correct percentages.
 	namespace string
 	cluster   string
 
@@ -472,6 +472,8 @@ type tagRow struct {
 // be missing the one column the spec says is available here and not there".
 func (r tagRow) view(clusterTotal float64) dto.TagView {
 	v := r.TagView
+	v.Namespace = r.namespace
+	v.Cluster = r.cluster
 	v.LoadColumns = queryListRow{
 		calls:        r.calls,
 		totalExecMs:  r.totalExecMs,
@@ -564,8 +566,8 @@ func (s *Store) Tags(ctx context.Context, q api.ListQuery) ([]dto.TagView, error
 // The three assertions the banner above deferred to "that commit": they ride in it,
 // which is the 62740ed shape — the route commit carries its own store-side assertion
 // rather than leaving the store to guess when the api interfaces appear. All three
-// signatures are exactly what the store's own headers predicted (Databases at :725,
-// Users at :742, ClientAddresses at :762, each (context.Context, api.ListQuery)
+// signatures are exactly what the store's own headers predicted (Databases at :728,
+// Users at :747, ClientAddresses at :769, each (context.Context, api.ListQuery)
 // returning its dto view slice), so no SQL in this file moved.
 var _ api.DatabasesSource = (*Store)(nil)
 var _ api.UsersSource = (*Store)(nil)
@@ -578,8 +580,9 @@ var _ api.ClientAddressesSource = (*Store)(nil)
 // version for the three kinds whose key is one column. The scope pair is here for
 // the reason tagRow carries it — the LoadByTotalTime denominator is per cluster and
 // a database seen in two clusters is two rows that must divide by two different
-// totals — and none of it is copied into the three views, none of which has a
-// namespace or cluster field of its own.
+// totals — and it is now the three views' own key too: A3's S398's sibling
+// ruling in requirements.md made the pair mandatory on all three, and each of the
+// three methods below copies it from the row it just scanned.
 type dimensionRow struct {
 	key       string
 	namespace string
@@ -731,6 +734,8 @@ func (s *Store) Databases(ctx context.Context, q api.ListQuery) ([]dto.DatabaseV
 	for _, r := range rows {
 		out = append(out, dto.DatabaseView{
 			Database:    r.key,
+			Namespace:   r.namespace,
+			Cluster:     r.cluster,
 			LoadColumns: r.loadColumns(totals[clusterKey(r.namespace, r.cluster)]),
 			LockWaitMs:  r.lockWaitMs,
 		})
@@ -748,6 +753,8 @@ func (s *Store) Users(ctx context.Context, q api.ListQuery) ([]dto.UserView, err
 	for _, r := range rows {
 		out = append(out, dto.UserView{
 			UserName:    r.key,
+			Namespace:   r.namespace,
+			Cluster:     r.cluster,
 			LoadColumns: r.loadColumns(totals[clusterKey(r.namespace, r.cluster)]),
 			LockWaitMs:  r.lockWaitMs,
 		})
@@ -768,6 +775,8 @@ func (s *Store) ClientAddresses(ctx context.Context, q api.ListQuery) ([]dto.Cli
 	for _, r := range rows {
 		out = append(out, dto.ClientAddressView{
 			ClientAddress: r.key,
+			Namespace:     r.namespace,
+			Cluster:       r.cluster,
 			LoadColumns:   r.loadColumns(totals[clusterKey(r.namespace, r.cluster)]),
 			LockWaitMs:    r.lockWaitMs,
 		})

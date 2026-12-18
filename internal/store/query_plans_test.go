@@ -172,7 +172,7 @@ func fpForSource(t *testing.T, s *Store, namespace, cluster, pod string) string 
 }
 
 // TestStoreImplementsQueryPlansSource is the test-side half of the assertion in
-// query_plans.go's var block — the half events_test.go:95-100 argues for
+// query_plans.go's var block — the half events_test.go:106-111 argues for
 // separately, because a signature that drifts fails the test build and the
 // source-side assertion is the one staticcheck can see.
 func TestStoreImplementsQueryPlansSource(t *testing.T) {

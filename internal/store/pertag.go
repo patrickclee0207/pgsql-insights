@@ -119,7 +119,7 @@ var _ metrics.TagFamily = (*Store)(nil)
 // render that reused a route's query inherits the route's paging and window, and
 // /metrics has no page.
 //
-// bucket_kind = 'minute' is the guard both existing reads carry (rollups.go:507 and
+// bucket_kind = 'minute' is the guard both existing reads carry (rollups.go:509 and
 // :679). schema.go:212 says 'minute' is the only kind anything writes today and the
 // column exists for the kinds §4's ruling (b) has not defined yet, so the predicate
 // costs nothing now and stops a future hour-kind row from double-counting every

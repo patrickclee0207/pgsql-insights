@@ -34,7 +34,7 @@ import (
 const fixturePromQL = `sum by (pod) (rate(node_cpu_seconds_total{mode!="idle"}[5m])) * 100`
 
 // TestSystemSeriesTableColumns pins the two tables the schema promises against the
-// column lists the SQL statements use — the check events_test.go:110 makes for
+// column lists the SQL statements use — the check events_test.go:121 makes for
 // event_current, extended to the pair R5.8 adds.
 func TestSystemSeriesTableColumns(t *testing.T) {
 	s := openMem(t, seriesNow)

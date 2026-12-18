@@ -116,7 +116,7 @@ import (
 
 // The contract this file exists to satisfy, asserted rather than implied.
 // api/query_plans.go:112 is the interface; the test-side twin of the assertion is
-// TestStoreImplementsQueryPlansSource, for the reason events_test.go:95-100 gives
+// TestStoreImplementsQueryPlansSource, for the reason events_test.go:106-111 gives
 // (a signature that drifts fails the test build, and the source-side assertion is
 // the one staticcheck can see).
 var _ api.QueryPlansSource = (*Store)(nil)

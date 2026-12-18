@@ -507,11 +507,11 @@ func TestTags(t *testing.T) {
 		}
 		return out
 	}
-	// oneTag asks with q and returns the single row for the given dimensions.
-	// The scope filter is what names the row: TagView carries no namespace or
-	// cluster of its own, so keying a map by dim_hash collapses one tag's
-	// per-cluster rows into whichever the query returned last — the exact shape
-	// the per-cluster denominator test is about.
+	// oneTag asks with q and returns the single row for the given dimensions. The
+	// scope filter is what names the row: one tag has one dim_hash, so keying by
+	// that alone collapses its per-cluster rows into whichever the query returned
+	// last — the exact shape the per-cluster denominator test is about, and the
+	// reason the view now carries the pair beside the hash.
 	oneTag := func(q api.ListQuery, d Dimensions) dto.TagView {
 		t.Helper()
 		var found []dto.TagView
@@ -540,6 +540,9 @@ func TestTags(t *testing.T) {
 
 	t.Run("the window's minutes are summed into one row", func(t *testing.T) {
 		got := oneTag(api.ListQuery{Cluster: "pg"}, t1)
+		if got.Namespace != "prod" || got.Cluster != "pg" {
+			t.Errorf("namespace/cluster = %q/%q, want prod/pg", got.Namespace, got.Cluster)
+		}
 		// b0 and b1 summed: 10+5 calls, 50+25 ms, 20+10 cpu, 5+1 io, 100+50 rows.
 		if got.LoadColumns.TimesCalled != 15 || !sameFloat(got.LoadColumns.TotalExecTimeMs, 75) {
 			t.Errorf("load = %d calls / %v ms, want 15 calls / 75 ms (two minutes summed)",
@@ -914,6 +917,9 @@ func TestDatabases(t *testing.T) {
 		if got.Database != tagDB {
 			t.Errorf("database = %q, want %q", got.Database, tagDB)
 		}
+		if got.Namespace != "prod" || got.Cluster != "pg" {
+			t.Errorf("namespace/cluster = %q/%q, want prod/pg", got.Namespace, got.Cluster)
+		}
 		if got.TimesCalled != 15 || !sameFloat(got.TotalExecTimeMs, 90) {
 			t.Errorf("load = %d calls / %v ms, want 15 calls / 90 ms (two minutes summed)",
 				got.TimesCalled, got.TotalExecTimeMs)
@@ -945,6 +951,11 @@ func TestDatabases(t *testing.T) {
 		if !sameFloat(got.LoadByTotalTime, 100) {
 			t.Errorf("appdb in prod/pg2: loadByTotalTime = %v, want 100 (100 * 50 / 50)",
 				got.LoadByTotalTime)
+		}
+		if got.Namespace != "prod" || got.Cluster != "pg2" {
+			t.Errorf("appdb in prod/pg2: namespace/cluster = %q/%q, want prod/pg2 — the "+
+				"query named no namespace, so echoing the request would answer %q",
+				got.Namespace, got.Cluster, "")
 		}
 		// ledger in prod/pg divides by the same 200 ms and answers 50%, so the two
 		// rows in one cluster sum to 95% and not 145% — the check that the
@@ -1009,6 +1020,9 @@ func TestUsers(t *testing.T) {
 
 	t.Run("the load columns", func(t *testing.T) {
 		got := one(api.ListQuery{Namespace: "prod", Cluster: "pg"}, tagUser)
+		if got.Namespace != "prod" || got.Cluster != "pg" {
+			t.Errorf("namespace/cluster = %q/%q, want prod/pg", got.Namespace, got.Cluster)
+		}
 		if got.TimesCalled != 16 || !sameFloat(got.TotalExecTimeMs, 160) {
 			t.Errorf("load = %d calls / %v ms, want 16 / 160", got.TimesCalled, got.TotalExecTimeMs)
 		}
@@ -1059,6 +1073,9 @@ func TestClientAddresses(t *testing.T) {
 		}
 		if got[0].ClientAddress != tagAddress {
 			t.Errorf("clientAddress = %q, want %q", got[0].ClientAddress, tagAddress)
+		}
+		if got[0].Namespace != "prod" || got[0].Cluster != "pg" {
+			t.Errorf("namespace/cluster = %q/%q, want prod/pg", got[0].Namespace, got[0].Cluster)
 		}
 		if got[0].TimesCalled != 20 || !sameFloat(got[0].TotalExecTimeMs, 160) {
 			t.Errorf("load = %d calls / %v ms, want 20 / 160",

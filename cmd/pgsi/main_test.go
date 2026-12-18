@@ -231,7 +231,7 @@ func TestNewRegistryOverrideNamesAnUnregisteredCollector(t *testing.T) {
 // The seven read-side assertions are the point of the file-store subtest rather
 // than a rounding of it: the store has implemented QueryList, QuerySeries,
 // QueryDetail and Tags since Phase 3, and Databases, Users and ClientAddresses
-// since the rollups landed (`internal/store/rollups.go:570-572` asserts all three
+// since the rollups landed (`internal/store/rollups.go:572-574` asserts all three
 // on *Store), cmd/pgsi has had ten fields to assign them to, and nothing assigned
 // them, so the routes were documented, mounted, tested against a stub, and empty
 // in the binary. Assigning a field whose type the compiler checks is the fix;

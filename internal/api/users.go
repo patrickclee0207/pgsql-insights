@@ -145,9 +145,9 @@ func pageUsers(rows []dto.UserView, q UsersQuery, now time.Time) UsersEnvelope {
 // that match q's scope, not a page, because the handler pages them and that is what
 // makes `meta.total` mean R8.4's "matching objects before the page was cut".
 //
-// The store method this names has landed (rollups.go:742), and the `var _
+// The store method this names has landed (rollups.go:747), and the `var _
 // api.UsersSource = (*Store)(nil)` assertion went in on the implementing side at
-// rollups.go:571 — the import-cycle reason tags.go:22-38 gives.
+// rollups.go:573 — the import-cycle reason tags.go:22-38 gives.
 type UsersSource interface {
 	Users(ctx context.Context, q ListQuery) ([]dto.UserView, error)
 }

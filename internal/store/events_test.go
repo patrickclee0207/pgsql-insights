@@ -58,9 +58,13 @@ func ev(class collector.EventClass, at time.Time, reason, subject, detail string
 
 // viewKey is a dto.EventView's identity in the test's own words. api.eventIdentity
 // is unexported and this package must not reach into it through a test-only export
-// file; the fields are the whole struct, so spelling them out is the same function.
+// file; the fields are the whole struct, so spelling them out is the same function —
+// and since A3's S398's sibling ruling the struct is seven fields, with the
+// (namespace, cluster) pair leading it there and leading the key here. Dropping the
+// pair from this key is what let a read return the empty pair and still pass.
 func viewKey(v dto.EventView) string {
-	return fmt.Sprintf("%s|%d|%s|%s|%s", v.Class, v.At.UTC().UnixNano(), v.Reason, v.Subject, v.Detail)
+	return fmt.Sprintf("%s|%s|%s|%d|%s|%s|%s",
+		v.Namespace, v.Cluster, v.Class, v.At.UTC().UnixNano(), v.Reason, v.Subject, v.Detail)
 }
 
 // keySet turns a read into a multiset so a multi-bucket expectation can be compared
@@ -74,19 +78,26 @@ func keySet(rows []dto.EventView) map[string]int {
 	return m
 }
 
-// viewsOf converts a published set into the rows the read is expected to return:
-// the same five fields, with At normalised to UTC the way Events normalises it. The
-// expectation is built from the same conversion the implementation uses, so this test
-// pins the field mapping and the set membership, not the rendering.
-func viewsOf(events []collector.Event) []dto.EventView {
+// viewsOf converts one bucket's published set into the rows the read is expected to
+// return: the same five payload fields, with At normalised to UTC the way Events
+// normalises it, plus the (namespace, cluster) pair the set was published under.
+//
+// The target is a parameter because the events cannot supply it: collector.Event has
+// no cluster field, which is exactly the gap A3's S398's sibling ruling closed on the
+// dto side. An expectation built from the payload alone would match the empty pair
+// the store used to emit, so every call site names the bucket it published into and
+// the pair is asserted rather than merely present.
+func viewsOf(tgt collector.Target, events []collector.Event) []dto.EventView {
 	out := make([]dto.EventView, 0, len(events))
 	for _, e := range events {
 		out = append(out, dto.EventView{
-			Class:   string(e.Class),
-			At:      e.At.UTC(),
-			Reason:  e.Reason,
-			Subject: e.Subject,
-			Detail:  e.Detail,
+			Namespace: tgt.Namespace,
+			Cluster:   tgt.Cluster,
+			Class:     string(e.Class),
+			At:        e.At.UTC(),
+			Reason:    e.Reason,
+			Subject:   e.Subject,
+			Detail:    e.Detail,
 		})
 	}
 	return out
@@ -268,6 +279,13 @@ func TestPublishEventsRoundTrip(t *testing.T) {
 		if g.Class != string(w.Class) || g.Reason != w.Reason || g.Subject != w.Subject || g.Detail != w.Detail {
 			t.Errorf("event %d = %+v, want %+v", i, g, w)
 		}
+		// The pair is the one part of the view that does not come from the blob: the
+		// payload has no cluster to carry, so the read copies the row's two key
+		// columns. Every assertion above passed while both were empty strings.
+		if g.Namespace != eventTarget.Namespace || g.Cluster != eventTarget.Cluster {
+			t.Errorf("event %d namespace/cluster = %q/%q, want %q/%q",
+				i, g.Namespace, g.Cluster, eventTarget.Namespace, eventTarget.Cluster)
+		}
 		// Compared as an instant, not a rendering: the whole reason api/events.go:166
 		// exists is that a rendering is not an ordering.
 		if g.At.UTC().UnixNano() != w.At.UTC().UnixNano() {
@@ -306,21 +324,21 @@ func TestEventsScopes(t *testing.T) {
 		q    api.ListQuery
 		want []dto.EventView
 	}{
-		{"unscoped", api.ListQuery{}, viewsOf(append(append([]collector.Event{}, prod...), dev...))},
+		{"unscoped", api.ListQuery{}, append(viewsOf(eventTarget, prod), viewsOf(eventTarget2, dev)...)},
 		{
 			name: "namespace only",
 			q:    api.ListQuery{Namespace: "prod"},
-			want: viewsOf(prod),
+			want: viewsOf(eventTarget, prod),
 		},
 		{
 			name: "cluster only",
 			q:    api.ListQuery{Cluster: "db"},
-			want: viewsOf(dev),
+			want: viewsOf(eventTarget2, dev),
 		},
 		{
 			name: "namespace and cluster, matching",
 			q:    api.ListQuery{Namespace: "prod", Cluster: "pg"},
-			want: viewsOf(prod),
+			want: viewsOf(eventTarget, prod),
 		},
 		{
 			// The pair case. Each half alone returns rows; together they must not. This
@@ -342,7 +360,7 @@ func TestEventsScopes(t *testing.T) {
 			// down as a test so it is a known gap and not an untested one.
 			name: "db filter is not a scope here",
 			q:    api.ListQuery{DB: "app"},
-			want: viewsOf(append(append([]collector.Event{}, prod...), dev...)),
+			want: append(viewsOf(eventTarget, prod), viewsOf(eventTarget2, dev)...),
 		},
 	}
 	for _, tt := range tests {
@@ -379,16 +397,16 @@ func TestEventsWindowFilter(t *testing.T) {
 	}{
 		// The default window is the store's own 24 h (topn.go:354's window), so the
 		// 30-day-old event is not in the answer even though it is in the table.
-		{"default window", api.ListQuery{}, viewsOf([]collector.Event{fresh})},
+		{"default window", api.ListQuery{}, viewsOf(eventTarget, []collector.Event{fresh})},
 		{
 			name: "a window that covers both",
 			q:    api.ListQuery{From: seriesNow.Add(-60 * 24 * time.Hour), To: seriesNow},
-			want: viewsOf([]collector.Event{fresh, old}),
+			want: viewsOf(eventTarget, []collector.Event{fresh, old}),
 		},
 		{
 			name: "a window that covers only the old one",
 			q:    api.ListQuery{From: seriesNow.Add(-31 * 24 * time.Hour), To: seriesNow.Add(-29 * 24 * time.Hour)},
-			want: viewsOf([]collector.Event{old}),
+			want: viewsOf(eventTarget, []collector.Event{old}),
 		},
 		{
 			// A reversed pair is passed through by window() (A3's S49) and produces the
@@ -438,7 +456,7 @@ func TestPublishEventsReplaces(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Events: %v", err)
 	}
-	if !reflect.DeepEqual(keySet(got), keySet(viewsOf(second))) {
+	if !reflect.DeepEqual(keySet(got), keySet(viewsOf(eventTarget, second))) {
 		t.Errorf("Events = %v, want only the second set (the first is replaced)", got)
 	}
 	// The other seam's rows, in the other table, unchanged.
@@ -482,7 +500,7 @@ func TestPurgeEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Events after Purge: %v", err)
 	}
-	if !reflect.DeepEqual(keySet(rows), keySet(viewsOf([]collector.Event{fresh}))) {
+	if !reflect.DeepEqual(keySet(rows), keySet(viewsOf(eventTarget, []collector.Event{fresh}))) {
 		t.Errorf("Events after Purge = %v, want the fresh bucket's rows", rows)
 	}
 }

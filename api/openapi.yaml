@@ -2299,7 +2299,7 @@ paths:
         `cmd/pgsi/main.go:902` assigns `Config.Databases` from the store,
         ending the interim the queries and active-queries entries document for
         the same reason (R14.7 forbids a documented route that 404s). The store
-        method is internal/store/rollups.go:723, and the api-side interface is
+        method is internal/store/rollups.go:726, and the api-side interface is
         what let cmd/pgsi wire it without a handler change.
       x-status: implemented
       parameters:
@@ -2434,7 +2434,7 @@ paths:
         `cmd/pgsi/main.go:903` assigns `Config.Users` from the store, ending
         the interim the queries and active-queries entries document for the same
         reason (R14.7 forbids a documented route that 404s). The store method is
-        internal/store/rollups.go:740, as that sentence predicted.
+        internal/store/rollups.go:745, as that sentence predicted.
       x-status: implemented
       parameters:
         - $ref: '#/components/parameters/Namespace'
@@ -2561,7 +2561,7 @@ paths:
         `cmd/pgsi/main.go:904` assigns `Config.ClientAddresses` from the store,
         ending the interim the queries and active-queries entries document for
         the same reason (R14.7 forbids a documented route that 404s). The store
-        method is internal/store/rollups.go:760, as that line predicted.
+        method is internal/store/rollups.go:767, as that line predicted.
       x-status: implemented
       parameters:
         - $ref: '#/components/parameters/Namespace'
