@@ -103,6 +103,43 @@ cases where the owner had written the thing and the non-owner's edit was the mis
 carve-out does not extend to restructuring a file, renaming its symbols, or editing a file the
 owner has in flight; those still go through the owner.
 
+**Pathspec overreach: the mover owns the cites it breaks (ruled A3, 2026-12-19; third instance
+after `A3's S277` and `A3's S398`).** Three slots hit this in one session — A4's `fc1ca42` edited
+`scripts/check-parity-matrix.py`, which §7.2 assigns to A3, to drain six `CODE_CITE_BASELINE` rows
+its own `web/` diff had drained, and A5's `6217a1a` and A2's `5882fd8` each carried cite repairs
+into files outside their own pathspec. Argued rather than papered, because the pattern is
+structural: the gate grades cites in *every* tracked file, so any commit that changes a line count
+owes repairs in files it does not own, and a rule that reads "stop and report" turns every
+line-moving commit into a two-slot transaction and serialises the roster behind the ledger. Four
+limbs:
+
+- **The rule governs the files you *need*, not the files you *broke*.** A **cite-only repair** — a
+  change to a backticked cite's digits or `rev:` prefix and nothing else on the line — is exempt
+  from stop-and-report in *every* file, and is **mandatory**: `2b8cf35` is the counter-example, a
+  commit that fixed the two files it owned and shipped `gates: rc=1 (path citations 4081 resolved,
+  10 wrong, …)`, twelve cites red because the author treated them as the owners' work. §5 rule 1's
+  fifth mode already makes the author own "the whole moving set, not the subset inside its own
+  pathspec"; this extends that from content repairs to presence repairs.
+- **The mover owns the repair, and the rebaser inherits it.** `scripts/recrawl-cites.py` is the
+  sanctioned instrument — its docstring enumerates three ad-hoc reimplementations of the cite
+  grammar and the three bug sets they produced — so a re-base repair run through it, like
+  `fc1ca42`'s 34 cites across 12 files, is compliance rather than overreach. Run it before the
+  commit, not after the gate goes red.
+- **Same-length edits are the cheap form and are preferred.** One comment line for one entry line
+  keeps a cited file's line count still and forces no repair at all; that is why `fc1ca42` commented
+  its six drained baseline rows instead of deleting them, and it is the §5 rule 1 preference for "a
+  same-length change" applied to a file you do not own.
+- **What is not exempt.** Docblock rewrites, symbol renames and reformatting in another slot's file
+  still go through the owner. One extension, and it is the limb that makes `fc1ca42`'s edit to the
+  `.py` correct rather than merely tolerated: a **grandfather-table entry that your own change
+  drains** may be cleared by you in the owner's table, because the table's own rule licenses the
+  entry — `scripts/check-parity-matrix.py:985` says "Clearing a baselined defect needs no ceremony:
+  delete the file's row and the count drops with it, so the table drains instead of growing", and a
+  rule that forbids non-owners from clearing it makes the table grow, which is what it exists to
+  prevent. The licence covers the *entry* only: the shape of the deletion and the table's
+  *comparison* rule stay the owner's, so A4 may comment out rows its own diff drained while A3
+  decides whether the tier compares with `>` or `!=`.
+
 **What moved when the cap went to six.** Two phases were reassigned rather than two slots given
 invented work, and both moves fix a pre-existing awkwardness rather than creating a new one:
 

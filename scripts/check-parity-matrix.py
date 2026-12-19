@@ -835,7 +835,7 @@ def _claim_forms(sp):
     return sorted(forms)
 
 def claims_for(line, off, kind, path, s):
-    """The claim the text at `line[off:]` makes about the cite it starts there -- () for none."""
+    """The claim the text at `line[off:]` makes about the cite it starts there -- () for none; A3's S401 rules the else arm below."""
     if kind == "A":
         m = CITE_A.match(line, off)
         if m is None or m.group(1) != path or int(m.group(2)) != s:
@@ -983,7 +983,7 @@ dump(path_bad, lambda f, n, kind, msg: f"  {f}:{n} [{kind}] {msg}")
 # FINDING_CITE_RE/CITE_EXTS -- would have thrown away the 1 331 citations that tier checks to
 # hide 141 bad ones, and 141 is the number a docs-only commit cannot fix in files owned by A1,
 # A2 and A6. Clearing a baselined defect needs no ceremony: delete the file's row and the count
-# drops with it, so the table drains instead of growing.
+# drops with it, so the table drains instead of growing (A3's S407's exact rule, applied here).
 CODE_CITE_BASELINE = {
     # api/openapi.yaml's (0, 1, 0) row drained: its one ambiguous cite now resolves.
     # scripts/cardinality-check.py: (1, 0, 0) row drained; measured (0, 0, 0) 2026-12-18.
@@ -1006,7 +1006,7 @@ def _code_counts(bad, amb, unres):
     return out
 
 _code_actual = _code_counts(code_bad, code_amb, code_unres)
-code_new = sorted(f for f, a in _code_actual.items() if a > CODE_CITE_BASELINE.get(f, (0, 0, 0)))
+code_new = sorted(f for f, a in _code_actual.items() if a != CODE_CITE_BASELINE.get(f, (0, 0, 0)))
 print(f"  non-md path citations (baselined, graded): {code_checked} checked · "
       f"{len(code_bad)} wrong · {len(code_amb)} ambiguous · "
       f"{len(code_unres)} unresolvable · {len(code_new)} file(s) above baseline (failed)")
@@ -2321,15 +2321,15 @@ dump(d_orphans, lambda k: f"  orphan D-id exemption: {k[0]} {k[1]} -- {D_BARE_EX
 # per rev), against the 73 of 137 the row itself pinned. S184's fix-owed is binary: run that
 # command as a tier, or stop calling the line a convention. This is the tier.
 #
-# Scope is HEAD's message, not the 40-message window the cite tiers use. The window would need
-# an exemption per historical message -- 25 of the last 40 have no line -- and re-auditing
-# landed commits adds no enforcement, only a table to prune one row per commit for the next 25
-# commits. Every commit is HEAD exactly once, at the moment it is reviewed, so checking that one
-# message holds every future commit to the rule with zero exemptions. The regex is the row's own
-# two accepted phrasings: `blast radius` for the canonical 2ed6cd7 paragraph -- the file's line
-# delta, the count of cites the delta moves, and which ones get fixed in the same commit -- and
-# `strands no cite` for the one-line form a message-only commit uses when there is no radius to
-# give, the efddd5b shape S188 records.
+# Scope is the window the cite tiers use (MSG_CITE_WINDOW), not HEAD alone -- A3's S341.
+# The paragraph this replaces claimed the window "would need an exemption per historical
+# message -- 25 of the last 40 have no line"; measured at fc1ca42 the window holds 40 lines
+# and 0 gaps, so the grandfather table the widening needed is empty and a commit can no longer
+# escape the tier by aging out of HEAD. Widening is free now and costs one row per stale or
+# misstated message for as long as it is deferred, which is the ground S341 was filed on.
+# The regex keeps the row's own two accepted phrasings: `blast radius` for the canonical
+# 2ed6cd7 paragraph -- the file's line delta, the count of cites the delta moves, and
+# which ones get fixed in the same commit -- and `strands no cite`, the efddd5b S188 form.
 BLAST_RE = re.compile(r"blast radius|strands no cite", re.I)
 # A3's S285: presence was the whole tier, so a message could misstate its own diff and still
 # score rc=0. Measured two ways -- the first rebase of the ce6f274 chain produced six messages
@@ -2350,49 +2350,49 @@ BLAST_LINE_RE = re.compile(r"^Blast radius:", re.M | re.I)
 STRANDS_LINE_RE = re.compile(r"^\s*[-*]?\s*strands no cite\b", re.M | re.I)
 
 def check_blast_radius(root):
-    """(sha, present, bad) for HEAD's message; (None, False, []) when the repo has no HEAD.
+    """(scanned, present, bad) over the last MSG_CITE_WINDOW messages; (0, 0, []) with no HEAD.
 
     The python form of the command in S184's prose, memoized through _git_run so the tier and
-    the documented command cannot drift apart. `bad` carries every defect the tier can see in
-    HEAD's message: the missing line (S184), numbers that disagree with the commit's numstat
-    (A3's S285), and a trailer block git cannot parse (A3's S284, whose fix-owed read "no gate
-    reads the trailer" -- the harness's own format string is now run on HEAD).
+    the documented command cannot drift apart. `bad` carries, per message, the defects the tier
+    can see there: the missing line (S184), numbers that disagree with that commit's numstat
+    (A3's S285), and a trailer block git cannot parse (A3's S284). A3's S341 widened the scan
+    from HEAD alone to the window the cite tiers walk: measured at fc1ca42 that window
+    holds 40 messages, 40 lines and 0 misstated numbers -- an empty exemption table now.
     """
-    shas = (_git_run(root, "log", "--format=%H") or "").split()
-    if not shas:
-        return None, False, []
-    head = shas[0]
-    body = _git_run(root, "log", "-1", "--format=%B", head) or ""
-    present = bool(BLAST_LINE_RE.search(body) or STRANDS_LINE_RE.search(body))
-    bad = []
-    if not present:
-        bad.append((head, "no `Blast radius:` paragraph and no `strands no cite` line"
-                          + (" (the phrase occurs only in prose, or in the `gates:` line that "
-                             "quotes it -- S285)" if BLAST_RE.search(body) else "")))
-    nums = BLAST_NUMS_RE.search(body)
-    parents = (_git_run(root, "log", "-1", "--format=%P", head) or "").split()
-    if nums and not parents[1:]:
-        rows = [r.split("\t") for r in
-                (_git_run(root, "show", "--numstat", "--format=", head) or "").splitlines()
-                if r.strip()]
-        actual = (len(rows),
-                  sum(int(c[0]) for c in rows if c[0].isdigit()),
-                  sum(int(c[1]) for c in rows if c[1].isdigit()))
-        claimed = (int(nums.group(1)), int(nums.group(2)), int(nums.group(3)))
-        if claimed != actual:
-            bad.append((head, "line claims %d paths, %d insertions, %d deletions; "
-                              "`git show --numstat` is %d paths, %d insertions, %d deletions"
-                              % (claimed + actual)))
-    trailer = (_git_run(root, "log", "-1",
-                        "--format=%(trailers:key=Co-Authored-By,valueonly=true)", head) or "").strip()
-    if not trailer:
-        bad.append((head, "no parseable `Co-Authored-By:` trailer (S284's block grammar)"))
-    return head, present, bad
+    shas = (_git_run(root, "log", "--format=%H") or "").split()[:MSG_CITE_WINDOW]
+    bad, present = [], 0
+    for head in shas:
+        body = _git_run(root, "log", "-1", "--format=%B", head) or ""
+        if not (BLAST_LINE_RE.search(body) or STRANDS_LINE_RE.search(body)):
+            bad.append((head, "no `Blast radius:` paragraph and no `strands no cite` line"
+                              + (" (the phrase occurs only in prose, or in the `gates:` line that "
+                                 "quotes it -- S285)" if BLAST_RE.search(body) else "")))
+            continue
+        present += 1
+        nums = BLAST_NUMS_RE.search(body)
+        parents = (_git_run(root, "log", "-1", "--format=%P", head) or "").split()
+        if nums and not parents[1:]:
+            rows = [r.split("\t") for r in
+                    (_git_run(root, "show", "--numstat", "--format=", head) or "").splitlines()
+                    if r.strip()]
+            actual = (len(rows),
+                      sum(int(c[0]) for c in rows if c[0].isdigit()),
+                      sum(int(c[1]) for c in rows if c[1].isdigit()))
+            claimed = (int(nums.group(1)), int(nums.group(2)), int(nums.group(3)))
+            if claimed != actual:
+                bad.append((head, "line claims %d paths, %d insertions, %d deletions; "
+                                  "`git show --numstat` is %d paths, %d insertions, %d "
+                                  "deletions" % (claimed + actual)))
+        trailer = (_git_run(root, "log", "-1",
+                            "--format=%(trailers:key=Co-Authored-By,valueonly=true)", head) or "").strip()
+        if not trailer:
+            bad.append((head, "no parseable `Co-Authored-By:` trailer (S284's block grammar)"))
+    return len(shas), present, bad
 
 
-blast_sha, blast_present, blast_bad = check_blast_radius(root)
-print(f"blast-radius line (S184): {1 if blast_sha else 0} message scanned · "
-      f"{1 if blast_present else 0} present · {len(blast_bad)} defects (failed)")
+blast_scanned, blast_present, blast_bad = check_blast_radius(root)
+print(f"blast-radius line (S184): {blast_scanned} messages scanned · "
+      f"{blast_present} present · {len(blast_bad)} defects (failed)")
 dump(blast_bad, lambda s, why: f"  {s[:7]}: {why}", cap=5)
 
 # --- message finding-id cites (A3's S177) --------------------------------------------------
@@ -2488,7 +2488,7 @@ print(f"gates: rc={rc} (path citations {checked_path} resolved, {len(path_bad)} 
       f"finding ids {len(ledger_ids)}, {len(finding_bad)} cites with no row, "
       f"{len(uncited_f)} rows never cited, {len(row_width_bad)} of the wrong width; "
       f"finding header {len(header_bad)} declared counts disagreeing; "
-      f"blast radius {1 if blast_sha else 0} scanned, {1 if blast_present else 0} present, "
+      f"blast radius {blast_scanned} scanned, {blast_present} present, "
       f"{len(blast_bad)} defects)")
 
 sys.exit(rc)

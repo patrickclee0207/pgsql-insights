@@ -44,9 +44,9 @@ because a bare one inherits the first path on its line and gets graded against `
 
 ## Validation entry (R14.2)
 
-**Author, and what that costs the entry.** A1. `docs/agents.md:137` records this slot's failure mode
+**Author, and what that costs the entry.** A1. `docs/agents.md:174` records this slot's failure mode
 as "Wrote a phase's validation entry before the code review ran on that phase's code, inverting the
-standing policy", and `docs/agents.md:159-160` states the policy it inverts. A3 has not reviewed
+standing policy", and `docs/agents.md:196-197` states the policy it inverts. A3 has not reviewed
 Phase 8, so this is an author's self-assessment filed in the reviewer's slot — which is why
 `implemented` stays the highest word in the table above and `validated` appears nowhere in it.
 
@@ -102,8 +102,8 @@ artifact (A4's and A6's halves), and R7.1 and R7.3, which v0.2.0 moved out of th
 **The ordering, first.** `fc6881f` ("docs(impl): write Phase 8's validation entry and fill the
 row cell it was missing") was committed with the code review still outstanding. The entry's own
 first paragraph says so — "A3 has not reviewed Phase 8, so this is an author's self-assessment
-filed in the reviewer's slot" — which is `docs/agents.md:137`'s recorded failure mode repeated
-rather than a new one, and `docs/agents.md:159-160` is the policy it inverts. It is also why the
+filed in the reviewer's slot" — which is `docs/agents.md:174`'s recorded failure mode repeated
+rather than a new one, and `docs/agents.md:196-197` is the policy it inverts. It is also why the
 row could not promote: `validated` is the word a review earns and the entry correctly refuses it.
 Filed as A3's S247. This section is that review; the row cells at `IMPLEMENTATION.md:73` and
 `docs/implementation/README.md:28` now name it the way `IMPLEMENTATION.md:72` names Phase 7's, and
