@@ -171,6 +171,17 @@ sandbox. Fold it in like this:
 | Platforms | `linux/amd64,linux/arm64` (R11.2) | **the pod's arch only** — see the deviation below |
 | Steps 5–9 | unchanged | unchanged — step 5 still asks the registry for the digest |
 
+**The Job's memory.** The global skill's default limits are 2Gi and that is not enough for
+this Dockerfile. Kaniko snapshots the base image's rootfs before each RUN step, so the pod
+is OOMKilled inside RUN go mod download — an OOM that names no instruction and reads as a
+cluster flake rather than as a sizing problem. This repo needs requests 1Gi with limits
+6Gi; measured on the v0.1.3 build, 2Gi gave OOMKilled and 6Gi gave Complete in 109s with
+the same Dockerfile and the same git context. Raise the limit rather than working around
+it: limits are a cap and the scheduler places on requests, so a 6Gi limit costs nothing on
+a node that a 2Gi build fits on. A Job's pod template is immutable, so raising it means
+delete and recreate rather than edit — name the new Job after the attempt, and record the
+pod that actually pushed, since that is the artifact a later deviation has to cite.
+
 **The deviation to say out loud.** R11.2 makes multi-arch a Phase 0 blocker, and kaniko
 is single-platform: it builds for the arch it runs on and produces no manifest list. A
 kaniko build of this repo therefore yields a single-arch image, and the chart's
