@@ -161,7 +161,7 @@ metadata:
     app.kubernetes.io/version: "0.1.3"
     app.kubernetes.io/part-of: pgsql-insights
 spec:
-  type: ClusterIP
+  type: LoadBalancer
   ports:
     # R8.7: the single HTTP port serves the API, the UI and /metrics. Named `http`
     # so the probes (R11.2) and the ServiceMonitor (R9.1) reference it by name.

@@ -125,7 +125,7 @@ auth:
 # Pod surface
 # -----------------------------------------------------------------------------
 service:
-  type: ClusterIP
+  type: LoadBalancer
   port: 8080
   # Empty → config.listen's port. Named `http` so probes and ServiceMonitor agree.
   targetPort: ""
