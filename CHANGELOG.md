@@ -163,7 +163,7 @@ docblock that contradicted the fixture beneath it.
 This commit indexes the two directories that postdate `docs/README.md` —
 `implementation/` and `requirements/` — in its inventory table and its file tree, and
 its version section reads the product at **0.1.0** instead of `0.1.0-dev`, matching
-the tag. The three inbound `docs/README.md:99` cites — this file's D21 row, its mirror
+the tag. The three inbound `docs/README.md:99` cites — this file's §4-D21 row, its mirror
 in `docs/implementation/decisions.md`, and `docs/reviews/finding-index.md`'s S87 row —
 are retargeted here in the same commit, because the ten inserted lines sit above the
 row all three point at and §5.1 asks for the cites an insertion strands to be fixed in
