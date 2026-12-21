@@ -30,6 +30,8 @@ import { useFleet } from "../state/useFleet";
 import { HealthBar } from "../components/HealthBar";
 import { ClusterTable, COLUMNS } from "../components/ClusterTable";
 import { ColumnMenu, useColumnVisibility } from "../components/ColumnMenu";
+import { SEARCH_ATTR } from "../components/KeyboardShortcuts";
+import { ShortcutHelp, useKeyboardShortcuts } from "../components/KeyboardShortcuts";
 import { DensityToggle, type Density } from "../components/VirtualList";
 import { StatePanel, derivePanelState, copyFor } from "../components/StatePanel";
 
@@ -71,6 +73,20 @@ export function FleetPage({ state, onPatch, cfg, fixtureOverride }: FleetPagePro
   // `compact` is what this table rendered before it had a density at all, so the
   // default is the existing look rather than a new one.
   const [density, setDensity] = useState<Density>("compact");
+
+  // R10.25's keyboard layer (`web/src/components/KeyboardShortcuts.tsx`). The row
+  // track is the *sorted filtered* list the table renders rather than the response:
+  // `j` walks what the reader is looking at, so a filter that hides a row takes it
+  // out of the keyboard's reach too. `Enter` runs the same patch the row's own
+  // cluster link runs, so the keyboard opens a cluster into the same URL the mouse
+  // does.
+  const kb = useKeyboardShortcuts({
+    rows: rows.map((r) => `${r.namespace}/${r.name}`),
+    onOpen: (id) => onPatch({ page: "cluster", cluster: id }),
+    timeRanges: TIME_RANGES,
+    timeRange: state.range,
+    onTimeRangeChange: (range) => onPatch({ range }),
+  });
 
   // Full-panel states replace the body entirely (R10.12's named fixtures).
   if (panel === "loading" || panel === "empty" || panel === "error") {
@@ -118,6 +134,7 @@ export function FleetPage({ state, onPatch, cfg, fixtureOverride }: FleetPagePro
           <ClusterTable
             rows={rows}
             state={state}
+            cursor={kb.cursor}
             columns={columns.visible}
             density={density}
             onSort={(key) => onPatch({ sort: key, dir: nextDir(state, key) })}
@@ -125,6 +142,8 @@ export function FleetPage({ state, onPatch, cfg, fixtureOverride }: FleetPagePro
           />
         </div>
       </section>
+
+      {kb.helpOpen && <ShortcutHelp onClose={() => kb.setHelpOpen(false)} />}
     </div>
   );
 }
@@ -206,6 +225,7 @@ function FilterRow({
       <label className="field grow">
         <span className="field-label">Search</span>
         <input
+          {...{ [SEARCH_ATTR]: "" }}
           type="search"
           value={state.q}
           placeholder="cluster name"

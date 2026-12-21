@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/api"
-	"github.com/frankellis/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/api"
+	"github.com/syst-m/pgsql-insights/internal/collector"
 )
 
 // TestExportedNamesCoverCatalogue is the test naming.go's doc comment names.

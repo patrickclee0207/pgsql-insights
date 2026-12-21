@@ -50,8 +50,8 @@ export interface Column {
    *  `health` and `name` are the two, for two different reasons. `health` is
    *  what the page is ordered by — `DEFAULT_STATE.sort` is `"health"` and the
    *  health bar above the table is the same fact drawn a second way. `name` is
-   *  the only cell carrying the row's link (`a.cluster-link`, R10.19's "the row
-   *  is the hit target"): hide it and the table still renders, every row still
+   *  the only cell carrying the row's link (`a.cluster-link`, R10.4's
+   *  "click-through to any cluster"): hide it and the table renders, every row
    *  looks fine, and the cluster detail page becomes unreachable.
    *
    *  Before this field existed here the requirement's `required` was
@@ -84,6 +84,10 @@ export interface ClusterTableProps {
   state: UrlState;
   onSort: (key: SortKey) => void;
   onOpen: (clusterId: string) => void;
+  /** R10.25's keyboard cursor — the row `j`/`k` is on. Rendered as
+   *  `aria-selected`, the attribute `web/src/styles/base.css:255` already
+   *  styles, so the cursor costs no new CSS. */
+  cursor?: string | null;
   /** The visible columns, in order (R10.20's persisted selection). Keys not in
    *  `COLUMNS` are dropped — the same rule `normalizeSelection` applies upstream
    *  and `QueryTable` applies in its own `visible` memo. Omitted means all of
@@ -113,6 +117,7 @@ export function ClusterTable({
   columns,
   density,
   viewportHeight = 640,
+  cursor = null,
 }: ClusterTableProps) {
   const visible = useMemo(() => {
     const wanted = columns ?? ALL_KEYS;
@@ -188,7 +193,14 @@ export function ClusterTable({
             const id = `${c.namespace}/${c.name}`;
             const selected = state.row === id;
             return (
-              <tr key={id} data-selected={selected || undefined} data-health={c.health} style={{ height: rowHeight }}>
+              <tr
+                key={id}
+                data-selected={selected || undefined}
+                data-shortcut-row={id}
+                aria-selected={cursor === id || undefined}
+                data-health={c.health}
+                style={{ height: rowHeight }}
+              >
                 {visible.map((col) => renderCell(c, col, onOpen))}
               </tr>
             );

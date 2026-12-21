@@ -1,7 +1,7 @@
 # Shared-buffer hit ratio below 90 %
 
 **Alert:** `PGSICacheHitRatioLow` · **severity:** `warning` · **for:** `30m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-cache-hit-ratio.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-cache-hit-ratio.md`
 
 > **Provisional metric names.** `pgsi_query_shared_blocks_hit_total` and
 > `pgsi_query_shared_blocks_read_total` are not names the spec fixes. R9.4 names the

@@ -148,26 +148,24 @@ type ProbePublisher interface {
 // timeline, in the same shape SourceID is: the spec enumerates the members, so
 // the code lists them rather than inventing a wider vocabulary.
 //
-// The five are the row's own list, in the row's own order — "phase transitions
+// Five are the row's own list, in the row's own order — "phase transitions
 // from S1, Kubernetes events, fencing changes (`cnpg.io/fencedInstances`
 // annotation), promotions (`currentPrimaryTimestamp`), and backup outcomes"
-// (`requirements.md:349`) — and each const names the source its class is read
-// from. That mapping lives here rather than in a Source field on Event so it is
-// written once: a per-event Source would be a second copy of a fact the class
-// already fixes, and the only thing a second copy can add is disagreement.
+// (`requirements.md:133`); the sixth, EventLogError, is that cell's own
+// sixth-class ruling, asked by `7c5000d`. Each const names the source its class
+// is read from, and that mapping lives here rather than in a Source field on
+// Event so it is written once: a second copy adds only disagreement.
 type EventClass string
 
 const (
-	// EventPhaseTransition is a cluster or instance moving between phases. Read
-	// from S1 (SourceClusterStatus), which is where R5.9 sources "phase
-	// transitions from S1".
+	// EventPhaseTransition is a cluster or instance moving between phases, read
+	// from S1 (SourceClusterStatus), the row's "phase transitions from S1".
 	EventPhaseTransition EventClass = "phase-transition"
 	// EventK8sEvent is one `events` API resource in a cluster's namespace: the
 	// S11 (SourceK8sEvents) payload, and the reason that id exists at all.
 	EventK8sEvent EventClass = "k8s-event"
 	// EventFencing is a change to the cnpg.io/fencedInstances annotation, which
-	// names the instances CNPG has fenced out of a role. The annotation is a
-	// field of the Cluster CR, so this class is read from S1 like any other.
+	// names the instances CNPG has fenced out of a role; read from S1.
 	EventFencing EventClass = "fencing"
 	// EventPromotion is an instance becoming the primary, detected from S4's
 	// instancesReportedState.currentPrimaryTimestamp — the field the row names.
@@ -175,15 +173,17 @@ const (
 	// EventBackup is a backup's outcome: the Cluster CR's backup status and S4's
 	// lastFailedWAL, which together are what the row means by "backup outcomes".
 	EventBackup EventClass = "backup"
+	// EventLogError is R5.10's parsed-line errors, the sixth class :133's ruling adds.
+	EventLogError EventClass = "log-error"
 )
 
-// ValidEventClass reports whether class is one of the five. Same argument as
+// ValidEventClass reports whether class is one of the six. Same argument as
 // ValidSource's: an unvalidated string in a rendered timeline becomes a category
 // the spec never declared, and R5.9's vocabulary is closed for the same reason
 // R2.1's source list is.
 func ValidEventClass(class EventClass) bool {
 	switch class {
-	case EventPhaseTransition, EventK8sEvent, EventFencing, EventPromotion, EventBackup:
+	case EventPhaseTransition, EventK8sEvent, EventFencing, EventPromotion, EventBackup, EventLogError:
 		return true
 	}
 	return false
@@ -208,7 +208,7 @@ func ValidEventClass(class EventClass) bool {
 // human text into Reason is the bug that makes a filter unwriteable; folding the
 // machine name into Detail is the bug that leaves a UI rendering an empty cell.
 type Event struct {
-	// Class is which of the five R5.9 signal classes this is.
+	// Class is which of the six R5.9 signal classes this is.
 	Class EventClass
 	// At is when the thing happened, not when it was observed: a Kubernetes
 	// event's eventTime/lastTimestamp, a CR's transition timestamp, a promotion's
@@ -359,7 +359,8 @@ func (m *MemSink) Publish(tgt Target, collector string, samples []Sample) error 
 		probes = old.probes
 		events = old.events
 	}
-	return m.putLocked(key, samples, probes, events)
+	m.putLocked(key, samples, probes, events)
+	return nil
 }
 
 // PublishProbes replaces the stored inventory for (tgt, collectorName) and leaves
@@ -382,7 +383,8 @@ func (m *MemSink) PublishProbes(tgt Target, collectorName string, probes []Probe
 		samples = old.samples
 		events = old.events
 	}
-	return m.putLocked(key, samples, probes, events)
+	m.putLocked(key, samples, probes, events)
+	return nil
 }
 
 // PublishEvents replaces the stored events for (tgt, collectorName) and leaves
@@ -405,7 +407,8 @@ func (m *MemSink) PublishEvents(tgt Target, collectorName string, events []Event
 		samples = old.samples
 		probes = old.probes
 	}
-	return m.putLocked(key, samples, probes, events)
+	m.putLocked(key, samples, probes, events)
+	return nil
 }
 
 // Events returns the stored timeline for (tgt, collectorName) and whether one is
@@ -432,7 +435,7 @@ func (m *MemSink) Events(tgt Target, collectorName string) ([]Event, bool) {
 // the order list is rebuilt rather than spliced — exist in one place and cannot
 // be written differently by the second writer, which is the failure mode a second
 // Publish method normally introduces. The caller holds m.mu.
-func (m *MemSink) putLocked(key string, samples []Sample, probes []ProbeResult, events []Event) error {
+func (m *MemSink) putLocked(key string, samples []Sample, probes []ProbeResult, events []Event) {
 	if old, ok := m.byKey[key]; ok {
 		m.used -= old.bytes
 		delete(m.byKey, key)
@@ -472,7 +475,6 @@ func (m *MemSink) putLocked(key string, samples []Sample, probes []ProbeResult, 
 		order = order[1:]
 	}
 	m.order = order
-	return nil
 }
 
 // Samples returns the stored set for (tgt, collector), or nil if nothing is

@@ -33,12 +33,12 @@
  *                         `requirements.md:398` read "execution time, rows,
  *                         shared block hits/reads, **lock time**", and the
  *                         only IO number anywhere was
- *                         `QueryView.loadByIOWaitMs` (types.ts:413,
+ *                         `QueryView.loadByIOWaitMs` (types.ts:438,
  *                         `dto/queries.go:77`) — R3.2's derived load column, a
  *                         per-query scalar on a list row, so not a band. A3
  *                         admitted `io_time` to the family (5668cb3), A2 put it
  *                         on the DTO (`dto/series.go:64`, 51f4485) and mirrored
- *                         it (`api/types.ts:653`, d2ffbfb), and the catalogue
+ *                         it (`api/types.ts:734`, d2ffbfb), and the catalogue
  *                         mints `aggregate.io_time`
  *                         (`api/promql_catalogue.go:313`) as the derived entry
  *                         the paragraph below this one says it costs.
@@ -53,11 +53,11 @@
  * now, summed from the field. The `null` leg survives in
  * `QueryLoadPoint.ioSec` for a source with no IO time to offer, and since
  * A3's ruling of R8.3 (`7cecc49`) the contract spells that absence with `null`
- * itself — `ioTimeSeconds` is `number | null` at `api/types.ts:661`, a
+ * itself — `ioTimeSeconds` is `number | null` at `api/types.ts:734`, a
  * `*float64` on the Go side — and not with a sentinel. A5 put the two columns
  * apart in the same week: the store's -1 code, `store/statements.go §
  * "noLockWait is query_rollup.lock_wait_ms's \"no source\" value, -1" (:568)`,
- * belongs to `lock_wait_ms` alone; `io_wait_ms` (`schema.go:236`) is a plain
+ * belongs to `lock_wait_ms` alone; `io_wait_ms` (`schema.go:244`) is a plain
  * `REAL NOT NULL` with no default and no code, so a 0 there is a real 0. The
  * legend's `· n/a` plus the `qla-key--absent` styling are what render the
  * null, so a source without IO still reads as absent rather than as zero.
@@ -96,7 +96,7 @@
  * ── units ──────────────────────────────────────────────────────────────────
  *
  * Series points are **seconds**; `QueryView`/`LoadColumns` are milliseconds
- * (`dto/series.go` and `api/types.ts:639` both say so). `formatDurationMs` is
+ * (`dto/series.go` and `api/types.ts:706` both say so). `formatDurationMs` is
  * the app's only duration formatter and takes ms, so feeding it a seconds value
  * renders a 42.7-second minute as "43 ms" — a 1000× error that looks like a
  * plausible number and is therefore invisible. `formatSec` below is this file's
@@ -114,6 +114,14 @@
  * `--mode light` and `--mode dark`; nothing new is minted here. Colour follows
  * the measure, not its rank — the IO band keeps `--series-2` whether or not it
  * draws, so the day it gains data nothing repaints.
+ *
+ * Greyscale, the R10.23 clause this pair is actually judged on, measured on the
+ * pair itself rather than on the eight-slot set: `#2a78d6,#eb6834` separates by
+ * ΔE 24.7 under protan simulation (tritan 32.7, unsimulated 33.6) and
+ * `#3987e5,#d95926` by ΔE 26.8 (tritan 32.4, unsimulated 31.8). Both clear the
+ * validator's 8 target by a wide margin, so the two bands stay two greys once
+ * the chroma is dropped — and the legend and the direct label name them without
+ * colour at all.
  *
  * Marks (marks-and-anatomy): area fills are the hue at 10% with a 2px stroke of
  * the full hue; stacked fills are separated by the 2px surface gap, which
@@ -201,12 +209,12 @@ export interface QueryLoadPoint {
   /** Bucket start, RFC 3339 UTC (R10.21: every timestamp the API emits is
    *  RFC 3339 UTC). A string, as it is on the wire and in `QuerySeriesPoint`. */
   t: string;
-  /** Total execution time in the bucket, in **seconds** (types.ts:639). */
+  /** Total execution time in the bucket, in **seconds** (types.ts:711). */
   execSec: number;
   /** IO time in the bucket, in seconds, or `null` when the source has no
    *  IO-time value — `null` being the contract's only spelling of "no value"
    *  since R8.3 was ruled at 7cecc49 (`ioTimeSeconds` is `number | null` at
-   *  `api/types.ts:661`, a `*float64` in the DTO). `stackSeries` returns `null`
+   *  `api/types.ts:734`, a `*float64` in the DTO). `stackSeries` returns `null`
    *  for a bucket any contributor of which cannot answer, because `null` and
    *  `0` are different answers and a partial sum presented as the total is the
    *  same lie as a plausible 0. The header's "two series" section is the
@@ -226,6 +234,61 @@ export interface QueryLoadPoint {
  *  field should never carry, and summing it would be the lie the R8.3 ruling
  *  exists to prevent. */
 const NO_IO_SOURCE = -1;
+
+/** The two measures this chart can draw, as a name rather than an inline union.
+ *
+ *  `Band` below spelled this inline; the colour set underneath it needs the same
+ *  domain to key on, so the union is named once and both use it. A measure
+ *  therefore cannot gain a colour without gaining a band, or the reverse. */
+export type QueryLoadSeriesKey = "exec" | "io";
+
+/** One entry of this chart's categorical set: which measure, which token, and
+ *  what that token resolves to in each theme.
+ *
+ *  This exists because R10.23's remaining gap for this chart was that the set
+ *  was *prose*: the header's "colour" section names the two tokens and quotes
+ *  the validator's numbers for them, and nothing checked that pair as a set.
+ *  `make palette-check` (`Makefile:98`) validates the eight-slot token palette,
+ *  which is what a single-series chart inherits — but which *subset* a
+ *  multi-series chart paints with was never anyone's check. The header alone
+ *  can't be the check: it is the thing being asserted.
+ *
+ *  `web/src/components/WaitEventsChart.tsx:210` solved the same problem for a
+ *  sequential ramp by exporting `RampStep` and `WAIT_RAMP` (`web/src/components/WaitEventsChart.tsx:216`)
+ *  and pinning them in its test; this is that instrument for a categorical
+ *  chart. The hexes are carried here rather than read from the theme because
+ *  `web/vite.config.ts:53` sets `css: false`, so every `.css` import — `?raw`
+ *  and `import.meta.glob` included — resolves to an empty module under vitest,
+ *  and `web/` has no `@types/node` to read the file with `fs` instead. The test
+ *  pins these four values to the two invocations the header records, which is
+ *  what turns the header's claim into something that can fail.
+ *
+ *  The render does not read this for its colours: `web/src/styles/base.css:1557`
+ *  and `web/src/styles/base.css:1576` map `--series-1` onto the exec key and the
+ *  exec band, and `web/src/styles/base.css:1561` and
+ *  `web/src/styles/base.css:1582` do the same for IO, because an area needs
+ *  `color-mix()` and a stroke width that an inline `var()` would have to
+ *  restate. The constant is the inventory the legend and the test both key on,
+ *  not the styling path. */
+export interface SeriesColor {
+  /** Which measure wears this colour. */
+  key: QueryLoadSeriesKey;
+  /** The custom property to paint with — the only name the render uses. */
+  token: string;
+  /** Its value in light mode (`web/src/styles/tokens.css:39`). */
+  light: string;
+  /** Its value in dark mode (`web/src/styles/tokens.css:121`). Blue steps are
+   *  identical across themes and so needs one hex there; the categorical slots
+   *  are re-stepped per theme, so this needs two. */
+  dark: string;
+}
+
+/** The fixed categorical order, never cycled: execution time first, IO time
+ *  second. See the header's "colour" section for the validation runs. */
+export const QUERY_LOAD_SERIES: readonly SeriesColor[] = [
+  { key: "exec", token: "--series-1", light: "#2a78d6", dark: "#3987e5" },
+  { key: "io", token: "--series-2", light: "#eb6834", dark: "#d95926" },
+];
 
 /** Fold a batch of per-fingerprint series into one bucket-per-timestamp stack.
  *
@@ -345,7 +408,7 @@ export function areaPath(
 /** One drawable band of the stack. */
 interface Band {
   /** Stable id; the CSS class that carries the hue is `qla-band--${key}`. */
-  key: "exec" | "io";
+  key: QueryLoadSeriesKey;
   label: string;
   top: readonly number[];
   bottom: readonly number[];

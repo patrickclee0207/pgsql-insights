@@ -11,12 +11,12 @@ third one used to be only asserted. See [How CI regenerates it](#how-ci-regenera
 
 | File | Content |
 |---|---|
-| `go-dependencies.txt` | Every module in the module graph — 61 of them, 6 direct and 55 indirect — parsed from `go.mod`, plus this module itself with its Apache-2.0 license. |
+| `go-dependencies.txt` | Every module in the module graph — 106 of them, 7 direct and 99 indirect — parsed from `go.mod`, plus this module itself with its Apache-2.0 license. |
 | `web-dependencies.txt` | Every package in `web/package-lock.json` with its SPDX license — 176 packages, 0 without a license field. |
 | `go-licenses-report.csv` | `go-licenses report ./...` — 64 packages with their license URL and SPDX id, the columns the tool emits (`package`, `license_url`, `license`). |
 
 R15.3 names both halves explicitly, and the numbers are the reason: the SPA is 176
-packages against the Go side's 61 modules, so a Go-only audit covers the smaller
+packages against the Go side's 106 modules, so a Go-only audit covers the smaller
 dependency surface while the UI carries the larger one.
 
 That sentence is not this table's invention — it is `web-dependencies.txt`'s own
@@ -74,8 +74,10 @@ the optional-tool shape `lint-go` already uses for golangci-lint: a machine with
 tool reports the gap rather than pretending the audit is complete.
 
 The tool reports *packages*, not modules, which is why the CSV has 64 rows against
-`go.mod`'s 61 modules — a module with several imported packages contributes one row
-per package. That count is the linux/amd64 one, because `make licenses` pins
+`go.mod`'s 106 modules — a module with several imported packages contributes one row
+per package, and a module imported only from a test file contributes none, which is why
+the testcontainers graph and `testify` that `e7816f6` added to `go.mod` add no rows.
+That count is the linux/amd64 one, because `make licenses` pins
 `GOOS=linux GOARCH=amd64`: the tool resolves the import graph for the host platform, so
 a darwin run yields 67 rows instead — `golang.org/x/sys` where linux has
 `golang.org/x/sys/unix`, plus `github.com/mattn/go-isatty` and

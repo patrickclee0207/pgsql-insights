@@ -149,8 +149,10 @@ opening the diff.
 
 R15.2 fixes the scheme; nothing about it is improvised at release time.
 
-- **Image tags**: `ghcr.io/<org>/pgsql-insights:vX.Y.Z` plus `:latest`. The org
-  is provisional (open question Q6) — see the README. `make image` builds both
+- **Image tags**: `ghcr.io/syst-m/pgsql-insights:vX.Y.Z` plus `:latest`. Q6 settled the
+  primary on 2026-11-30 as `10.10.111.134:5000/frankellis` (§4-D10) — `README.md` § "Image registry
+  (Q6)" (:120) — with ghcr the CI-published secondary (D24); `Makefile:21` and `ci.yml:27` now carry both.
+  `make image` builds both
   platforms with buildx (`linux/amd64` + `linux/arm64`, no QEMU) and pushes; on
   `main`, CI logs in to ghcr.io with `GITHUB_TOKEN` first. From a machine with no
   ghcr credential, `make push-local` runs `scripts/build-push-dev.sh`, which
@@ -159,8 +161,8 @@ R15.2 fixes the scheme; nothing about it is improvised at release time.
 - **Chart version vs appVersion**: `chart/Chart.yaml`'s `version` is bumped by
   the release pipeline, never by hand during development; `appVersion` tracks the
   binary version that R11.3 also injects via ldflags and stamps as OCI labels.
-- **GitHub Release per tag, with the SBOM attached.** Not yet automated — the
-  release job is Phase 9's remaining work.
+- **GitHub Release per tag, with the SBOM attached.** Automated by
+  `.github/workflows/release.yml`, on a `v*` tag push or a manual dispatch with a required `tag` input.
 - **Dependency manifest**: `make licenses` regenerates
   `docs/licenses/go-dependencies.txt` (R15.3); the `go-licenses` full-text audit
   and the CI regeneration R15.3 also asks for are Phase 9's remaining work.

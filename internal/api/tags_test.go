@@ -42,8 +42,8 @@ import (
 	"testing"
 	"time"
 
-	openapi "github.com/frankellis/pgsql-insights/api"
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	openapi "github.com/syst-m/pgsql-insights/api"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // ---------------------------------------------------------------------------
@@ -229,7 +229,7 @@ func TestTagsDefaultSourceIsAnEmptyPage(t *testing.T) {
 // A handler that parsed the query string, validated it, and then asked the source for
 // *everything* would pass every other test in this file. Only the argument proves the
 // parse is wired to the read — and for this route it is the only thing that proves the
-// store receives the scope at all, since TagView itself carries no namespace or cluster.
+// store receives the scope at all, since TagView's pair is filled by the store.
 func TestTagsPassesTheParsedQueryToTheSource(t *testing.T) {
 	st := &stubTags{rows: loadTagFixture(t)}
 	s := newTagsServer(t, st)
@@ -400,7 +400,7 @@ func TestTagsQueryAccepts(t *testing.T) {
 		}
 		if k := tagSortKey(row, key); key != SortTagHash && k == tagIdentity(row)+"|"+tagIdentity(row) {
 			t.Errorf("tagSortKey(_, %q) = %q, the no-case rendering — the switch has no case "+
-				"for it, so the route would page by hash while claiming to sort by it", key, k)
+				"for it, so the route would page by its key while claiming to sort by it", key, k)
 		}
 	}
 }

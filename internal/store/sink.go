@@ -51,7 +51,7 @@ import (
 	"encoding/gob"
 	"fmt"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/collector"
 )
 
 // The store implements the collector's sink contract, asserted rather than

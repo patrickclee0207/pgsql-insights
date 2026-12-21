@@ -194,14 +194,50 @@ func New(cfg Config) (*Client, error) {
 		Dynamic:   dyn,
 		direct: &http.Client{
 			Timeout: rc.Timeout,
-			Transport: &http.Transport{
-				TLSClientConfig: tlsCfg,
-				MaxIdleConns:    64,
-				IdleConnTimeout: 90 * time.Second,
+			Transport: bearerRoundTripper{
+				token: rc.BearerToken,
+				base: &http.Transport{
+					TLSClientConfig: tlsCfg,
+					MaxIdleConns:    64,
+					IdleConnTimeout: 90 * time.Second,
+				},
 			},
 		},
 	}
 	return c, nil
+}
+
+// bearerRoundTripper attaches the service-account credential to every request
+// the direct http.Client makes (S244).
+//
+// The client was built from the rest.Config's TLS material alone, so a request
+// through it reached the API server unauthenticated. That is correct for the
+// endpoints whose §3.2 auth rows say "none" (S3 on 9187, S4, S5) and wrong
+// for the ones gated by RBAC, because a Role can only match an authenticated
+// subject: S11's events read is R12.1's grant and answered 401. The typed
+// clients New builds take the token from the rest.Config; this is the third
+// transport and takes it from the same place, not from the per-instance
+// Postgres secret the SQL collectors use.
+//
+// Two cases leave the request untouched: an empty token (a run with no
+// --bearer-token and no service-account mount has no credential to send, and
+// "Authorization: Bearer " is a different request from sending none) and a
+// caller that already set the header. The second is the http.RoundTripper
+// contract -- a RoundTrip must not mutate the request it was handed -- so the
+// credential is set on a clone, the way client-go's own bearer transport does
+// it for the typed clients.
+type bearerRoundTripper struct {
+	token string
+	base  http.RoundTripper
+}
+
+func (b bearerRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	if b.token == "" || req.Header.Get("Authorization") != "" {
+		return b.base.RoundTrip(req)
+	}
+	clone := req.Clone(req.Context())
+	clone.Header.Set("Authorization", "Bearer "+b.token)
+	return b.base.RoundTrip(clone)
 }
 
 // RestConfig exposes the resolved config (Phase 2's informers and the leader

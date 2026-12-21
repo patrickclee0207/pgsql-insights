@@ -1,7 +1,7 @@
 # A replica is not collectable
 
 **Alert:** `PGSIInstanceUnreachable` · **severity:** `warning` · **for:** `10m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-instance-unreachable.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-instance-unreachable.md`
 
 ```promql
 pgsi_up{instance_role="replica"} == 0

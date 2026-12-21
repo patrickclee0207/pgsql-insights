@@ -46,13 +46,22 @@
  *   - `"metrics-server"` the fallback source exists and S7 does not, which
  *                        R5.3's precedence order resolves to metrics-server.
  *
- * ── why the panel wears no colour ──────────────────────────────────────────
+ * ── colour (and why the panel wears none) ──────────────────────────────────
  *
  * R10.23 reserves the status palette (`--status-good/warning/serious/critical`)
  * for status, and an unconfigured OS-metrics source is not an incident — it is
  * R5.3's expected degradation. Same reasoning as `ExtensionNotInstalled.tsx`
  * for the missing-extension screen: the state is named in type and prose, not
  * painted.
+ *
+ * Measured against R10.23's two clauses: the panel paints only ink —
+ * `--text-secondary` on the empty line and the detail
+ * (`web/src/styles/base.css:1460-1465`), `--text-muted` on the source labels
+ * (`web/src/styles/base.css:1492-1495`), `--text-primary` on their values
+ * (`web/src/styles/base.css:1497-1500`) — so the greyscale clause has no series
+ * pair to separate, and the state reaches the reader through
+ * `data-state="unavailable"` on the section and the `COPY` sentence beside it
+ * rather than through a fill.
  *
  * ── why the source union lives here and not in api/types.ts ────────────────
  *
@@ -78,7 +87,7 @@
  *   - **hover (what Phase 7's graph inherits)**: two series — CPU capacity vs
  *     usage, and memory working set — so the multi-series rule applies: a
  *     crosshair plus one tooltip listing *every* drawn series at that x, the
- *     shape `web/src/components/QueryLoadArea.tsx:125` already states for its
+ *     shape `web/src/components/QueryLoadArea.tsx:133` already states for its
  *     own area. Stating it before the graph exists is what lets the chart's
  *     commit fill this frame instead of inventing an interaction with it.
  *   - **legend**: always present for ≥ 2 series, naming both measures so
@@ -158,7 +167,7 @@ const COPY: Record<
  *  tooltip with its own strings is a second copy of the answer, and the frame's
  *  visible text is the first. Exported so the test asserts the function instead
  *  of re-typing a sentence that lives in this file — the same reason
- *  `web/src/components/LatencyHistogram.tsx:85` exports `SAMPLED_LABEL`. */
+ *  `web/src/components/LatencyHistogram.tsx:103` exports `SAMPLED_LABEL`. */
 export function resourceLoadTip(source: OsMetricsSource | null): string {
   const copy = COPY[source === null ? "not-asked" : source];
   return `${copy.headline} ${copy.detail}`;
@@ -198,7 +207,7 @@ export function ResourceLoadPanel({ cluster, source }: ResourceLoadPanelProps) {
           Sources, in R5.3&apos;s order
         </h3>
         {/* dt/dd as direct grid children, the way `.detail-header`
-            (`web/src/styles/base.css:885`) does it — one grid, no wrapper per row. */}
+            (`web/src/styles/base.css:900`) does it — one grid, no wrapper per row. */}
         {/* Each row's tooltip is the panel's whole answer, not a per-row
             sentence: the value is already on screen, so the only thing hover can
             add is the cause — and the cause is one string per source, already in

@@ -22,20 +22,21 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api"
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/discovery"
-	"github.com/frankellis/pgsql-insights/internal/kube"
-	"github.com/frankellis/pgsql-insights/internal/logx"
-	"github.com/frankellis/pgsql-insights/internal/metrics"
-	"github.com/frankellis/pgsql-insights/internal/store"
-	"github.com/frankellis/pgsql-insights/internal/version"
+	"github.com/syst-m/pgsql-insights/internal/api"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/discovery"
+	"github.com/syst-m/pgsql-insights/internal/kube"
+	"github.com/syst-m/pgsql-insights/internal/logx"
+	"github.com/syst-m/pgsql-insights/internal/metrics"
+	"github.com/syst-m/pgsql-insights/internal/store"
+	"github.com/syst-m/pgsql-insights/internal/version"
 )
 
 const usage = `pgsi — pgsql-insights (see requirements.md)
@@ -44,6 +45,7 @@ usage: pgsi <command> [flags]
 
 commands:
   serve     run the API + collector + UI in one process (the v1 role, §3.1)
+  enable    enable an extension on one cluster (R3.15, R12.8's gated mutation)
   collect   reserved: the collector role of the v1.x role split (D9) — no-op in v1
   api       reserved: the API-only role of the v1.x role split (D9) — no-op in v1
   version   print the build version and commit (R11.3)
@@ -62,8 +64,12 @@ serve flags (run "pgsi serve -h" for the full set):
   --cors-allow-origin           CORS allow-list (R8.9); empty = same-origin  (none)
   --cors-allow-credentials      Access-Control-Allow-Credentials (R8.9)      false
   --cors-max-age                preflight cache lifetime (R8.9)              5m
+  --allow-actions               mutations this process may perform (R12.8)   (none)
+  --allow-analyze-write         run EXPLAIN ANALYZE on non-SELECTs (R3.10)   false
   --prometheus-url              Prometheus the R8.3 pair proxies PromQL to;  (unset)
                                 empty serves the fixed catalogue only (R8.3)
+  --metrics-api-url             R5.3's tier 2, the metrics.k8s.io API URL;   (unset)
+                                empty leaves tier 2 unconfigured (R5.3)
 
   --discover                    run discovery in this process (D9's role      true
                                 knob; --discover=false is the ` + "`api`" + ` role,
@@ -91,6 +97,10 @@ serve flags (run "pgsi serve -h" for the full set):
   --log-field                   k=v structured field, repeatable; also accepts
                                 R13.7's --log-field-<key>=<value> shape       (none)
 
+enable flags (R3.15; declared on serve's set, the way config dump's are):
+  --cluster                     cluster to act on, as namespace/name         (required)
+  --dry-run                     print the offer and exit without patching      false
+
 `
 
 func main() {
@@ -102,6 +112,12 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		os.Exit(runServe(os.Args[2:]))
+	case "enable":
+		// R3.15 — pg_stat_statements enablement as a product flow
+		// (`requirements.md:322`, implemented in cmd/pgsi/enable.go). The
+		// extension name is positional there, so this one takes os.Args[2:]
+		// apart before it parses anything.
+		os.Exit(runEnable(os.Args[2:]))
 	case "config":
 		// R11.8 — resolve the chain and print it, without starting anything.
 		// The flags it accepts are serve's, so `pgsi config dump --listen=:9`
@@ -155,6 +171,7 @@ type serveFlags struct {
 	corsCreds            *bool
 	corsMaxAge           *time.Duration
 	prometheusURL        *string
+	metricsAPIURL        *string
 	logLevel             *string
 	logField             logx.Fields
 	discover             *bool
@@ -177,6 +194,7 @@ type serveFlags struct {
 	qps                  *float64
 	burst                *int
 	reqTimeout           *time.Duration
+	logSource            *string
 
 	// R2.9 — the global scheduler budget. R2.1's per-cluster cap has no flag of
 	// its own (its default of 4 is a constant the scheduler applies), but R2.9's
@@ -187,6 +205,16 @@ type serveFlags struct {
 	maxConcurrentSQL         *int
 	maxConcurrentHTTPScrapes *int
 	schedulerQueueDepth      *int
+
+	// R2.7 — the per-query statement_timeout the SQL collectors run under. One
+	// field because R2.7 spells one value ("`statement_timeout` from config
+	// (default 5 s)"); the 5 s it names is internal/collector/sql.go:49's
+	// DefaultStatementTimeout, and this is the config half of that sentence —
+	// sql.go's own docblock documents the constant and R2.7's row named this flag
+	// as the thing that was missing. Its own alignment group for the same reason
+	// the R2.9 block above has one: a new 16-character field name would otherwise
+	// re-pad the R2.9 block's three.
+	statementTimeout *time.Duration
 
 	// R2.3's two halves, which the requirement spells in two shapes and so cannot
 	// share one declaration. disableCollector is a declared flag: R2.3's
@@ -210,7 +238,7 @@ type serveFlags struct {
 	store *string
 
 	// R3.13's two write-side flags (`requirements.md:320`), which the store has
-	// had since Phase 3 and the CLI has not: internal/store/store.go:149 and
+	// had since Phase 3 and the CLI has not: internal/store/store.go:183 and
 	// :164 declare RecordClientAddress and ApplicationTagSource on Config, and
 	// openStoreFile is now the caller that fills them from these two pointers
 	// rather than leaving both at their zero values on every SQLite open. A bool
@@ -221,6 +249,34 @@ type serveFlags struct {
 	// than restated, so the flag's value set and the Config's cannot drift apart.
 	recordClientAddress  *bool
 	applicationTagSource *string
+
+	// R3.10's --allow-analyze-write (`requirements.md:101`): whether EXPLAIN
+	// ANALYZE may be run on a statement that is not a SELECT. R3.10 rules the
+	// behaviour in one clause — "EXPLAIN ANALYZE is **never** run automatically
+	// (it executes the statement); it is available on explicit user request, and
+	// only for `SELECT`s unless --allow-analyze-write=true" — and this is the
+	// only flag the spec names for it, so the flag is the setting's carrier and
+	// false is the spec's own default: the quoted `=true` is the value that
+	// lifts the SELECT-only restriction, and nothing in the row describes a
+	// default where ANALYZE runs on writes.
+	//
+	// A plain *bool with a false default rather than the *bool-with-nil pattern
+	// api.Config.ServeUI uses: that one is a pointer only because its default is
+	// true and a plain bool's zero value would invert it. This flag's default is
+	// false, so the zero value is the spec's answer and api.Config's plain bool
+	// field needs no normalisation to express it.
+	allowAnalyzeWrite *bool
+
+	// R12.8's --allow-actions (`requirements.md:475`) and R3.15's --cluster and
+	// --dry-run (`requirements.md:322`). All three are declared here rather than in
+	// a per-command FlagSet because newServeFlags is the one place this binary
+	// declares a flag — which is why runConfig calls it instead of declaring its own
+	// subset, and why runEnable does too. Only Actions is read by serve: --cluster
+	// and --dry-run are enable-only, so serve accepts and ignores them, the same
+	// wart `config dump` accepts for every flag it dumps but does not act on.
+	actions *string
+	cluster *string
+	dryRun  *bool
 }
 
 // prescan is everything argv holds that the serve FlagSet cannot declare.
@@ -337,6 +393,7 @@ func newServeFlags(pre prescan) *serveFlags {
 	// SQLite and the binary ships no PromQL evaluator. The pair is mounted either
 	// way; the flag changes what it can answer, not whether it exists.
 	sf.prometheusURL = fs.String("prometheus-url", "", "base URL of the Prometheus the R8.3 pair proxies PromQL to (R8.3); empty serves the fixed named-query catalogue only")
+	sf.metricsAPIURL = fs.String("metrics-api-url", "", "R5.3's tier 2: the metrics.k8s.io API URL, e.g. https://<api-server>/apis/metrics.k8s.io/v1beta1; empty leaves tier 2 unconfigured")
 
 	// --- R13.7 logging ---------------------------------------------------
 	sf.logLevel = fs.String("log-level", "info", "log level: debug|info|warn|error (R13.7); debug is where a collector dumps the SQL it ran")
@@ -393,10 +450,23 @@ func newServeFlags(pre prescan) *serveFlags {
 	sf.maxConcurrentHTTPScrapes = fs.Int("max-concurrent-http-scrapes", 0, "global cap on concurrent HTTP scrapes (R2.9); 0 selects 64")
 	sf.schedulerQueueDepth = fs.Int("scheduler-queue-depth", 0, "collections the scheduler queues before it starts shedding them (R2.9); 0 selects 512")
 
+	// --- R2.7 SQL collector settings -------------------------------------------
+	//
+	// R2.7's sentence has two halves and only one of them is a flag: the
+	// transaction half is internal/collector/sql.go's Tx interface (one
+	// read-only transaction per view group), and the `statement_timeout` from
+	// config half is this line. Default 0 with the number in the usage string,
+	// the pattern the R2.9 block above sets: SQLConfig.withDefaults maps every
+	// non-positive StatementTimeout to DefaultStatementTimeout, so 0 means "use
+	// the requirement's 5 s" and a negative value lands on the same constant
+	// instead of reaching pgxopener.go:562's `SET LOCAL statement_timeout TO
+	// -1000`, which Postgres rejects.
+	sf.statementTimeout = fs.Duration("statement-timeout", 0, "per-query statement_timeout on every SQL collector (R2.7); 0 selects 5s")
+
 	// --- R2.3 collector selection --------------------------------------------
 	//
 	// One requirement, two flags, and only one of them is declarable here.
-	// registry.go:186-189 says which one and why: --disable-collector "is a single
+	// registry.go:188-191 says which one and why: --disable-collector "is a single
 	// static flag (its value is the list, `--disable-collector=a,b`), so cmd/pgsi
 	// declares it with fs.String and splits on commas. Only the interval form has a
 	// dynamic *name*, and only it needs this function." So the interval half is
@@ -408,13 +478,25 @@ func newServeFlags(pre prescan) *serveFlags {
 	sf.disableCollector = fs.String("disable-collector", "", "collectors to leave out of the registry (R2.3), comma-separated; empty enables every collector this process can build")
 	sf.intervals = pre.intervals
 
+	// --- R5.10 log source ----------------------------------------------------
+	//
+	// requirements.md:134 names the flag and its two values, and the default is
+	// the load-bearing half: with `off` the R5.1 card must stay unmeasured rather
+	// than report zero, which is the requirement's own closing sentence — "an
+	// unmeasured card and a zero card are different answers, and conflating them
+	// is how a product lies". The value set therefore lives in
+	// collector.ParseLogSource and is parsed there rather than restated here, the
+	// same reference-not-restate rule --application-tag-source follows two
+	// sections down.
+	sf.logSource = fs.String("log-source", "off", "pod log source (R5.10): off (default) or pods-log; off registers no log collector, so the R5.1 card stays unmeasured")
+
 	// --- R11.6 store profile ------------------------------------------------
 	// requirements.md spells the flag once — `--store=memory`, §3.4:219's
 	// Alternative row, whose rationale names the lab profile (R11.6) — and the
 	// chart spells the same key's value set as `sqlite | memory`
 	// (chart/values.yaml:64, still a commented Phase 2+ key under config.extra).
 	// Both spellings are accepted here, plus a bare path, because
-	// internal/store/store.go:422's isMemory already recognises ":memory:",
+	// internal/store/store.go:479's isMemory already recognises ":memory:",
 	// "memory", "mem" and "" as one profile and treats any other string as a
 	// filename; a flag that rejected a value its own store accepts would be a
 	// second answer to "what did we configure". The default is memory, which is
@@ -439,7 +521,66 @@ func newServeFlags(pre prescan) *serveFlags {
 	sf.applicationTagSource = fs.String("application-tag-source", store.DefaultApplicationTagSource,
 		"source for the application tag dimension (R3.13, R3.12's two sources plus off): application_name | query_comment | off")
 
+	// --- R3.10 analyze-write gate --------------------------------------------
+	// R3.10 (`requirements.md:101`) is the only requirement that names this
+	// setting, and it names it with this spelling: "only for `SELECT`s unless
+	// --allow-analyze-write=true". The value is a bool and its default is the
+	// spec's own — false, because the quoted `=true` is what turns the
+	// restriction off and a flag defaulting to true would ship the off state as
+	// the default.
+	//
+	// It is declared on serve's set, and not inside the R12.8 block below it,
+	// because newServeFlags is the binary's only declaration site: a flag any
+	// command reads has to be here or it has no R11.8 table row, no PGSI_
+	// spelling and no `config dump` line (TestTableCoversEveryFlag is what makes
+	// that true). Its reader is api.Config.AllowAnalyzeWrite, which the /explain
+	// handler passes to Explain so the source can answer whether the gate permits
+	// it (S403) — the same one-value-per-side shape --allow-actions has with api.Config.Actions.
+	sf.allowAnalyzeWrite = fs.Bool("allow-analyze-write", false,
+		"run EXPLAIN ANALYZE on non-SELECT statements (R3.10): off by default, so an explicit analyze request is limited to SELECTs")
+
+	// --- R12.8 action gate, R3.15 enablement ---------------------------------
+	// The default is the empty string, which parseAllowActions reads as the empty
+	// action set — `requirements.md:475`'s "off by default so a read-only product
+	// cannot become a mutation surface by surprise". The value grammar (a
+	// comma-separated list of action names, plus the true/false/none spellings
+	// R4.1's row kept) is parseAllowActions's and is documented there rather than
+	// restated in full here, so the flag and the parser describe the value once.
+	//
+	// --cluster and --dry-run are R3.15's (`requirements.md:322`). They are here
+	// because this function is the binary's only flag-declaration site; the struct
+	// comment says what serve does with the two enable-only flags (nothing).
+	sf.actions = fs.String("allow-actions", "",
+		"mutations this process may perform (R12.8): comma-separated action names, or true|false|none")
+	sf.cluster = fs.String("cluster", "",
+		"cluster to act on, as namespace/name (R3.15; required by `pgsi enable`)")
+	sf.dryRun = fs.Bool("dry-run", false,
+		"print the plan and exit without applying it (R3.15; enable-only)")
+
 	return sf
+}
+
+// kubeConfig is the kube.Config the serve and enable paths both hand to kube.New.
+//
+// It was, until now, a twelve-line literal inside runServe's `if *sf.discover`
+// block. runEnable needs the identical eleven dereferences, and a second copy of
+// them is how a flag gets read by one path and not the other — the failure this
+// file already names for the two dynamic flag families and for the DTO. One
+// function, two callers.
+func (sf *serveFlags) kubeConfig() kube.Config {
+	return kube.Config{
+		Kubeconfig:         *sf.kubeconfig,
+		Context:            *sf.kubeContext,
+		APIServerURL:       *sf.apiServer,
+		BearerToken:        *sf.bearer,
+		ClientCertFile:     *sf.clientCert,
+		ClientKeyFile:      *sf.clientKey,
+		InsecureSkipVerify: *sf.insecure,
+		UseProxy:           *sf.useProxy,
+		QPS:                float32(*sf.qps),
+		Burst:              *sf.burst,
+		Timeout:            *sf.reqTimeout,
+	}
 }
 
 func runServe(args []string) int {
@@ -500,7 +641,19 @@ func runServe(args []string) int {
 		return 2
 	}
 
-	cfg := api.Config{Listen: *sf.listen, ShutdownTimeout: *sf.shutdown, ServeUI: sf.serveUI, Auth: authz, Log: log}
+	// R12.8's gate, parsed here because the docblock on api.Config.Actions
+	// (`internal/api/server.go:105`) names this flag as the field's source and
+	// until now no such flag existed: main.go declared none, so the field was
+	// always empty and actionFor (`internal/api/active_queries.go:179`) answered
+	// "disabled" for every request on every deployment. Parsing the flag is the
+	// fix; enabling an action stays the operator's, through the flag.
+	actions, err := parseAllowActions(*sf.actions)
+	if err != nil {
+		log.Error("allow-actions", "error", err.Error())
+		return 2
+	}
+
+	cfg := api.Config{Listen: *sf.listen, ShutdownTimeout: *sf.shutdown, ServeUI: sf.serveUI, Auth: authz, Log: log, Actions: actions, AllowAnalyzeWrite: *sf.allowAnalyzeWrite, System: sourcedSystem(*sf.prometheusURL, *sf.metricsAPIURL), SystemMetric: sourcedSystem(*sf.prometheusURL, *sf.metricsAPIURL)}
 
 	// --- CORS (R8.9) -----------------------------------------------------
 	// An empty allow-list leaves cfg.CORS nil, which cors.go treats as "no CORS
@@ -537,20 +690,16 @@ func runServe(args []string) int {
 	var disc *discovery.Discoverer
 	discDone := make(chan error, 1)
 	schedDone := make(chan error, 1)
+	// retentionDone closes when runRetention returns. It is a struct channel and
+	// not a third error channel like the two above it because there is no error to
+	// carry: runRetention logs its own failures and exits only on cancellation, so
+	// an error channel it could only ever send nil through would make the drain
+	// below an assertion that cannot fail. The channel's whole job is ordering — it
+	// is what guarantees the deferred bundle.close() cannot close the SQLite handle
+	// while a Purge is in flight on it.
+	retentionDone := make(chan struct{})
 	if *sf.discover {
-		kc, err := kube.New(kube.Config{
-			Kubeconfig:         *sf.kubeconfig,
-			Context:            *sf.kubeContext,
-			APIServerURL:       *sf.apiServer,
-			BearerToken:        *sf.bearer,
-			ClientCertFile:     *sf.clientCert,
-			ClientKeyFile:      *sf.clientKey,
-			InsecureSkipVerify: *sf.insecure,
-			UseProxy:           *sf.useProxy,
-			QPS:                float32(*sf.qps),
-			Burst:              *sf.burst,
-			Timeout:            *sf.reqTimeout,
-		})
+		kc, err := kube.New(sf.kubeConfig())
 		if err != nil {
 			log.Error("kube client", "error", err.Error())
 			return 2
@@ -602,10 +751,25 @@ func runServe(args []string) int {
 		// collector.Overrides{}, which newRegistry's docblock documented as a gap
 		// left open on purpose pending R2.3's cmd/pgsi half — this is that half, so
 		// the two registry.go helpers that existed uncalled are now called.
+		// R5.10's value set is validated here rather than by the flag: fs.String
+		// accepts any string, and collector.ParseLogSource is the one place the
+		// off|pods-log vocabulary is written down (logs.go:113), so a typo fails at
+		// startup with the two legal values named instead of silently selecting
+		// neither. The result has two consumers, the registry below and the target
+		// producer in the scheduler goroutine further down, because R5.10 needs both
+		// halves at once: a registered collector with no target never runs
+		// (scheduler.go:858 pairs entries to targets on Descriptor.Source), and an
+		// S10 target with no registered collector is a target nothing is paired with.
+		logSource, err := collector.ParseLogSource(*sf.logSource)
+		if err != nil {
+			log.Error("log source", "error", err.Error())
+			return 2
+		}
+		sqlCfg := collector.SQLConfig{StatementTimeout: *sf.statementTimeout}
 		reg, err := newRegistry(kc, opener, collector.Overrides{
 			Intervals: pre.intervals,
 			Disabled:  collector.DisabledFromFlag(*sf.disableCollector),
-		})
+		}, sqlCfg, logSource)
 		if err != nil {
 			log.Error("collector registry", "error", err.Error())
 			return 2
@@ -656,6 +820,62 @@ func runServe(args []string) int {
 				}
 			}()
 		}
+		// R4.1's session list and R4.5's terminate action, from the activity
+		// collector the registry above just built — §5-D20's fix.
+		//
+		// api.Config declares both fields (`internal/api/server.go:228`,
+		// `internal/api/server.go:244`) and A2 mounted both routes, but the
+		// construction at `cmd/pgsi/main.go:616` assigned six fields and neither of
+		// those two, so each route fell back to its empty default and answered a
+		// valid-but-empty payload. The reason no test, probe or page noticed is the
+		// one the row gives: an empty 200 looks like a quiet cluster.
+		//
+		// Registry.Get plus a type assertion, rather than a registry field or a
+		// constructor that returns ten collectors and one collector: the registry
+		// owns ten and the Config needs one. The assertion is also what makes the
+		// nil-opener shape correct — `newRegistry`'s gate registers pooler alone when
+		// the opener is nil, so `Get` misses, both fields stay nil, and each api
+		// accessor hands back its documented empty source. That is the answer for a
+		// process that cannot run the query, and it is not the same thing as
+		// assigning a source that cannot answer, which is the typed-nil class
+		// 2b63f1e documents for these fields.
+		//
+		// One value fills three fields. server.go:214-226 argues at length for
+		// separating the two *fields* it names — the routes "answer different questions
+		// from different data" and a deployment can serve one without the other — and
+		// that argument does not require two implementations. §5-D20's resolution names
+		// one source for both, and one value is what stops the list route and the
+		// action route disagreeing about which instance a pid lives on.
+		//
+		// R4.3's wait-events route is the third field that value now fills, and it
+		// joins for the same reason rather than a new one: activity_source.go's
+		// WaitEvents method derives its two payload keys from the same
+		// CollectSessions round ActiveQueries does, so a second source would be a
+		// second read of pg_stat_activity answering the same instant twice and letting
+		// the page's buckets and the list's rows disagree. "Both" in the paragraph
+		// above was written when there were two; the field list is now ActiveQueries,
+		// Terminate and WaitEvents, and the comment says so rather than keeping a
+		// count the block below contradicts.
+		//
+		// It moved. This block used to sit at the registry's own feet, immediately after
+		// the `if err != nil` above, and R4.7's fingerprint field is why it now sits here,
+		// after the sink is open: the constructor's fifth argument is
+		// `storeQueryIDs(bundle.store)` — the queryid → fingerprint read at
+		// `internal/store/queryid.go:97` — and `bundle` does not exist until the openSink
+		// call above, so the source has to be built after it. The alternative was a
+		// two-phase init (construct at the registry, assign the field at the bundle), which
+		// is the shape the paragraph above exists to argue against: a source that exists
+		// before its dependencies do is a source that can be used half-built, and the
+		// typed-nil class 2b63f1e documents for exactly these fields is what a half-built
+		// one produces.
+		if e, ok := reg.Get(collector.CollectorActivity); ok {
+			if ac, ok := e.Col.(*collector.ActivityCollector); ok {
+				src := newActivitySource(ac, opener, sqlCfg, targetResolver(disc, kc.RestConfig().Host, logSource), storeQueryIDs(bundle.store))
+				cfg.ActiveQueries = src
+				cfg.Terminate = src
+				cfg.WaitEvents = src
+			}
+		}
 		// The three R2.9 flags are read here, at the one place a Config is built for
 		// a real round. A flag declared and never passed is the failure R11.8's dump
 		// exists to expose — the dump would print --max-concurrent-sql 8 while the
@@ -691,6 +911,20 @@ func runServe(args []string) int {
 		// meaningful once the store is the sink. That is why it lands in this commit
 		// rather than as the one-line change on its own.
 		cfg.PerQueryMetrics = bundle.perQuery
+		// R9.6's per-tag family is the fourth field fed by the same object, and it
+		// follows the line above in every respect: only *store.Store has a
+		// RenderTags (internal/store/pertag.go:248, A5's 2a36c33), so the memory
+		// profile leaves this nil and /metrics renders the family absent rather
+		// than emitting an empty one. api.Config.TagMetrics — the field, its
+		// docblock and the metrics.WithTags(s.cfg.TagMetrics) line in
+		// metricsBody — is the server half of R9.6's wiring; this line is the
+		// cmd/pgsi half, and it is the assignment that field's docblock is written
+		// in the present tense about ("the assignment cmd/pgsi makes has no
+		// constraint on which nil it uses") because until this commit the field
+		// existed with no caller outside metrics_test.go, which is the same
+		// half-wired shape the four read routes below had before their own
+		// assigning lines landed.
+		cfg.TagMetrics = bundle.tagMetrics
 		// The four Phase 3 read routes, from the same handle. api.Config names one
 		// field per route and each docblock says the Phase 3 store "replaces the
 		// default by assigning this field"; Phase 3 shipped the store, and these four
@@ -704,6 +938,27 @@ func runServe(args []string) int {
 		cfg.Series = bundle.series
 		cfg.QueryDetail = bundle.detail
 		cfg.Tags = bundle.tags
+		// R3.7's other three rollups, same handle, same defect one field over:
+		// `internal/api/server.go:351-353` declares the three fields and
+		// `internal/store/rollups.go:572-574` proves *Store answers all three, but
+		// nothing assigned them, so a SQLite-backed pgsi served emptyDatabasesSource,
+		// emptyUsersSource and emptyClientAddressesSource on
+		// `api/openapi.yaml:2139`, `api/openapi.yaml:2276` and
+		// `api/openapi.yaml:2400` while holding the rows. The memory profile leaves
+		// all three nil and each accessor applies its documented empty source,
+		// exactly as the four lines above do for theirs.
+		cfg.Databases = bundle.databases
+		cfg.Users = bundle.users
+		cfg.ClientAddresses = bundle.clientAddresses
+		// R5.9's timeline read: the field existed, internal/store/events.go:97 proves
+		// the store answers it, and nothing assigned it -- so /api/v1/events served its
+		// empty source on a store full of events.
+		cfg.Events = bundle.events
+		// R3.10's plan samples, the same gap one route over: the field existed,
+		// internal/store/query_plans.go:122 proves the store answers it, and nothing
+		// assigned it -- so every fingerprint on a store full of plan rows answered 404
+		// from api/query_plans.go:130's empty source.
+		cfg.QueryPlans = bundle.queryPlans
 		// R3.1's extension-presence route, and the one api.Config field not fed by
 		// sinkBundle: NewProbePresenceSource needs the fleet, which openSink has no
 		// handle on, so it is built here rather than added to the bundle. The sink is
@@ -718,13 +973,13 @@ func runServe(args []string) int {
 		// below already follows: a cluster that appears mid-round has to be resolvable
 		// by this route in the same round it becomes collectable.
 		cfg.Findings = api.TargetFindings(
-			func() []collector.Target { return collectTargets(disc.Inventory()) },
+			func() []collector.Target { return collectTargets(disc.Inventory(), kc.RestConfig().Host, logSource) },
 			bundle.sink.Samples,
 		)
 		if pr, ok := bundle.sink.(collector.ProbeReader); ok {
 			cfg.ExtensionPresence = api.NewProbePresenceSource(pr,
 				func(namespace, cluster string) (collector.Target, bool) {
-					for _, t := range collectTargets(disc.Inventory()) {
+					for _, t := range collectTargets(disc.Inventory(), kc.RestConfig().Host, logSource) {
 						if t.Namespace == namespace && t.Cluster == cluster {
 							return t, true
 						}
@@ -738,8 +993,31 @@ func runServe(args []string) int {
 		// exporting, and one that scaled in stops, with no resync plumbing in the
 		// scheduler beyond calling the func again.
 		go func() {
-			schedDone <- sched.Run(ctx, func() []collector.Target { return collectTargets(disc.Inventory()) })
+			schedDone <- sched.Run(ctx, func() []collector.Target { return collectTargets(disc.Inventory(), kc.RestConfig().Host, logSource) })
 		}()
+		// R3.14's retention loop, on the same ctx as the other two loops. This is
+		// Purge's first non-test caller: the function existed with 12 tests in
+		// internal/store/retention_test.go and nothing in the binary ever called
+		// it, so a running SQLite process accumulated rows forever and R3.14's
+		// retention window and R13.5's byte ceiling were both enforced only by
+		// whatever a test happened to invoke.
+		//
+		// It is gated on bundle.store rather than on the branch it sits in, because
+		// the two store profiles differ here even though the branch does not: the
+		// memory profile has no *store.Store at all (a collector.MemSink owns no
+		// file, and R13.5's ring eviction inside MemSink is that profile's whole
+		// retention story), so Purge would have nothing to purge and the loop would
+		// log a zero report once a day for a store that does not exist. The
+		// else-branch close below covers the --discover=false case, where openSink
+		// never ran and there is no bundle to gate on.
+		if bundle.store != nil {
+			go func() {
+				defer close(retentionDone)
+				runRetention(ctx, bundle.store, defaultRetentionInterval, log)
+			}()
+		} else {
+			close(retentionDone)
+		}
 	} else {
 		// D9's `api` role: no fleet, so New gives the server a source-less
 		// Readiness that turns true once the socket opens (R8.7(ii)).
@@ -749,6 +1027,11 @@ func runServe(args []string) int {
 		// needs a value for the same reason discDone does, and Run's error is the
 		// one thing this branch can guarantee.
 		schedDone <- nil
+		// Same rule for the retention loop: this branch never reaches openSink, so
+		// there is no store to purge and no goroutine to wait for. Closing it here
+		// is what lets the drain below be unconditional rather than a second copy of
+		// the branch above.
+		close(retentionDone)
 	}
 
 	srv := api.New(cfg)
@@ -777,10 +1060,75 @@ func runServe(args []string) int {
 			return 1
 		}
 	}
+	// Joined last because it is the last loop started, and joined at all because of
+	// what happens on the way out: bundle.close() is deferred at the top of the
+	// discovery branch, so it runs the instant this function returns. Without the
+	// join, a Purge still in flight would find its database handle closed under it
+	// — an error that used to be unreachable only because nothing called Purge.
+	<-retentionDone
 	if serveErr != nil {
 		return 1
 	}
 	return 0
+}
+
+// runRetention is the maintenance loop Store.Purge's docblock promises ("the
+// caller is a maintenance loop") and that no file in the repo provided: Purge
+// existed with tests in internal/store/retention_test.go and no non-test caller,
+// so a running SQLite process never expired rows and never enforced R13.5's
+// ceiling through the store.
+//
+// Purge runs first and the wait comes after it, rather than the loop starting on
+// a time.Ticker. A ticker fires its first tick one interval after it starts, so
+// a pod that restarts more often than the cadence — a daily interval on a pod
+// that lives six hours — never runs the pass in its lifetime. Purging at start
+// makes the first round immediate and costs one extra pass per restart, which is
+// the pass R3.14's window is enforced by either way.
+//
+// It returns without an error value because there is no error to return: Purge's
+// own failure is logged inside the loop, and the only way out of the for is a
+// cancelled ctx. That is why runServe joins a closed chan struct{} rather than a
+// chan error — an error channel this function could only ever send nil through
+// would make the receive an assertion that cannot fail.
+func runRetention(ctx context.Context, st *store.Store, interval time.Duration, log *slog.Logger) {
+	for {
+		report, err := st.Purge(ctx)
+		if err != nil {
+			// context.Canceled is the shutdown case: a Purge interrupted mid-call
+			// by the signal ctx is not a retention failure. The suppression matches
+			// the one runServe applies to the discovery and scheduler drains, which
+			// log every error but that one.
+			if !errors.Is(err, context.Canceled) {
+				log.Error("retention purge", "error", err.Error())
+			}
+		} else {
+			// Every field of the report, not a subset: the counts are the answer to
+			// "did retention run", and a report logged with two of its ten fields
+			// present is a log line that cannot be audited against the struct.
+			log.Info("retention purge",
+				"rollups_deleted", report.RollupsDeleted,
+				"evicted_rollups", report.EvictedRollups,
+				"plans_deleted", report.PlansDeleted,
+				"changes_deleted", report.ChangesDeleted,
+				"sink_deleted", report.SinkDeleted,
+				"latency_samples_deleted", report.LatencySamplesDeleted,
+				"queries_deleted", report.QueriesDeleted,
+				"bytes_before", report.BytesBefore,
+				"bytes_after", report.BytesAfter,
+				"window", report.Window.String(),
+			)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		timer := time.NewTimer(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
 }
 
 // defaultStoreProfile is --store's default value: §3.4:219's memory profile,
@@ -799,6 +1147,26 @@ const defaultStoreProfile = "memory"
 // — so this is the third copy of an existing agreement, not a new one. A future
 // --store-path flag would replace it rather than contradict it.
 const defaultStoreFile = "/var/lib/pgsi/store.db"
+
+// defaultRetentionInterval is how often runServe re-runs Store.Purge.
+//
+// A constant and not a flag, because §3.4:222 names three retention knobs
+// (retention.statementSnapshots, retention.plans, retention.maxBytes) and none of
+// the three is a purge cadence. A --retention-interval flag would be a config
+// surface the spec does not have, and every serve flag needs its row in config.go's
+// R11.8 table — which is exactly where a flag with no requirement behind it gets
+// caught, by config_test.go's TestEveryRowCitesARequirement.
+//
+// The value is the daily cadence retention.go's own eviction-pass argument assumes:
+// "The expire pass therefore does not VACUUM (a daily rewrite of a 1 GiB file to
+// make room the next insert would reuse anyway is cost without a consumer)"
+// (internal/store/retention.go:69). That sentence prices one VACUUM a day, so
+// running the pass that contains the VACUUM more often than daily would be paying
+// more often than the file's own reasoning says to. The expire half is four DELETEs
+// and an orphan pass and would tolerate an hourly cadence; the eviction half
+// VACUUMs, and the two halves share one function, so the cadence is set by the
+// expensive half.
+const defaultRetentionInterval = 24 * time.Hour
 
 // sinkBundle is one store resolved into every api.Config field that reads it.
 //
@@ -820,6 +1188,18 @@ type sinkBundle struct {
 	storeSize metrics.StoreSizer
 	perQuery  metrics.PerQueryFamily
 
+	// R9.6's per-tag family, the second catalogue member the R9.8 hub composes,
+	// and the reason this struct has two metrics fields rather than one per
+	// catalogue section. It is a separate field from Tags for the reason Tags is
+	// separate from PerQueryMetrics: R9.1's two-plane rule splits the API row
+	// (dto.TagView off GET /api/v1/insights/tags, the Tags field) from the
+	// metrics-plane export of those same rows (internal/metrics's TagFamily, this
+	// field). The two differ in type, owner and renderer while reading one table,
+	// so assigning one from the other is not possible and omitting this one leaves
+	// R9.6's family absent from /metrics on a store that has the tags to render.
+	// api.Config.TagMetrics carries the same rule on the assignment's other side.
+	tagMetrics metrics.TagFamily
+
 	// The four Phase 3 read-side views of the same handle: R3.2's query list,
 	// R3.9's series, R3.13's detail and R3.11's tags. They are in this struct for
 	// the reason the three above are — api.Config names one field per route and
@@ -835,6 +1215,39 @@ type sinkBundle struct {
 	detail  api.QueryDetailSource
 	tags    api.TagsSource
 
+	// R3.7's other three per-dimension rollups — the databases, users and
+	// client-addresses views. `internal/api/server.go:351-353` declares them and
+	// `internal/store/rollups.go:572-574` asserts all three on *Store; the four
+	// fields above got their assigning lines first and these three did not, so a
+	// SQLite-backed process answered three documented routes with their empty
+	// sources. R3.7's fourth rollup is the tags field above. Declared as the api
+	// interface types for the reason the four above are: each assignment stays a
+	// compile-time check that the store satisfies that route's contract.
+	databases       api.DatabasesSource
+	users           api.UsersSource
+	clientAddresses api.ClientAddressesSource
+
+	// R5.9's timeline read, the eighth read route api.Config names, declared as the
+	// api interface for the reason the seven above are.
+	events api.EventsSource
+
+	// R3.10's plan samples, the ninth read route api.Config names, declared as the
+	// api interface for the reason the eight above are.
+	queryPlans api.QueryPlansSource
+
+	// store is the *store.Store behind the two sqlite profiles, nil for the memory
+	// profile because a collector.MemSink is not a store.Store. Every other field
+	// here is a narrower interface over the same object — collector.Sink,
+	// metrics.StoreSizer, the two catalogue families, the read routes — and the one
+	// method on that object that belongs to none of those interfaces, Purge
+	// (R3.14's retention pass), consequently had no caller outside
+	// internal/store/retention_test.go. runRetention takes this field as its
+	// argument. It is a declared field rather than a type assertion off `sink` for
+	// the reason the docblock above gives for the four read views: an assertion
+	// degrades silently to "no store" the day a second collector.Sink implementation
+	// appears, and a nil check on a declared field cannot.
+	store *store.Store
+
 	// close is the SQLite handle's Close, nil for the memory profile because a
 	// collector.MemSink owns no file. A func field rather than an io.Closer
 	// assertion so the nil case is a nil check, not a type switch.
@@ -847,9 +1260,10 @@ type sinkBundle struct {
 // Three value shapes, tested in this order:
 //
 //   - "memory" (case-insensitive) → collector.NewMemSink(0), R13.5's ring-buffer
-//     store at its own DefaultMaxBytes. R9.5's family is nil here: MemSink has no
-//     RenderPerQuery to offer, so the field stays nil and /metrics renders the
-//     family absent. The four read-side views are nil for the same reason — a
+//     store at its own DefaultMaxBytes. R9.5's and R9.6's families are both nil
+//     here: MemSink has no RenderPerQuery and no RenderTags to offer, so both
+//     fields stay nil and /metrics renders both catalogue families absent. The
+//     four read-side views are nil for the same reason — a
 //     MemSink holds samples, not the normalised query rows R3.2's route serves —
 //     and api's accessors turn each nil into its documented empty source.
 //   - "sqlite" / "sqlite:" (case-insensitive) → the §3.4:218 profile at
@@ -864,7 +1278,7 @@ type sinkBundle struct {
 //     verbatim, and this arm is what honours that. One consequence is worth
 //     naming: --store=:memory: lands here rather than in the MemSink arm, so it
 //     opens a SQLite database in RAM instead of the ring buffers — which is what
-//     internal/store/store.go:422's isMemory does with that string, and the
+//     internal/store/store.go:479's isMemory does with that string, and the
 //     reason this switch recognises the profile *name* and lets the store
 //     interpret every other spelling of it.
 //
@@ -891,12 +1305,12 @@ func openSink(spec string, cfg store.Config) (sinkBundle, error) {
 	}
 }
 
-// openStoreFile fills all seven fields from one *store.Store, which is the whole
-// point: the sink the scheduler writes to, the gauge /metrics reads, the family
-// R9.5 renders and the four read routes the API serves are one handle, opened
-// once, closed once. Splitting the write side from the read side — a store the
+// openStoreFile fills all thirteen fields from one *store.Store, which is the whole
+// point: the sink the scheduler writes to, the gauge /metrics reads, the two
+// catalogue families R9.5 and R9.6 render and the nine read routes the API serves
+// are one handle, opened once, closed once. Splitting the write side from the read side — a store the
 // scheduler fills and a second store the routes read — is the shape the struct's
-// docblock refuses, and it is the shape the four read fields had before this
+// docblock refuses, and it is the shape the seven read fields had before this
 // function filled them: the store existed, the assignment did not.
 //
 // cfg arrives complete except for Path. Path is set here rather than by the
@@ -911,8 +1325,18 @@ func openStoreFile(path string, cfg store.Config) (sinkBundle, error) {
 		return sinkBundle{}, err
 	}
 	return sinkBundle{
-		sink: st, storeSize: st, perQuery: st,
+		sink: st, storeSize: st, perQuery: st, tagMetrics: st,
 		queries: st, series: st, detail: st, tags: st,
+		databases: st, users: st, clientAddresses: st, events: st, queryPlans: st,
+		// store is set here for the reason the field's docblock gives: it is the
+		// one member of the bundle that is the concrete *store.Store rather than a
+		// narrower interface over it, and runRetention's gate (main.go:978) reads
+		// it. Omitting it left that gate false for both profiles, so the SQLite
+		// retention loop the comment above it announces never ran — the bug the
+		// gate was written to fix stayed live. sink_bundle_test.go is what caught
+		// it: TestOpenSinkProfiles only checks the twelve interface fields, and
+		// every one of those passed while store was nil.
+		store: st,
 		close: st.Close,
 	}, nil
 }
@@ -948,9 +1372,10 @@ func openStoreFile(path string, cfg store.Config) (sinkBundle, error) {
 // adapter". That is what the first argument below is: a method value, no adapter,
 // exactly as promised.
 //
-// The remaining three of §3.3's thirteen — progress, instance-metrics (S3) and
-// k8s-events (S4) — have no file yet, so there is nothing to construct; see
-// targets.go for why their targets are not produced either.
+// Two of §3.3's fourteen — progress and instance-metrics (S3) — still have no
+// file; see targets.go for why their targets are not produced either. The third
+// name that list carried, inventory, is built below too, and the fourth,
+// k8s-events, is S11 (not the S4: requirements.md:349's ruling, collector.go:150).
 //
 // The overrides argument is built from argv now, by runServe's scanArgs. The
 // paragraph this replaces said it was "empty rather than built from argv, and that
@@ -963,12 +1388,59 @@ func openStoreFile(path string, cfg store.Config) (sinkBundle, error) {
 // landed at bf55762, the second scan landed with the prescan/scanArgs pair in this
 // file, and both helpers are called from runServe now — so the registry gets the
 // intervals and the disable list the operator actually passed instead of defaults.
-func newRegistry(kc *kube.Client, opener collector.SQLOpener, ov collector.Overrides) (*collector.Registry, error) {
+//
+// The sqlCfg argument is R2.7's other half. The body used to build
+// `cfg := collector.SQLConfig{}` inline, which let every field fall through to
+// SQLConfig.withDefaults: correct defaults, unreachable by config, which is
+// exactly what R2.7's row filed as pending ("the value exists ... but nothing
+// reads a config yet"). R11.8's chain landed at bf55762, so runServe now passes
+// the resolved SQLConfig in and the literal is gone.
+//
+// The logSource argument is R5.10's, and it gates the S10 registration below
+// rather than configuring it. Under off the registry is the exact set this
+// function built before the flag existed — which is what TestNewRegistryShapes
+// pins — and that is the requirement's own requirement: "when off, the card
+// renders `not configured` rather than `0`" is a claim about a value no collector
+// produced, so a registered collector emitting 0 would fail it.
+func newRegistry(kc *kube.Client, opener collector.SQLOpener, ov collector.Overrides, sqlCfg collector.SQLConfig, logSource collector.LogSource) (*collector.Registry, error) {
 	pooler, err := collector.NewPoolerCollector(kc.GetDirect, collector.PoolerConfig{})
 	if err != nil {
 		return nil, err
 	}
-	collectors := []collector.Collector{pooler}
+	// The same method value, a second time. events.go:90-112's EventsFetch names
+	// kube.Client.GetDirect (client.go:300) as its production implementation too,
+	// and the gap that comment records — GetDirect sends no bearer token, which
+	// §3.2's S11 row's "RBAC read on `events`" needs — is an internal/kube fix,
+	// not something a call site can work around.
+	events, err := collector.NewEventsCollector(kc.GetDirect, collector.EventsConfig{})
+	if err != nil {
+		return nil, err
+	}
+	// The same method value, a third time, and the third named fetch type in
+	// collector (pooler.go:74's MetricsFetch, events.go:112's EventsFetch,
+	// inventory.go's ClusterStatusFetch). R5.9's other four event classes are this
+	// collector's output, not events.go's: the k8s-events collector can only ever
+	// emit EventK8sEvent, because Descriptor.Source admits one source per
+	// collector and events.go:262-268 says so.
+	inventory, err := collector.NewInventoryCollector(kc.GetDirect)
+	if err != nil {
+		return nil, err
+	}
+	collectors := []collector.Collector{pooler, events, inventory}
+
+	// R5.10's S10 entry, and the only one behind a flag. kc.PodLogs is the method
+	// value logs.go:151's PodLogsFetch names as its production implementation,
+	// taken here the way kc.GetDirect is taken twice above; unlike GetDirect it has
+	// no known gap to work around, because PodLogs builds its own request through
+	// the clientset rather than sharing the transport GetDirect's missing bearer
+	// token lives on.
+	if logSource == collector.LogSourcePodsLog {
+		logs, err := collector.NewLogsCollector(kc.PodLogs, collector.LogsConfig{})
+		if err != nil {
+			return nil, err
+		}
+		collectors = append(collectors, logs)
+	}
 
 	// The nine §3.3 SQL collectors plus pooler-clients ride the opener — ten
 	// constructors in the append below — and the nil check is the reason the
@@ -988,20 +1460,19 @@ func newRegistry(kc *kube.Client, opener collector.SQLOpener, ov collector.Overr
 	// collect, which is the exact condition this gate exists to detect. pooler.go
 	// above needs kc.GetDirect and nothing else, which is why it is outside.
 	if opener != nil {
-		cfg := collector.SQLConfig{}
 		collectors = append(collectors,
-			collector.NewPoolerClientsCollector(opener, cfg),
-			collector.NewActivityCollector(opener, cfg),
-			collector.NewBloatCollector(opener, cfg),
-			collector.NewDatabaseCollector(opener, cfg),
-			collector.NewIOCollector(opener, cfg),
-			collector.NewLocksCollector(opener, cfg),
-			collector.NewReplicationCollector(opener, cfg),
-			collector.NewSequencesCollector(opener, cfg),
-			collector.NewSettingsCollector(opener, cfg),
-			collector.NewStatementsCollector(opener, cfg),
-			collector.NewWALCollector(opener, cfg),
-			collector.NewXminCollector(opener, cfg),
+			collector.NewPoolerClientsCollector(opener, sqlCfg),
+			collector.NewActivityCollector(opener, sqlCfg),
+			collector.NewBloatCollector(opener, sqlCfg),
+			collector.NewDatabaseCollector(opener, sqlCfg),
+			collector.NewIOCollector(opener, sqlCfg),
+			collector.NewLocksCollector(opener, sqlCfg),
+			collector.NewReplicationCollector(opener, sqlCfg),
+			collector.NewSequencesCollector(opener, sqlCfg),
+			collector.NewSettingsCollector(opener, sqlCfg),
+			collector.NewStatementsCollector(opener, sqlCfg).WithPlanSampler(collector.NewPlanSampler(collector.PlanConfig{Now: sqlCfg.Now})),
+			collector.NewWALCollector(opener, sqlCfg),
+			collector.NewXminCollector(opener, sqlCfg),
 		)
 	}
 	return collector.NewRegistry(collectors, ov)
@@ -1023,4 +1494,37 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// sourcedSystem is R5.3's metrics source, mounted on both system routes (A3's S236).
+//
+// 50e25ac added `internal/api/system_source.go:189`'s NewSourcedSystem and never
+// mounted it, so `internal/api/server.go:308`'s System and
+// `internal/api/server.go:319`'s SystemMetric stayed nil and the two routes answered
+// through `internal/api/system.go:187`'s emptySystemSource and
+// `internal/api/system_metric.go:159`'s emptySystemMetricSource — `data: []` on both.
+//
+// The tier is not chosen here. `internal/api/system_source.go:203-214`'s precedence is
+// R5.3's own — S7 when PrometheusURL is set, metrics.k8s.io when only MetricsAPIURL is,
+// degraded-with-a-note when neither — and handing it both flag values is what lets that
+// rule answer: with --prometheus-url the route serves tier 1's four evaluated families,
+// with only --metrics-api-url it serves tier 2's metrics.k8s.io readings, and with
+// neither it serves tier 3's four nulls, which is the answer R5.3's "Never render a
+// blank chart without saying why" asks for and `data: []` is not.
+//
+// MetricsAPIURL is --metrics-api-url and is not derived. `internal/api/system_source.go:152-156`
+// documents empty as "the API is not configured, which is the common case"
+// (metrics-server is optional on every distribution), so deriving
+// `https://<api-server>/apis/metrics.k8s.io/v1beta1` from the kube host would claim a
+// source the deployment may not have; the flag is what makes tier 2 reachable without
+// that guess, and it is the pair's own upstream — `internal/api/server.go:319`'s
+// SystemMetric resolves the same way `internal/api/server.go:308`'s System does.
+//
+// Called twice, once per field, because api.Config declares two fields and
+// NewSourcedSystem returns one value. The alternative — one local on a line of its own —
+// would shift every line below :616 in this file: 54 cites point at lines below it,
+// from 13 files, twelve of them outside this slot's pathspec (the checker's own
+// parser, at 7c541ad). A stateless second instance is cheaper than those 54.
+func sourcedSystem(prometheusURL, metricsAPIURL string) *api.SourcedSystem {
+	return api.NewSourcedSystem(api.SystemSourceConfig{PrometheusURL: prometheusURL, MetricsAPIURL: metricsAPIURL})
 }

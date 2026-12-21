@@ -50,7 +50,7 @@ const truncatedRow = rows.find((r) => r.truncated) as QueryView;
  *
  *  Built inline because there is nothing to import: `testdata/api/` has no
  *  query-series fixture (the R8.11 fixture is A4's to generate), and
- *  `QueryDetailView` carries no `points` field — `types.ts:575` documents the
+ *  `QueryDetailView` carries no `points` field — `types.ts:636` documents the
  *  import cycle that keeps the series off the row — so the detail fixture cannot
  *  supply it either. Same three points the Detail page's suite uses, so the two
  *  suites plot the same series from the same numbers. */
@@ -106,7 +106,7 @@ describe("the R3.2 column set", () => {
   it("is R3.2's thirteen columns in R3.2's order with R3.2's names, plus R10.6's sparkline last", () => {
     // `requirements.md:309` for the thirteen — the §9 6b "renders the R3.2 column
     // set exactly" assertion, the list and not a rendering of it — and
-    // `requirements.md:419` for the fourteenth. The order is the assertion: the
+    // `requirements.md:203` for the fourteenth. The order is the assertion: the
     // thirteen must keep R3.2's order, so R10.6's column is appended after them
     // rather than inserted among them, which is what lets this one test assert
     // both requirements' wordings at once.
@@ -384,7 +384,7 @@ describe("QueryCell", () => {
     expect(container.textContent).toBe("1");
   });
 
-  it("a load cell renders no inner link — the row is the hit target (R10.19)", () => {
+  it("a load cell renders no inner link — the row is the hit target (R10.6)", () => {
     const { container } = render(
       <QueryCell row={pg16} col={col("loadByTotalTime")} onOpen={onOpen} />,
     );

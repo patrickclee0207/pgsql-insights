@@ -206,10 +206,10 @@ type QueryView struct {
 	// Recommendations is R3.2's `Recommendations` column, shaped by R7.6.
 	//
 	// It is `[]` for every Phase 3 response and says so: R7.1 (the index
-	// recommender) is marked post-0.1 and the insight engine that fills it is
-	// Phase 6's. The field exists now because R3.2 names the column, R10.6's
-	// table has to render it, and a column added later is a breaking change to a
-	// contract that has a consumer.
+	// recommender) is marked post-0.1, and R7.2's ruling puts this view surface
+	// with R7.1 rather than in Phase 6. The field exists now because R3.2 names
+	// the column, R10.6's table has to render it, and a column added later is a
+	// breaking change to a contract that has a consumer.
 	Recommendations []RecommendationView `json:"recommendations"`
 
 	// LoadColumns carries the eight load columns inline (R3.2's set).
@@ -413,7 +413,7 @@ type LatencyView struct {
 
 	// SumMs and Count are R9.13's `_sum` and `_count` — the two series R9.13
 	// counts alongside the eight buckets ("50 fingerprints × (8 buckets + `_sum`
-	// + `_count`) = **450 series per cluster**").
+	// + `_count`) = **500 series per cluster**").
 	//
 	// Count duplicates the +Inf bucket's count rather than replacing it: R9.13
 	// accounts `_count` as its own series, and the invariant between the two is
@@ -621,11 +621,26 @@ type PlanChangeView struct {
 // struct answers R8.2's `/insights/tags` route, which exists because R3.12 and
 // R9.6 define tags, and borrows its load columns from R3.2 per R3.7's rule that
 // every rollup carries them.
+//
+// Namespace and Cluster are the pair A3's S398's sibling ruling in
+// requirements.md requires of every row whose route can return rows from more
+// than one cluster. R8.2's `/insights/tags` takes only ListQuery, whose
+// namespace and cluster are optional filters, so an unfiltered call spans the
+// fleet; the stored row it projects (dimension_rollup) is keyed (kind,
+// namespace, cluster, dim_hash, bucket_kind, bucket), so one tag seen in two
+// clusters is two rows and the wire named only the tag. The ruling's own cost
+// case is this route's single-field cursor identity: two clusters, one cursor
+// key, and paging drops a row.
 type TagView struct {
 	// TagHash is R3.12's `tag_hash` and R9.6's family key: the hash of the tag
 	// dimension set, so one tag is one series and two apps that agree on the
 	// dimensions agree on the hash.
 	TagHash string `json:"tagHash"`
+
+	// Namespace and Cluster name the cluster this tag was measured in. Neither
+	// carries omitempty: a dimension_rollup row always has both.
+	Namespace string `json:"namespace"`
+	Cluster   string `json:"cluster"`
 
 	// R3.12's (a): the always-available dimensions.
 	Application string `json:"application,omitempty"` // application_name

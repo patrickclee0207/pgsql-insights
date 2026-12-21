@@ -1,0 +1,46 @@
+apiVersion: v1
+entries:
+  pgsi:
+  - annotations:
+      artifacthub.io/category: database
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
+    appVersion: 0.1.1
+    created: "2026-12-11T04:05:10.520543-08:00"
+    description: 'pgsql-insights — Postgres insights for Kubernetes clusters. One
+      image containing the API, the collector and the UI (R11.1), discovering Cloud
+      Native PostgreSQL clusters through the Kubernetes API. '
+    digest: 4b2a7fc95809a75cea46f18bc5208945e09ebee0ebd92efc1c8227694d518f36
+    home: https://github.com/frankellis/pgsql-insights
+    kubeVersion: '>=1.24.0-0'
+    maintainers:
+    - name: Frank Ellis
+    name: pgsi
+    sources:
+    - https://github.com/frankellis/pgsql-insights
+    type: application
+    urls:
+    - https://github.com/syst-m/pgsql-insights/releases/download/v0.1.1/pgsi-0.1.1.tgz
+    version: 0.1.1
+  - annotations:
+      artifacthub.io/category: database
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
+    appVersion: 0.1.0
+    created: "2026-12-11T04:05:10.555476-08:00"
+    description: 'pgsql-insights — Postgres insights for Kubernetes clusters. One
+      image containing the API, the collector and the UI (R11.1), discovering Cloud
+      Native PostgreSQL clusters through the Kubernetes API. '
+    digest: f7ac54e959bac54b5f348c3a56167dd4bccd891b0bc3f12d435b61fa00c7d42d
+    home: https://github.com/frankellis/pgsql-insights
+    kubeVersion: '>=1.24.0-0'
+    maintainers:
+    - name: Frank Ellis
+    name: pgsi
+    sources:
+    - https://github.com/frankellis/pgsql-insights
+    type: application
+    urls:
+    - https://github.com/syst-m/pgsql-insights/releases/download/v0.1.0/pgsi-0.1.0.tgz
+    version: 0.1.0
+generated: "2026-12-11T04:05:10.554431-08:00"

@@ -226,6 +226,10 @@ func newTestClient(t *testing.T, cfg Config, srv *httptest.Server) (*Client, *ca
 			return nil, errors.New("connection refused")
 		})
 	}
+	// Wrap it the way New wraps its own (S244), so every GetDirect test here
+	// also proves the credential rides the request rather than only proving it
+	// for the one test that asks.
+	direct.Transport = bearerRoundTripper{token: cfg.BearerToken, base: direct.Transport}
 	return &Client{cfg: cfg, Clientset: cs, direct: direct}, prx
 }
 
@@ -400,5 +404,78 @@ func TestPodLogs(t *testing.T) {
 	}
 	if opts.Previous {
 		t.Error("previous = true, want false")
+	}
+}
+
+// TestDirectTransportSendsBearerToken is S244's regression. The direct
+// http.Client carried the rest.Config's TLS material but not its bearer token,
+// so every GetDirect round against an RBAC-gated endpoint (S11's events read,
+// R12.1's grant) answered 401. The credential now rides the transport, so a
+// Client built with a token sends it on every verb, and one built without sends
+// no header at all rather than an empty "Bearer ".
+func TestDirectTransportSendsBearerToken(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		cfg   Config
+		token string
+		want  string
+	}{
+		{"service-account token", Config{BearerToken: "sa-token-abc"}, "sa-token-abc", "Bearer sa-token-abc"},
+		{"no token sends no header", Config{}, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got http.Header
+			var verb string
+			base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				verb = r.Method
+				got = r.Header.Clone()
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader("ok")),
+				}, nil
+			})
+			c := &Client{cfg: tc.cfg, direct: &http.Client{
+				Transport: bearerRoundTripper{token: tc.token, base: base},
+			}}
+			status, body, err := c.GetDirect(context.Background(), "https://10.0.0.1:6443/api/v1/namespaces/cookbook/events")
+			if err != nil || status != 200 || string(body) != "ok" {
+				t.Fatalf("GetDirect = (%d, %q, %v), want (200, \"ok\", nil)", status, body, err)
+			}
+			if verb != http.MethodGet {
+				t.Errorf("verb = %q, want GET", verb)
+			}
+			if h := got.Get("Authorization"); h != tc.want {
+				t.Errorf("Authorization = %q, want %q", h, tc.want)
+			}
+		})
+	}
+}
+
+// TestDirectTransportDoesNotClobberCallerHeader: the wrapper attaches the
+// credential, it does not overwrite one the caller already set -- the
+// http.RoundTripper contract says a RoundTrip must not modify the caller's
+// request, so the wrapper clones and the caller's value survives on the
+// original.
+func TestDirectTransportDoesNotClobberCallerHeader(t *testing.T) {
+	req, err := http.NewRequest(http.MethodGet, "https://10.0.0.1:6443/api/v1/events", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer caller-set")
+	var seen string
+	base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		seen = r.Header.Get("Authorization")
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	resp, err := (bearerRoundTripper{token: "sa-token", base: base}).RoundTrip(req)
+	if err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if seen != "Bearer caller-set" {
+		t.Errorf("outgoing Authorization = %q, want the caller's \"Bearer caller-set\"", seen)
+	}
+	if req.Header.Get("Authorization") != "Bearer caller-set" {
+		t.Error("RoundTrip mutated the caller's request")
 	}
 }

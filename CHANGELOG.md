@@ -11,7 +11,8 @@ holds literally — add your entry to `[Unreleased]` in the same commit as the
 change.
 
 The project is pre-1.0 and the spec is at v0.3.0 (see
-[`requirements.md`](requirements.md)); the chart's `appVersion` is `0.1.0-dev`.
+[`requirements.md`](requirements.md)); the chart's `appVersion` is `0.1.1` since the
+`v0.1.1` tag (`cf25164`), after `0.1.0` at `e13d120`.
 Phases are the spec's own numbering, and a phase being *specified*, *built* and
 *validated* are three different states that [`IMPLEMENTATION.md`](IMPLEMENTATION.md)
 tracks per requirement — this file records what shipped, not what is planned.
@@ -37,8 +38,9 @@ The React + TypeScript + Vite SPA, built and `go:embed`'d into the binary
 (R10.1); the Fleet page and Cluster Overview (R10.4, R10.5); the nav shell and
 route table for all fourteen R10.3 pages, so the twelve that later phases build
 have URLs, nav entries and a test today. The Vitest + Playwright visual suite
-(R16.7), whose eight baselines in `web/e2e/__snapshots/` — the seven R10.12
-screens plus the dark-mode shot — are the images CI compares against. R10.22's
+(R16.7), whose twelve baselines in `web/e2e/__snapshots/` — eleven page states plus
+the dark-mode shot — are the images CI compares against. Eight at 1b's validation;
+the set grew in Phase 9, whose entry below says how. R10.22's
 served-cluster count fix and the shared fixture that proves it (R16.8).
 
 Post-1b shell work (`2cbbf78`): `routes.ts` is now the single registration point
@@ -89,6 +91,18 @@ selector requirement), the cardinality budget documented with a measured number
 (R11.13, R16.4). The three profiles: `values.yaml` as the shipped default
 (R11.12), `values-production.yaml`, `values-lab.yaml` (R11.6, R13.6).
 
+`cf25164` — the `v0.1.1` release-prep commit — bumped `chart/Chart.yaml` to `0.1.1`
+(`appVersion` with it, per R11.3's sync rule) and re-pinned `chart/values.yaml:41`'s
+image digest to `sha256:4b0dcb4e…`, and carried `[ci skip]`, so the manifests those two
+files generate were never re-rendered. That is the same gap `5f9d5e8` closed for
+`e13d120` five commits earlier, and it is why the `helm lint + template snapshots` job
+is red on every `main` push since: the goldens are the job, and a chart commit that
+skips CI skips the one step that would have caught it. Re-rendered here — 69 line pairs
+across the three profiles, 60 of them the two version labels (`helm.sh/chart`,
+`app.kubernetes.io/version`), 6 `checksum/config` annotations that move with the
+ConfigMap they hash, and 3 `image:` references to the new digest. Nothing else moved, so
+the diff is the propagation and not a reformat.
+
 ### Phase 5 — API half (in review)
 
 The auth table R8.8 needs, the CORS config R8.9's, the OpenAPI document R8.1's
@@ -98,6 +112,18 @@ before they exist), and the provisional rule set R9.11 asks for — 16 rules, a
 `summary`/`description`/`runbook_url`. R8.1b's operation-count correction, and
 six auth/CORS fixes from A3's review of `f9aae41`. The second Phase 5 pre-check
 (`e8ada16`) factors the R8.4/R8.10 paging out of `clusters.go`.
+
+### Phase 7 — System Insights (in progress)
+
+A6's half (`ca0915b`, `b25f4a0`) is `web/src/pages/SystemInsights.tsx`: R10.10's
+metric groups and R10.12's unavailable state. `b25f4a0` closes S150 — the four
+cards with no payload rendered a bare dash under a cite for R10.13, a rule R10.4
+owns. The shell half is `routes.ts:287` flipping that route's `component:` from
+`null` to `SystemInsightsPage`, plus the `IMPLEMENTED` row in `routes.test.tsx`
+that renders it. The row's payload is the page's interim `FULL_SYSTEM_ENVELOPE`
+export rather than a `fixtures.ts` entry, because `SystemGroupView` exists in no
+contract artifact yet: the row moves to `FIXTURE_SYSTEM` (from
+`testdata/api/system.json`) in the commit that lands the Phase 7 DTO.
 
 ### Phase 9 — docs (in progress)
 
@@ -120,6 +146,82 @@ as the brief set it, six since the user's 2026-11-22 amendment (`c653f36`) —
 per-slot charters and the shared operating contract, so a future run reproduces
 the arrangement instead of rediscovering it. `CONTRIBUTING.md` (R14.5) and this
 file (R14.6).
+
+The `web/` build and baseline half of this phase (R10.1, R16.7), which the paragraph
+above predates: `a6c2a90` rebuilds `web/dist` from `web/src` — the committed bundle
+was 25198 B behind the source `go:embed` ships in the binary, the second time that
+pairing moved under the same slot — and `9ac4393` settles the viewport R16.7 left
+ambiguous: one `viewport` in the config, the `.main` horizontal overflow removed, all
+twelve goldens re-cut on Linux Chromium. `49fac1f` then pins both font tokens to the
+Liberation families, which is the fix for CI's 9-failed/9-passed against a local
+18-passed — `system-ui` and `sans-serif` resolve through fontconfig to whatever an
+image ships, so the playwright image rendered WenQuanYi Zen Hei and the runner a Latin
+sans, and a golden cut on either could never match the other's. `4d10866` corrects the
+two READMEs' cardinality figures (S179's 500, S25's 200) and the `client-addresses`
+docblock that contradicted the fixture beneath it.
+
+This commit indexes the two directories that postdate `docs/README.md` —
+`implementation/` and `requirements/` — in its inventory table and its file tree, and
+its version section reads the product at **0.1.0** instead of `0.1.0-dev`, matching
+the tag. The three inbound `docs/README.md:99` cites — this file's §4-D21 row, its mirror
+in `docs/implementation/decisions.md`, and `docs/reviews/finding-index.md`'s S87 row —
+are retargeted here in the same commit, because the ten inserted lines sit above the
+row all three point at and §5.1 asks for the cites an insertion strands to be fixed in
+the commit that strands them, not found by the checker one commit later.
+
+`make render-check` was red at HEAD (`rc=2`, "deploy/plain-yaml is stale") because
+`e13d120` — the user's own `v0.1.0` deploy commit, tagged `[ci skip]` — changed
+`chart/Chart.yaml`'s `appVersion` and three lines of `chart/values.yaml` without
+re-running `make render`. The three goldens are re-rendered here: 39 line pairs, all
+of them the propagation (30 `app.kubernetes.io/version` labels, 6 `checksum/config`
+annotations, 3 `image:` references), with no formatting drift because ci.yml:25 pins
+the same helm the render was checked with (v4.3.1). No CI run had tested a tree
+containing `e13d120` — the three dispatches that day were at `3b9239f`, `dcd5fd3` and
+`9dabbee`, all its ancestors — which is why a red step sat at the branch tip unseen.
+
+**Q6's answer propagated.** `e13d120` answered the spec's open question Q6 — the image
+registry/path — by setting `chart/values.yaml:30` to
+`10.10.111.134:5000/frankellis/pgsql-insights` and `chart/Chart.yaml`'s `appVersion` to
+`0.1.0`, but for five commits the answer existed only in those two files and in §1's
+milestone note (`4d8d8c6`). The eight sites in seven files that still described it as open
+are corrected here: `README.md`'s section, retitled from "Provisional image registry (open
+question Q6)" to "Image registry (Q6)" with the two references that name the heading by text
+(`CONTRIBUTING.md`'s Releasing bullet and `chart/values.yaml:29`'s comment) moved with it;
+§4-D10 and §5-D1's rows in `IMPLEMENTATION.md` and their decomposed mirrors in
+`docs/implementation/`; and `docs/implementation/phases/phase-9.md`'s R11.9 row. The three
+hand-written sites now carry their settled values — `Makefile:21` and `ci.yml:27` (A2's paths) and
+`release.yml:36` (this slot's R15.2 artifact) all moved in `2fbe806`, the ghcr namespace settled on
+`syst-m` for the CI-published secondary (D24) beside the local primary (§4-D10).
+
+**Two misattributed requirement cites in `web/src/styles/base.css`.** A6's R10.19 sweep
+named the file's four R10.19 mentions and ruled two wrong: `:686`'s "the row's only link"
+is the Queries table's own rule (R10.6 — the form `QueryTable.test.tsx:387` already uses),
+not the per-chart interaction contract; and `:1731`'s chevron is neither the R10.6 nor the
+R10.4 option it was offered — `.btn-ghost` has exactly one consumer,
+`pages/ActiveQueries.tsx:520`, so it styles R10.8's "row expansion to the blocking chain"
+(`ClusterTable.tsx` has no chevron at all: R10.4's row navigates, it does not expand).
+`:989` and `:1506` are chart rules and keep R10.19. Both edits are line-count-neutral and
+base.css has no inbound `path:N` cites, so nothing had to be retargeted.
+
+**R11.9's quickstart executed from the packaged tarball.** `eeeaf17` (2026-11-28) landed the
+`helm-package:` target and the CI step that calls it (`Makefile:377`,
+`.github/workflows/ci.yml:277-278`) — the artifact `phase-9.md:56` still named as the row's
+remaining blocker, two days after it landed and described as "in flight as of today". The interim
+form R11.9 specifies was then run on the reference cluster: `helm install pgsi
+./dist/pgsi-0.1.0.tgz -n pgsi-r119 --create-namespace` returned rc 0 and rolled out in 40 s, and
+`make verify NS=pgsi-r119` returned rc 0 with `/healthz`, `/api/v1/version` and `/metrics` all
+answering through the Service; the pod's image digest is `chart/values.yaml:41`'s pin, so the
+artifact that answered is the one the chart names. The run's `helm uninstall` left zero chart
+residue — the two objects still in the namespace are the ConfigMap and ServiceAccount Kubernetes
+creates with every namespace — which is R11.10's check, until now evidenced only by the render
+containing no cluster-scoped object. The tarball's size is recorded as not a stable identifier:
+the same HEAD content packages to 36340 B from the worktree and 36220 B from a
+`git archive HEAD chart` extract, because tar stores file mtimes, so the 36138 B and 36262 B
+figures the two R11.9 rows carried are two measurements of one chart. `phase-0.md:76` also still
+ended "the quickstart itself stays blocked on Q6" — `26b937d` propagated Q6's answer to seven
+files and missed this one. Both rows are rewritten line-count-neutral, so the four inbound
+`phase-0.md:76` cites need no retargeting; the row's remaining gap is the `helm repo add` half of
+R11.9's sentence, which is R15.2's gated release path.
 
 ### Changes to frozen requirements
 
@@ -166,13 +268,13 @@ and incorporated the architecture review (4 blocking, 8 major, 6 minor).
 Not every ruling is a scope change, and filing these under *changes* would
 overstate them as loudly as filing `lock_time` under *fixes* would understate it.
 
-- **`requirements.md:204`'s `pg_extensions` corrected to `pg_extension`** (D19).
+- **`19eb117:requirements.md:204`'s `pg_extensions` corrected to `pg_extension`** (D19).
   The cell put an S3 query name inside an S2 relation list: the CNPG exporter's
   query #14 is *named* `pg_extensions` and reads `pg_available_extensions`, while
   the S2 relation R3.1 names is `pg_extension`. Invisible for the two entries
   where the exporter's query name and the Postgres relation name are the same
   string, wrong at the third. Fixed in place rather than on a new line because
-  `IMPLEMENTATION.md:734` cites that line and the parity checker resolves the
+  ``1b11199:IMPLEMENTATION.md:734` cites that line and the parity checker resolves the
   citation.
 - **`ci.yml`'s coverage gate attributed to R11.11, not R14.5** (`0d707da`), and the
   two stale test-count families corrected across seven lines (`9ca2ed9`).

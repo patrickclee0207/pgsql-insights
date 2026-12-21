@@ -368,7 +368,7 @@ describe("the page's states (R10.12, in the queries' nouns)", () => {
     expect(within(banner).getByText("Partial results")).toBeInTheDocument();
     // The body is composed from the payload (R10.22), not from a `partial` key —
     // and asserting the whole string is deliberate: this is the test that went
-    // red when A4 parameterised `partialBanner`'s noun. `Queries.tsx:417` now
+    // red when A4 parameterised `partialBanner`'s noun. `Queries.tsx:431` now
     // passes `QUERY_NOUN`, so the sentence counts queries; before that it said
     // "1 cluster served" above a *queries* payload, which satisfied R10.22's
     // served-count while naming the wrong thing.
@@ -393,7 +393,7 @@ describe("resolveExtensionInstalled — R3.1's report joined to the route (R10.2
   // The json's four rows, imported rather than read back through
   // `FIXTURE_QUERIES`: that export's presence array is the builder's `[]` until
   // the fixtures move lands, so a test built on it would change meaning under the
-  // commit it is meant to survive. `client.test.ts:861` imports the same array.
+  // commit it is meant to survive. `web/src/api/client.test.ts:89` imports the same array.
   const fixture = apiQueriesJson.pgStatStatements;
   const at = (cluster: string): UrlState => ({ ...DEFAULT_STATE, page: "queries", cluster });
   const withRows = (rows: QueryView[]) => ({
@@ -441,7 +441,7 @@ describe("resolveExtensionInstalled — R3.1's report joined to the route (R10.2
 
   it("a payload with no row for the route's cluster says nothing", () => {
     // Zero matching rows is `undefined`, not `false`: the payload has not
-    // answered for this cluster, and `StatePanel.tsx:110` renders unknown as the
+    // answered for this cluster, and `StatePanel.tsx:111` renders unknown as the
     // plain empty. This is the shape every pre-R3.1 response had.
     const rows: ExtensionPresenceView[] = [
       { namespace: "ai-api-gateway", cluster: "rev-proxy-pg", database: "gateway", installed: true },

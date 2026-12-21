@@ -3,7 +3,7 @@
 // settings, statements, wal) all reach PostgreSQL through sql.go's SQLOpener
 // and take their clock from SQLConfig.Now. The three remaining non-SQL
 // collectors this file precedes — inventory (S1), instance-metrics (S3) and
-// k8s-events (S4) — have no opener and no SQLConfig, so the shape this file
+// k8s-events (S11) — have no opener and no SQLConfig, so the shape this file
 // establishes for "a collector whose source is not a Postgres connection" is
 // the shape they inherit.
 //
@@ -25,7 +25,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/cnpgmetrics"
+	"github.com/syst-m/pgsql-insights/internal/collector/cnpgmetrics"
 )
 
 // CollectorPooler is §3.3's name for this collector, and the `collector` label
@@ -41,7 +41,7 @@ import (
 // versus a psql round-trip against 5432 — and this file is the HTTP half. The
 // second ruling is the one that fixes the name: `pooler.go` keeps `pooler`, and
 // the hyphenated `pooler-clients` goes to the other file, because
-// registry.go:95 forbids two collectors registering one name and the set's only
+// registry.go:97 forbids two collectors registering one name and the set's only
 // multi-word names are hyphenated (instance-metrics, k8s-events).
 const CollectorPooler = "pooler"
 
@@ -274,7 +274,7 @@ func poolerSamples(scrape *cnpgmetrics.Scrape, tgt Target, cfg PoolerConfig, now
 				// handling from R3.3", but no cnpg_pgbouncer_*reset* family
 				// exists in the registry (grep over registry.go's 51
 				// pgbouncer entries returns none), so S5 has no epoch to
-				// report. R3.3's own text (requirements.md:308) scopes the
+				// report. R3.3's own text (requirements.md:94) scopes the
 				// reset to pg_stat_statements_info.stats_reset on PG14+ — a
 				// PostgreSQL view, not a pgbouncer metric — so the
 				// cross-reference names a mechanism whose source is the

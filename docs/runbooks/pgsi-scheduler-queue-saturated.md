@@ -1,7 +1,7 @@
 # The scheduler queue is over half full
 
 **Alert:** `PGSISchedulerQueueSaturated` · **severity:** `warning` · **for:** `10m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-queue-saturated.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-queue-saturated.md`
 
 ```promql
 max(pgsi_scheduler_queue_depth) > 256

@@ -15,7 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // The builder tests cover R1.2's instance rules, R1.3's version rules and
@@ -923,3 +923,46 @@ func cachedFrom(v dto.ClusterView) *PGVersion {
 // The strconv import is used by the fixture-derived helpers' neighbours; keep
 // the compiler honest about it if a future edit drops the last use.
 var _ = strconv.Itoa
+
+// TestBuildPVCsClaimsOwnVolumes pins R1.5's claim rule for the one case the
+// fixture never exercises: every fixture PVC carries cnpg.io/cluster, so the
+// unlabelled branch of the guard was dead code until the binary was run against
+// the live k3s cluster and a namespace full of non-CNPG volumes (registry-pvc,
+// pgsi-data, a prometheus volume, two cmux workspaces) appeared next to a CNPG
+// cluster and joined its list.
+func TestBuildPVCsClaimsOwnVolumes(t *testing.T) {
+	cr := clusterCR("cookbook", "cookbook-pg", nil, nil)
+	pvc := func(name string, labels map[string]string) corev1.PersistentVolumeClaim {
+		return corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{
+			Name: name, Namespace: "cookbook", Labels: labels,
+		}}
+	}
+	in := []corev1.PersistentVolumeClaim{
+		// labelled with this cluster and named after its instance
+		pvc("cookbook-pg-1", map[string]string{labelCluster: "cookbook-pg", labelInstanceName: "cookbook-pg-1"}),
+		// labelled with a different cluster, in the same namespace
+		pvc("other-pg-1", map[string]string{labelCluster: "other-pg", labelInstanceName: "other-pg-1"}),
+		// unlabelled, but CNPG's naming rule names it: the fallback claims it
+		pvc("cookbook-pg-2", nil),
+		// unlabelled and not named after this cluster: not this cluster's volume
+		pvc("registry-pvc", nil),
+		// labelled with this cluster, named something else: the label wins and
+		// the instance stays empty because neither label nor name names one
+		pvc("renamed-volume", map[string]string{labelCluster: "cookbook-pg"}),
+	}
+	got := buildPVCs(cr, in)
+
+	var names, instances []string
+	for _, v := range got {
+		names = append(names, v.Name)
+		instances = append(instances, v.Name+"="+v.Instance)
+	}
+	wantNames := "cookbook-pg-1 cookbook-pg-2 renamed-volume"
+	if gotNames := strings.Join(names, " "); gotNames != wantNames {
+		t.Errorf("claimed PVCs\n got %s\nwant %s", gotNames, wantNames)
+	}
+	wantInstances := "cookbook-pg-1=cookbook-pg-1 cookbook-pg-2=cookbook-pg-2 renamed-volume="
+	if gotInst := strings.Join(instances, " "); gotInst != wantInstances {
+		t.Errorf("instance attribution\n got %s\nwant %s", gotInst, wantInstances)
+	}
+}

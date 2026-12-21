@@ -1,7 +1,7 @@
 # pgsi is not exporting metrics
 
 **Alert:** `PGSINotScraped` · **severity:** `critical` · **for:** `10m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-not-scraped.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-not-scraped.md`
 
 ```promql
 absent(pgsi_build_info)

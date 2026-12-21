@@ -38,7 +38,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // QuerySeriesPath is R8.11's route, named once so server.go's registration,
@@ -155,6 +155,27 @@ func parseSeriesQuery(q url.Values, now time.Time) (SeriesQuery, error) {
 	// document does not name and ignore the one it does.
 	out.Datname = strings.TrimSpace(q.Get("db"))
 
+	rng, start, end, err := parseRange(q, now)
+	if err != nil {
+		return out, err
+	}
+	out.Range, out.Start, out.End = rng, start, end
+	return out, nil
+}
+
+// parseRange is R10.15's range vocabulary in one function: it resolves the
+// `range` parameter to a name plus a concrete window, and it is the only place
+// the presets and the custom from/to pair are interpreted.
+//
+// It was the body of parseSeriesQuery until this commit, which is the R16.8
+// one-copy rule applied to a vocabulary rather than to a struct: the
+// `{metric}` route (system_metric.go) takes the same `range` parameter with the
+// same five presets and the same custom pair, and a second copy of the parsing
+// would be a second place where `1H` is tolerated, `5m` is rejected, and
+// `range=1h&from=…` ignores the from — three rules each easy to re-author
+// slightly differently. The extraction moves the code, not a paraphrase of it:
+// every error string is the one TestParseSeriesQueryRanges already asserts on.
+func parseRange(q url.Values, now time.Time) (string, time.Time, time.Time, error) {
 	// Lower-cased because R10.15's vocabulary is lowercase and a client that
 	// sends `1H` means the same thing; an unknown spelling is still an error,
 	// not a silent default, so the tolerance costs nothing.
@@ -162,7 +183,6 @@ func parseSeriesQuery(q url.Values, now time.Time) (SeriesQuery, error) {
 	if rng == "" {
 		rng = DefaultRange
 	}
-	out.Range = rng
 
 	if rng == RangeCustom {
 		// R8.4's from/to pair, parsed by the same function promql.go uses so
@@ -171,25 +191,23 @@ func parseSeriesQuery(q url.Values, now time.Time) (SeriesQuery, error) {
 		from, to := parsePromQLTime(q.Get("from")), parsePromQLTime(q.Get("to"))
 		switch {
 		case from.IsZero() || to.IsZero():
-			return out, fmt.Errorf("range=custom requires from and to as RFC 3339 UTC timestamps; the presets are %s",
+			return "", time.Time{}, time.Time{}, fmt.Errorf("range=custom requires from and to as RFC 3339 UTC timestamps; the presets are %s",
 				strings.Join(presetRanges, ", "))
 		case !to.After(from):
-			return out, fmt.Errorf("to %s must be after from %s",
+			return "", time.Time{}, time.Time{}, fmt.Errorf("to %s must be after from %s",
 				to.UTC().Format(time.RFC3339), from.UTC().Format(time.RFC3339))
 		}
-		out.Start, out.End = from, to
-		return out, nil
+		return rng, from, to, nil
 	}
 
 	window, ok := rangeWindows[rng]
 	if !ok {
-		return out, fmt.Errorf("range %q is not one of %s or custom (R10.15)", rng, strings.Join(presetRanges, ", "))
+		return "", time.Time{}, time.Time{}, fmt.Errorf("range %q is not one of %s or custom (R10.15)", rng, strings.Join(presetRanges, ", "))
 	}
 	// The preset wins and from/to are ignored: on this route they are only read
 	// for range=custom, so a client that sends `range=1h&from=…` gets the hour
 	// and no error about a parameter that does not apply to it.
-	out.Start, out.End = now.Add(-window), now
-	return out, nil
+	return rng, now.Add(-window), now, nil
 }
 
 // parseFingerprints splits, trims and de-duplicates the comma-separated list,

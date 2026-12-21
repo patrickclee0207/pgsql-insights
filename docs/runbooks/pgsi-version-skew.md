@@ -1,7 +1,7 @@
 # More than one pgsi version is reporting metrics
 
 **Alert:** `PGSIVersionSkew` · **severity:** `warning` · **for:** `30m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-version-skew.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-version-skew.md`
 
 ```promql
 count(count by (version) (pgsi_build_info)) > 1

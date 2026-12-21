@@ -416,16 +416,16 @@ func TestMemSinkEventsIsCopy(t *testing.T) {
 }
 
 // TestEventClassValid is the R5.9 analogue of TestValidSource's closed-vocabulary
-// rule: the five classes the ruling at requirements.md:348 names are the only ones
-// that validate, and the count is pinned so a sixth added without a matching change
-// to the ruling is caught here. The invalid set is the spellings a typo produces —
-// wrong case, wrong separator, and the two words the neighbouring types use.
+// rule: the six classes the ruling at requirements.md:133 names are the only ones
+// that validate, and the count is pinned so a seventh added without a matching
+// change to the ruling is caught here. The invalid set is the spellings a typo
+// produces — wrong case, wrong separator, and the two words the neighbours use.
 func TestEventClassValid(t *testing.T) {
 	want := []EventClass{
-		EventPhaseTransition, EventK8sEvent, EventFencing, EventPromotion, EventBackup,
+		EventPhaseTransition, EventK8sEvent, EventFencing, EventPromotion, EventBackup, EventLogError,
 	}
-	if len(want) != 5 {
-		t.Fatalf("EventClass const block has %d entries, want 5", len(want))
+	if len(want) != 6 {
+		t.Fatalf("EventClass const block has %d entries, want 6", len(want))
 	}
 	for _, class := range want {
 		if !ValidEventClass(class) {

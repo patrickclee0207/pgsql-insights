@@ -55,9 +55,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
-	"github.com/frankellis/pgsql-insights/internal/query"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/query"
 )
 
 // CollectorStatement is §3.3:196's collector name. Singular, as the table spells
@@ -107,7 +107,7 @@ var statementViews = []pgversion.View{
 // application_name=pgsi-collector and filtering it out of
 // pg_stat_activity-derived metrics (the postgres_exporter
 // --collector.stat_statements.exclude_users pattern, applied by us at query
-// level)." IMPLEMENTATION.md:763 assigns the pg_stat_statements half of that to
+// level)." 1b11199:IMPLEMENTATION.md:763 assigns the pg_stat_statements half of that to
 // this file: "the same for the `pg_stat_statements` `exclude_users` pattern the
 // requirement cites as the model".
 //
@@ -256,14 +256,13 @@ type StatementRow struct {
 	StddevExecTimeMs *float64
 
 	// Plan is R3.10's captured plan for this statement, nil when this round
-	// captured none. R3.10's sampling is bounded, so most rounds capture none
-	// for most queries and nil is the common case, not the error case.
+	// captured none. R3.10's sampling is bounded, so most rounds capture none for
+	// most queries and nil is the common case, not the error case.
 	//
-	// The pg_stat_statements collector always leaves it nil: a plan is not a
-	// column of the view, and R3.10's capture is the API plane's work. The field
-	// is on this type because the store's row and the collector's row are one
-	// type, and a type that exists twice is the second copy of a contract this
-	// repo refuses.
+	// A plan is not a column of pg_stat_statements, so the collector leaves it nil
+	// unless a PlanSampler is configured (plans.go). The field is on this type
+	// because the store's row and the collector's row are one type, and a type
+	// that exists twice is a second copy of a contract this repo refuses.
 	Plan *dto.PlanSampleView
 }
 
@@ -310,18 +309,19 @@ type Snapshot struct {
 	Rows []StatementRow
 }
 
-// StatementsCollector is §3.3's statement collector.
-//
-// It is the collector whose product is two things at once: the R9.5 metric family
-// and the R3.2 rows. The Collector interface can only return the first, so
-// CollectStatements returns both and Collect adapts one to the other — the
-// activity.go shape, for the same stated reason.
+// StatementsCollector is §3.3's statement collector. Its product is two things
+// at once: the R9.5 metric family and the R3.2 rows. The Collector interface
+// can only return the first, so CollectStatements returns both and Collect
+// adapts one to the other, which is activity.go's shape for the same stated
+// reason.
 type StatementsCollector struct {
-	opener SQLOpener
-	cfg    SQLConfig
-	desc   Descriptor
-	norm   query.Options
-	topN   int
+	opener      SQLOpener
+	cfg         SQLConfig
+	desc        Descriptor
+	norm        query.Options
+	topN        int
+	excludeRole string
+	plans       *PlanSampler
 }
 
 // NewStatementsCollector builds the collector on top of an opener (R2.7's
@@ -436,7 +436,7 @@ func (c *StatementsCollector) projections(tgt Target) ([]viewProjection, error) 
 
 	out := make([]viewProjection, 0, len(statementViews))
 	for _, v := range statementViews {
-		p, ok := Project(v, tgt.PGMajor, statementSpecs[v])
+		p, ok := Project(v, tgt.PGMajor, c.specFor(v))
 		if !ok {
 			return nil, fmt.Errorf("collector %s: no projection for %s on PostgreSQL %d", CollectorStatement, v, tgt.PGMajor)
 		}
@@ -517,20 +517,20 @@ func (c *StatementsCollector) CollectStatements(ctx context.Context, tgt Target)
 		}
 		rowsByView[pv.view] = rows
 	}
+	// R3.10: plans are captured here, on this transaction and before the commit; plans.go owns the strategy.
+	plans, planTrips, err := c.plans.sample(ctx, tx, rowsByView[pgversion.ViewStatStatements])
+	trips += planTrips
+	if err != nil {
+		_ = tx.Rollback()
+		return nil, Result{RoundTrips: trips}, err
+	}
 	if cerr := tx.Commit(); cerr != nil {
 		_ = tx.Rollback()
 		return nil, Result{RoundTrips: trips},
 			fmt.Errorf("collector %s: commit: %w", CollectorStatement, cerr)
 	}
 
-	// The info view is the database list. It has exactly one row per database —
-	// `dealloc` and `stats_reset`, no keys — so on a connection to one database it
-	// answers with that database's epoch, and the datname Extra names it. Reading
-	// the list from the info rows rather than from the statement rows is what
-	// makes an empty database produce a snapshot: a database with no statements
-	// yet has zero pg_stat_statements rows and one info row, and R3.14's
-	// answer-not-available-vs-zero rule needs the store to record the empty round
-	// rather than skip it.
+	// The info view is the database list, so a database with no statements yet still yields a snapshot (R3.14).
 	resets := make(map[string]time.Time)
 	order := make([]string, 0, len(rowsByView[pgversion.ViewStatStatementsInfo]))
 	for _, r := range rowsByView[pgversion.ViewStatStatementsInfo] {
@@ -547,7 +547,7 @@ func (c *StatementsCollector) CollectStatements(ctx context.Context, tgt Target)
 
 	// Group the statement rows by the database they came from.
 	grouped := make(map[string][]StatementRow, len(order))
-	for _, r := range rowsByView[pgversion.ViewStatStatements] {
+	for i, r := range rowsByView[pgversion.ViewStatStatements] {
 		dn, ok := r.Get("datname")
 		if !ok {
 			// A row with no datname is a projection that lost the Extra. It is
@@ -556,7 +556,7 @@ func (c *StatementsCollector) CollectStatements(ctx context.Context, tgt Target)
 			// rather than the collector silently dropping a row it did read.
 			dn = ""
 		}
-		grouped[dn] = append(grouped[dn], statementRowFrom(r))
+		grouped[dn] = append(grouped[dn], c.rowWithPlan(statementRowFrom(r), i, plans))
 		if _, seen := resets[dn]; !seen {
 			order = append(order, dn)
 		}
@@ -878,4 +878,77 @@ func firstInt(row Row, cols ...string) (int64, bool) {
 		return 0, false
 	}
 	return int64(v), true
+}
+
+// WithExcludeRole supplies the role half of R2.8's exclusion.
+//
+// A3's ruling on the cell (requirements.md:85) splits the requirement's two
+// identifiers by the role the collector connected as: "while the collector shares
+// the app's role, statement-text matching is the form (statementsWhere); when a
+// dedicated credential is configured at R1.8's --credential-secret level, the
+// role filter is the form and the text filter is a belt." The text form is the
+// const and it is always applied; this method supplies the role, which is the
+// half that exists only once a dedicated credential is configured, and setting it
+// puts the role clause in front of the text patterns instead of replacing them.
+//
+// Empty — the default, and the zero-config cluster's answer, where conn.go
+// resolves the credential to <cluster>-app and a role filter would delete the
+// workload R3.2 exists to rank — leaves every query exactly as R2.5's projection
+// builder produced it.
+func (c *StatementsCollector) WithExcludeRole(role string) *StatementsCollector {
+	c.excludeRole = role
+	return c
+}
+
+// specFor returns the query spec for one of the collector's views, and it is
+// where R2.8's role half of the exclusion is applied.
+//
+// statementSpecs holds the static half (the two Extras and the text WHERE) and
+// this method adds the role clause, which cannot live in the map because it reads
+// c.excludeRole. The parenthesising is load-bearing: the const's two LIKE patterns
+// are joined with AND, and while AND's associativity makes an unparenthesised
+// `a <> 'x' AND b AND c` mean the same thing today, it would make the role filter
+// scope to the first pattern alone the moment the const grows an OR. The parens
+// state the intent — exclude this role from everything the text filter covers —
+// rather than leaving it to operator precedence.
+//
+// The expression is schema-qualified per R2.5, which is what ValidateProjection
+// checks on the assembled WHERE; the same function the spec's usename Extra
+// already uses, so the filter compares on the value the row carries in `usename`.
+func (c *StatementsCollector) specFor(v pgversion.View) QuerySpec {
+	spec := statementSpecs[v]
+	if v == pgversion.ViewStatStatements && c.excludeRole != "" && spec.Where != "" {
+		spec.Where = "pg_catalog.pg_get_userbyid(userid) <> " + quoteSQLLiteral(c.excludeRole) +
+			" AND (" + spec.Where + ")"
+	}
+	return spec
+}
+
+// WithPlanSampler attaches R3.10's plan capture to this collector and returns c.
+//
+// It is a builder and not a constructor argument for the reason WithTopN (:379)
+// and WithExcludeRole (:889) give for being builders: the constructor signature is
+// shared by every registry entry and R3.10's knob is not something the other nine
+// collectors take. The value is used as built — NewPlanSampler resolves and clamps
+// the per-minute number through PlanConfig.withDefaults, so there is nothing left
+// here to clamp, and passing nil is the way to build a collector that captures no
+// plans (sample on a nil receiver returns no plans and issues no queries).
+func (c *StatementsCollector) WithPlanSampler(s *PlanSampler) *StatementsCollector {
+	c.plans = s
+	return c
+}
+
+// rowWithPlan returns row with its captured plan attached, or row unchanged.
+//
+// plans is keyed by index into the view's rows (PlanSampler.sample explains why an
+// index and not a fingerprint), and this is the only place the pairing happens: the
+// grouping loop at :541 has the index in hand, and re-deriving a key from the row
+// here would be a second contract for one row.
+func (c *StatementsCollector) rowWithPlan(row StatementRow, i int, plans map[int]*dto.PlanSampleView) StatementRow {
+	p, ok := plans[i]
+	if !ok || p == nil {
+		return row
+	}
+	row.Plan = p
+	return row
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // CollectorActivity is §3.3's name for this collector, and the `collector` label
@@ -269,7 +269,7 @@ func NewActivityCollector(opener SQLOpener, cfg SQLConfig) *ActivityCollector {
 		Name:      CollectorActivity,
 		Interval:  ActivityInterval,
 		Source:    SourceSQL,
-		Cost:      CostCheap,
+		Cost:      CostExpensive,
 		AppliesTo: AppliesToViews(activityViews...),
 		// Timeout unset: R2.1's 10 s default. R4.2 calls the query cheap, and
 		// Descriptor's rule is that a collector whose SQL is known to be cheap does
@@ -339,7 +339,7 @@ func (c *ActivityCollector) CollectSessions(ctx context.Context, tgt Target) ([]
 		}
 		switch pv.view {
 		case pgversion.ViewStatActivity:
-			sessions = sessionsFromRows(pv, c.cfg.Now(), rows)
+			sessions = sessionsFromRows(rows)
 		case pgversion.ViewWaitEvents:
 			catalogue = waitCatalogue(rows)
 		}
@@ -390,7 +390,7 @@ func (c *ActivityCollector) projections(tgt Target) ([]viewProjection, error) {
 
 	out := make([]viewProjection, 0, len(views))
 	for _, v := range views {
-		p, ok := Project(v, tgt.PGMajor, activitySpecs[v])
+		p, ok := Project(v, tgt.PGMajor, c.specFor(v))
 		if !ok {
 			return nil, fmt.Errorf("collector %s: no projection for %s on PostgreSQL %d", CollectorActivity, v, tgt.PGMajor)
 		}
@@ -411,10 +411,10 @@ func (c *ActivityCollector) projections(tgt Target) ([]viewProjection, error) {
 // acceptance compares a *set of pids*, and a pid read from a map that happened to
 // drop the `pid` key would vanish from the set, which is exactly the failure the
 // requirement's ±2 s equality clause is written to catch.
-func sessionsFromRows(pv viewProjection, now time.Time, rows []Row) []Session {
+func sessionsFromRows(rows []Row) []Session {
 	out := make([]Session, 0, len(rows))
 	for _, row := range rows {
-		s, ok := sessionFromRow(pv, row, now)
+		s, ok := sessionFromRow(row)
 		if !ok {
 			continue
 		}
@@ -430,7 +430,7 @@ func sessionsFromRows(pv viewProjection, now time.Time, rows []Row) []Session {
 // (D20's S8): a pg_stat_activity row without a pid is a row whose identity the
 // contract cannot express, and R4.8's test compares pids, so keeping a row with
 // pid 0 would put a process into the set that the direct SELECT does not return.
-func sessionFromRow(pv viewProjection, row Row, now time.Time) (Session, bool) {
+func sessionFromRow(row Row) (Session, bool) {
 	get := func(col string) string {
 		v, _ := row.Get(col)
 		return v
@@ -755,7 +755,7 @@ func BlockingChains(sessions []Session) []BlockingChain {
 		byPid[sessions[i].Pid] = &sessions[i]
 	}
 
-	var out []BlockingChain
+	out := make([]BlockingChain, 0, len(sessions))
 	for i := range sessions {
 		s := &sessions[i]
 		if len(s.BlockingPids) == 0 {
@@ -897,4 +897,31 @@ func ActivitySamples(sessions []Session, now time.Time) []Sample {
 		})
 	}
 	return out
+}
+
+// specFor returns the query spec for one of the collector's views, and it is
+// where R2.8's own-session filter is applied.
+//
+// activitySpecs holds the static half (the pg_blocking_pids Extra) and this
+// method adds the dynamic half, which cannot live in the map because it reads
+// c.cfg. R2.8's operative clause is "exclude *our own* sessions from every count
+// we report, by setting application_name=pgsi-collector and filtering it out of
+// pg_stat_activity-derived metrics"; the setting half shipped in fea3571b as
+// SQLConfig.ApplicationName on every Begin, and the filtering half was not there
+// — the collector queried pg_stat_activity and counted itself among the backends.
+// matrix.go:159-163 is the placement ruling this method obeys: the exclusion is a
+// per-collector concern, so the collector adds it and the matrix does not.
+//
+// IS DISTINCT FROM rather than <> because application_name is nullable: a
+// comparison against NULL evaluates to NULL, so a plain inequality would drop
+// every session that never set a name — background workers, and any session the
+// operator did not name — which is a wider exclusion than the requirement asks
+// for. The filter is on the stat_activity spec only: pg_stat_wait_events (the
+// conditional second view) has no application_name column to filter on.
+func (c *ActivityCollector) specFor(v pgversion.View) QuerySpec {
+	spec := activitySpecs[v]
+	if v == pgversion.ViewStatActivity && spec.Where == "" {
+		spec.Where = "application_name IS DISTINCT FROM " + quoteSQLLiteral(c.cfg.ApplicationName)
+	}
+	return spec
 }

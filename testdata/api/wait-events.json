@@ -1,0 +1,131 @@
+{
+  "buckets": [
+    {
+      "waitEventType": "Lock",
+      "waitEvent": "transactionid",
+      "count": 2,
+      "unknownWaitEvent": false,
+      "sessionPids": [
+        41288,
+        41311
+      ]
+    },
+    {
+      "waitEventType": "Client",
+      "waitEvent": "ClientRead",
+      "count": 1,
+      "unknownWaitEvent": false,
+      "sessionPids": [
+        41102
+      ]
+    },
+    {
+      "waitEventType": "IO",
+      "waitEvent": "DataFileRead",
+      "count": 1,
+      "unknownWaitEvent": false,
+      "sessionPids": [
+        41304
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "pid": 41288,
+      "query": "UPDATE orders SET status = 'shipped' WHERE id = 88213",
+      "queryType": "UPDATE",
+      "status": "active",
+      "sessionDurationSeconds": 3021.4,
+      "transactionDurationSeconds": 18.9,
+      "queryDurationSeconds": 18.9,
+      "waitEventType": "Lock",
+      "waitEvent": "transactionid",
+      "unknownWaitEvent": false,
+      "database": "orders",
+      "applicationName": "order-service",
+      "userName": "app_rw",
+      "clientAddress": "10.44.1.19",
+      "clientPort": "51932",
+      "backendType": "client backend",
+      "queryid": "7104938274650192331",
+      "blockingPids": [
+        41102
+      ],
+      "action": "disabled",
+      "sourceTime": "2026-11-24T09:14:31Z"
+    },
+    {
+      "pid": 41311,
+      "query": "SELECT id FROM shipments WHERE order_id = 88213 FOR UPDATE",
+      "queryType": "SELECT",
+      "status": "active",
+      "sessionDurationSeconds": 44.6,
+      "transactionDurationSeconds": 7.4,
+      "queryDurationSeconds": 7.4,
+      "waitEventType": "Lock",
+      "waitEvent": "transactionid",
+      "unknownWaitEvent": false,
+      "database": "orders",
+      "applicationName": "order-service",
+      "userName": "app_rw",
+      "clientAddress": "10.44.1.19",
+      "clientPort": "52114",
+      "backendType": "client backend",
+      "queryid": "7104938274650192331",
+      "blockingPids": [
+        41102
+      ],
+      "action": "disabled",
+      "sourceTime": "2026-11-24T09:14:31Z"
+    },
+    {
+      "pid": 41102,
+      "query": "DELETE FROM order_items WHERE order_id = 88213",
+      "queryType": "DELETE",
+      "status": "idle in transaction",
+      "sessionDurationSeconds": 3402.1,
+      "transactionDurationSeconds": 964.6,
+      "queryDurationSeconds": 4.2,
+      "waitEventType": "Client",
+      "waitEvent": "ClientRead",
+      "unknownWaitEvent": false,
+      "database": "orders",
+      "applicationName": "batch-runner",
+      "userName": "app_rw",
+      "clientAddress": "10.44.2.7",
+      "clientPort": "43118",
+      "backendType": "client backend",
+      "queryid": "5501182946371120088",
+      "blockingPids": [],
+      "action": "disabled",
+      "sourceTime": "2026-11-24T09:14:31Z"
+    },
+    {
+      "pid": 41304,
+      "query": "SELECT id, total FROM invoices WHERE customer_id = 2201 ORDER BY created DESC LIMIT 20",
+      "queryType": "SELECT",
+      "status": "active",
+      "sessionDurationSeconds": 12.8,
+      "transactionDurationSeconds": 0,
+      "queryDurationSeconds": 0.6,
+      "waitEventType": "IO",
+      "waitEvent": "DataFileRead",
+      "unknownWaitEvent": false,
+      "database": "billing",
+      "applicationName": "psql",
+      "userName": "frank",
+      "clientAddress": "10.44.0.51",
+      "clientPort": "39077",
+      "backendType": "client backend",
+      "blockingPids": [],
+      "action": "disabled",
+      "sourceTime": "2026-11-24T09:14:31Z"
+    }
+  ],
+  "meta": {
+    "total": 4,
+    "truncated": false,
+    "generatedAt": "2026-11-24T09:14:33Z"
+  },
+  "preCutSessions": 4
+}

@@ -1,7 +1,7 @@
 # The scheduler is shedding work
 
 **Alert:** `PGSISchedulerShedding` · **severity:** `warning` · **for:** `15m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-shedding.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-shedding.md`
 
 ```promql
 sum(rate(pgsi_scheduler_shed_total[15m])) > 0

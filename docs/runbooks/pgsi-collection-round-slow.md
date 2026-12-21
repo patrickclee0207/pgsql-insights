@@ -1,7 +1,7 @@
 # A collection round exceeds R13.1's budget
 
 **Alert:** `PGSICollectionRoundSlow` · **severity:** `warning` · **for:** `15m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-collection-round-slow.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-collection-round-slow.md`
 
 ```promql
 max by (namespace, cluster) (pgsi_collector_duration_seconds) > 3

@@ -14,7 +14,7 @@ on:
 
 permissions:
   contents: read
-
+  packages: write
 env:
   GO_VERSION: "1.26.0"
   GOLANGCI_LINT_VERSION: "v1.64.8"
@@ -24,7 +24,7 @@ env:
   GO_LICENSES_VERSION: "v1.6.0"
   HELM_VERSION: "v4.3.1"
   # R11.16 / Q6: provisional registry org — see README and IMPLEMENTATION.md §5.
-  IMAGE_REPO: ghcr.io/frankellis/pgsql-insights
+  IMAGE_REPO: ghcr.io/syst-m/pgsql-insights
 
 jobs:
   build:
@@ -67,6 +67,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
@@ -90,9 +92,9 @@ jobs:
       - name: no short SHAs in scripts (D6)
         run: make sha-check
       # R8.1's "checked in CI" half: the document api/embed.go ships is the one
-      # GET /api/v1/openapi serves, so a broken document is a broken endpoint.
-      # The check is scripts/check-openapi.py; `make openapi-check` is its local
-      # mirror (R11.11: CI runs no command the Makefile lacks).
+      # api.OpenAPIDocument() returns — no route serves it (R8.1 names none, and
+      # A3's S395 rules so). The check is scripts/check-openapi.py; `make openapi-check`
+      # is its local mirror (R11.11: CI runs no command the Makefile lacks).
       - name: OpenAPI document validates (R8.1)
         run: make openapi-check
       # R13.4's assertion half: the exported series count for the fixture cluster set,
@@ -123,7 +125,7 @@ jobs:
       - name: license manifest (R15.3)
         run: make licenses-check
       - name: gofmt
-        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+        run: test -z "$(gofmt -s -l .)" || { gofmt -s -l .; exit 1; }
       - name: go vet
         run: go vet ./...
       - name: install golangci-lint ${{ env.GOLANGCI_LINT_VERSION }}
@@ -164,12 +166,17 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: install
-        run: npm ci --no-audit --no-fund
-        working-directory: web
-      - name: build (tsc --noEmit + vite build, R10.1)
-        run: npm run build
-        working-directory: web
+      - name: build + dist freshness (R10.1, R11.11, §4-D14)
+        run: make dist-check
+        working-directory: .
+      # R10.23's palette gate. 1b11199:IMPLEMENTATION.md:1140's R10.23 cell read "the script appears in
+      # neither the Makefile nor CI (0 hits in both), so it exists as a command, not as a gate"
+      # until A6's 7d8c792 rewrote the row (A3's S160's fix) to name this step; §4:1413 recorded the
+      # one prose run. `make palette-check` is the gate (R11.11: CI runs no command the Makefile
+      # lacks); it lives in this job because node is pinned here (setup-node@v4, node 22) and
+      # the artifact it reads, web/src/styles/tokens.css, is a web asset.
+      - name: chart palette validation (R10.23)
+        run: make palette-check
       # R11.4's second number, reported separately from the image size.
       - name: SPA bundle size (R11.4)
         run: |
@@ -183,7 +190,7 @@ jobs:
         working-directory: web
       - name: visual regression (Playwright, R16.7)
         run: |
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
           npm run test:e2e
         working-directory: web
       # The screenshots are the artefact a reviewer looks at: R16.7's visual
@@ -254,14 +261,48 @@ jobs:
             -t ${{ env.IMAGE_REPO }}:${GITHUB_SHA::7} \
             --push .
           docker buildx imagetools inspect ${{ env.IMAGE_REPO }}:dev
+      # R11.9: package the chart into dist/ — the artifact the two-command quickstart
+      # installs from while Q6's org is unnamed. The Makefile owns the command (R11.11);
+      # helm is pinned here through the workflow's HELM_VERSION, as the helm job pins it.
+      # The row's artifact column names this job ("CI (`helm package` via `make
+      # helm-lint`/`image`)"); the helm job was the other home, and a step there would
+      # move every line from :229 down — four cited numbers (:243, :245, :246, :280)
+      # across seven citing lines, four of them in release.yml.
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: "package the chart (R11.9)"
+        run: make helm-package
       # R11.4's second number — the SPA's gzipped JS — is printed by the same
       # command now that web/dist exists (scripts/image-size.py reports it as its
       # own section; it never gates, since the size limit applies to the image).
-# R11.11 gate, measured 2026-11-24 at 6c0e003. Appended at EOF on purpose: the same
-# block at the top would shift every line below it, and IMPLEMENTATION.md:1221 cites
-# twelve ci.yml line numbers -- three form-A (:40, :139, :238 spelled with the path) and
-# nine bare form-C (:42, :84, :90, :96, :117, :141, :203, :208, :213) that inherit the
-# path from the line's first citation. The checker's form-A rule
+  # R16.2's runner half, and the reason the `integration` build tag exists at all
+  # (A3's S242, docs/reviews/finding-index.md:362). A job, not a step in `test`: `test`
+  # runs `go test ./... -count=1` untagged (ci.yml:139), and R16.2's premise is that
+  # the unit run must not grow a server start -- folding the tagged files in there
+  # would make every unit run depend on Docker, which is why the tag was written.
+  # It calls Makefile:392 rather than repeating its two commands, which is R11.11's
+  # rule that CI may not run a command the Makefile lacks.
+  integration:
+    name: integration tests (R16.2)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - name: integration tests (R16.2)
+        run: make test-integration
+# R11.11 gate. The twelve IMPLEMENTATION.md ci.yml cites were measured 2026-11-24 at
+# 6c0e003; the four counts below were re-measured 2026-11-28 (A3's S163's A2 half, plus the
+# R11.9 step above), again 2026-12-14 at c666c13, again 2026-12-16, and again after
+# A3's S418 deleted the web job's install step. Appended at EOF on purpose: the same
+# block at the top would shift every line below it, and `1b11199:IMPLEMENTATION.md:1469`
+# (retargeted 2026-12-16 from the unbackticked :1221 it was written with -- A3's S419)
+# cites twelve ci.yml line numbers -- three form-A (:40, :139, :238 spelled with the
+# path) and nine bare form-C (:42, :84, :90, :96, :117, :141, :203, :208, :213) that
+# inherit the path from the line's first citation. The checker's form-A rule
 # (scripts/check-parity-matrix.py:405) fails a cite only when its number exceeds the
 # file's length, so a top insertion would leave all twelve "resolving" while pointing
 # at the wrong lines. That is the ed58452 class named at the top of that script. The four
@@ -269,12 +310,12 @@ jobs:
 # 8582636 taught P (:346) to alternate over CITE_NAMES -- before that P required a
 # dot-extension, so an extensionless file was unattachable in form A.
 #
-#   run: lines              23   grep -c '^ *run:' .github/workflows/ci.yml
-#   run: make <target>      10   grep -c '^ *run: make ' .github/workflows/ci.yml
-#   run: | block scalars     6   grep -c '^ *run: |' .github/workflows/ci.yml
-#   raw single commands      7   :75, :119, :121, :139, :161, :164, :175
+#   run: lines              28   grep -c '^ *run:' .github/workflows/ci.yml
+#   run: make <target>      15   grep -c '^ *run: make ' .github/workflows/ci.yml
+#   run: | block scalars     7   grep -c '^ *run: |' .github/workflows/ci.yml
+#   raw single commands      6   :77, :128, :130, :136, :148, :189
 #
 # The ten target names, with their line numbers, are enumerated in IMPLEMENTATION.md's
-# D3 row (:1221); :139 (`go test ./... -count=1`) and :238 (`python3
+# D3 row (`1b11199:IMPLEMENTATION.md:1469`); :139 (`go test ./... -count=1`) and :238 (`python3
 # scripts/image-size.py --max-mb 100 dist.oci.tar`) are recorded there as raw-command
 # exceptions -- Makefile:58 and Makefile:247 exist, CI does not call them.

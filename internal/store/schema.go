@@ -21,26 +21,33 @@ package store
 //
 //	query            R3.4:308  the fingerprint as the canonical key
 //	query_source     R3.3:307  the per-instance cumulative counters R3.3 deltas
-//	query_rollup     R3.2:306  the load columns; R8.11:386's per-minute series;
-//	                           R3.14:318's week-over-week window
+//	query_rollup     R3.2:306  the load columns; R8.11:386's per-minute series; R3.14:318's week-over-week window
+//	latency_sample   R3.9:313  the sampled durations behind R9.13:405's histogram
 //	plan_sample      R3.10:314 plan samples (retention.plans)
 //	plan_change      R3.11:315 plan-change events
 //	dimension_rollup R3.7:311  the per-dimension rollups (+ R3.12:316's tags)
 //	sink_current     sink.go   the SQLite half of collector.Sink
+//	event_current    events.go R5.9's timeline (collector.EventPublisher)
+//	system_series    R5.8:132  the per-instance system-metric series R5.8 retains for 30 d (R9.7:186's family)
+//	system_sample    R5.8:132  the per-minute values behind them, at R5.8's 1-minute refresh
 //
-// Two tables §3.4:220 names are deliberately absent, and the reason is the same
-// each time — a table with no writer is a schema that lies about what the
-// product stores:
+// One table §3.4:220 names is deliberately absent — a table with no writer is a
+// schema that lies about what the product stores:
 //
-//   - The latency histogram (R3.9:313, R9.13:405's eight named buckets): its
-//     writer is Phase 4's activity collector, not this phase's statement store,
-//     and R3.9's histogram is explicitly *sampled* from pg_stat_activity rather
-//     than derived from pg_stat_statements. Declaring it now would let a reader
-//     conclude the store has distributions while every dto.LatencyView.Buckets
-//     is still empty.
 //   - Collector errors and discovery history: A1's data, from the scheduler and
 //     the discoverer. Neither owner has asked for a table, and creating one they
 //     have not agreed to write to is how a schema accretes dead tables.
+//
+// The latency histogram was on that list until its writer arrived. The entry read
+// "its writer is Phase 4's activity collector, not this phase's statement store",
+// which was a true statement about the schema at Phase 3's rev — the collector
+// existed only as a later phase's plan, so declaring the table would have let a
+// reader conclude the store had distributions while every dto.LatencyView.Buckets
+// was still empty. `internal/collector/activity.go` is now registered in
+// `cmd/pgsi/main.go`, so the writer's absence stopped being a reason and
+// latency_sample moved to the list above. latency.go is the file that reads and
+// writes it, and its header carries the shape argument (samples, not buckets) and
+// the PK argument (why this table has a pid).
 //
 // Four columns the proposed schema did not have, each one forced by a DTO this
 // package has to fill and each documented at its own table:
@@ -49,8 +56,9 @@ package store
 //	query_source.min/max/stddev_exec_ms  dto.LatencyView (mean is derived, these three are not)
 //	query_source.usename, in the PK too  dto.QuerySeries.Usename, R9.4's "(cluster, db, user)"
 //	plan_sample.sql                      dto.PlanSampleView.SQL
-const schema = queryTable + querySourceTable + rollupTable + planSampleTable +
-	planChangeTable + dimensionTable + sinkTable
+const schema = queryTable + querySourceTable + rollupTable + latencySampleTable +
+	planSampleTable + planChangeTable + dimensionTable + sinkTable + eventTable +
+	systemSeriesTable + systemSampleTable
 
 // queryTable is R3.4:308 — one row per fingerprint, the store's canonical key.
 //
@@ -249,6 +257,55 @@ CREATE INDEX IF NOT EXISTS idx_rollup_cluster
 	ON query_rollup (cluster, bucket_kind, bucket, total_exec_ms DESC);
 `
 
+// latencySampleTable is R3.9:313's sampled durations — the rows the histogram in
+// dto.LatencyView.Buckets is computed from, and the table whose absence this
+// file's header used to record as deliberate. latency.go is its read/write file
+// and carries the shape argument (why a table of samples and not a table of
+// buckets); the DDL lives here with every other table's const.
+//
+// # The PK, and why it is six columns plus a pid plus a timestamp
+//
+// plan_sample's docblock below documents A3's R10.7 extension — the ruling that
+// made the plan tables' keys the query_source identity tuple plus a time column,
+// because two users' rows in one round collapsed into one under the narrower key.
+// This table takes the same six columns and adds a seventh, a pid, and the reason
+// is the same failure one step further along: two *sessions* of one fingerprint
+// running concurrently share all six columns and are sampled at the same instant,
+// so the six-column key gives them one row and INSERT OR REPLACE keeps whichever
+// the driver read last.
+//
+// For a plan that collision is the edge case A3's proof constructs by hand. For a
+// sampled histogram it is the ordinary case, and R3.9 says so about the very
+// population this table stores: "a 60 s sample of pg_stat_activity observes
+// long-running statements far more often than short ones". A long-running
+// statement is the one with time to run twice in a round, so collapsing concurrent
+// executions would bias the histogram in the same direction as the sampling and
+// hide the bias — the double-counting R3.9's label exists to disclose. The pid is
+// the session's own identity and the activity collector returns it on every row,
+// so naming it in the key costs nothing and makes two concurrent executions
+// produce two durations instead of one surviving at random.
+//
+// The index is the retention read's predicate (retention.go deletes on sampled_at)
+// and not the detail read's: detail.go's query is a five-column prefix of the PK,
+// which SQLite serves from the clustered index without a second one.
+const latencySampleTable = `
+CREATE TABLE IF NOT EXISTS latency_sample (
+	fingerprint  TEXT    NOT NULL REFERENCES query(fingerprint) ON DELETE CASCADE,
+	namespace    TEXT    NOT NULL,
+	cluster      TEXT    NOT NULL,
+	pod          TEXT    NOT NULL,
+	datname      TEXT    NOT NULL,
+	usename      TEXT    NOT NULL DEFAULT '',
+	pid          INTEGER NOT NULL,
+	sampled_at   INTEGER NOT NULL,
+	duration_ms  REAL    NOT NULL,
+	PRIMARY KEY (fingerprint, namespace, cluster, pod, datname, usename, pid, sampled_at)
+);
+
+CREATE INDEX IF NOT EXISTS idx_latency_sample_time
+	ON latency_sample (namespace, cluster, sampled_at);
+`
+
 // planSampleTable is R3.10:314's captured plans, kept for retention.plans (7 d,
 // §3.4:222).
 //
@@ -444,6 +501,116 @@ CREATE TABLE IF NOT EXISTS sink_current (
 	ingested_at INTEGER NOT NULL,
 	PRIMARY KEY (namespace, cluster, pod, collector)
 ) WITHOUT ROWID;
+`
+
+// eventTable is R5.9's timeline as the store keeps it: one blob per
+// (namespace, cluster, pod, collector), replaced whole.
+//
+// events.go carries the shape argument (why a blob and not a normalised table, and
+// why the key is sink_current's key rather than one keyed on the event). The
+// schema-level note worth keeping here is the one every table in this file carries:
+// the columns are exactly what a read needs to scope on and nothing else. An
+// event_current with a namespace column and a dto.EventView with none is the one
+// place this pair can disagree about scope, and it is the price of the DTO not
+// having an id — events.go's scoping section gives the consequence.
+const eventTable = `
+CREATE TABLE IF NOT EXISTS event_current (
+	namespace   TEXT NOT NULL,
+	cluster     TEXT NOT NULL,
+	pod         TEXT NOT NULL,
+	collector   TEXT NOT NULL,
+	payload     BLOB NOT NULL,
+	ingested_at INTEGER NOT NULL,
+	PRIMARY KEY (namespace, cluster, pod, collector)
+) WITHOUT ROWID;
+`
+
+// systemSeriesTable is R5.8:132's series inventory — one row per
+// (namespace, cluster, pod, metric), which is also dto.SystemMetricSeries's label
+// set minus the points.
+//
+// The table exists because the fixture needs a row that a points table cannot
+// give it. testdata/api/system-metric.json's third entry is a pod with
+// `"points": []`, and dto/system_series.go's rule for it is "`Points` is `[]`,
+// never null, for an instance the source has no minutes for" — a series with no
+// minutes is still a series. A points-only schema answers that request with two
+// rows, not three. So the series is this table and the minutes are
+// system_sample below, the same split query/query_rollup makes one table earlier
+// for the same reason.
+//
+// promql is a column because the route publishes it and the store has no other
+// source for it. The per-instance query strings live in A2's SystemOSQueries table
+// (internal/api/system_source.go), which is the *Prometheus* tier's list — the
+// store tier's series came from somewhere else and its query string is whatever
+// the writer measured, so re-deriving it from A2's table would be wrong for the
+// tier that has no Prometheus. plan_sample.sql is the precedent one table over: a
+// column forced by a DTO this package has to fill, listed as one in this file's
+// header.
+//
+// first_seen/last_seen are the pair query:141 uses for the same job — the age rule
+// retention.go reads — and for the same reason both are needed: a single
+// timestamp cannot say both "this series started here" and "it stopped here", and
+// PutSystemSeries' upsert keeps them as the span of the data rather than the
+// timestamp of the last write.
+const systemSeriesTable = `
+CREATE TABLE IF NOT EXISTS system_series (
+	namespace     TEXT    NOT NULL,
+	cluster       TEXT    NOT NULL,
+	pod           TEXT    NOT NULL,
+	metric        TEXT    NOT NULL,
+	promql        TEXT    NOT NULL DEFAULT '',
+	instance_role TEXT    NOT NULL DEFAULT '',
+	first_seen    INTEGER NOT NULL,
+	last_seen     INTEGER NOT NULL,
+	PRIMARY KEY (namespace, cluster, pod, metric)
+) WITHOUT ROWID;
+
+-- The route's read is "every instance's series for one family in one cluster",
+-- which is a prefix of the PK only if the metric leads it; every request names
+-- namespace+cluster+metric and leaves pod open, so the PK's order serves the
+-- single-pod case and this index serves the route's.
+CREATE INDEX IF NOT EXISTS idx_system_series_cluster
+	ON system_series (namespace, cluster, metric);
+`
+
+// systemSampleTable is R5.8:132's 30 days of values: one row per (series, minute).
+//
+// The bucket is minuteBucket(captured_at) — store.go:565, R3.8's existing
+// minute-boundary function, not a new one — because R5.8's "1-minute auto-refresh"
+// fixes the bucket at one minute and dto/system_series.go requires the two routes'
+// points be comparable on one chart. The column list is query_rollup's shape
+// reduced to what a gauge needs: a bucket and a value, no bucket_kind (R5.8 names
+// one interval and query_rollup's bucket_kind exists only because the coordinator's
+// minute/hour/day ruling left the column in for a tiering nobody implemented), and
+// no captured_at beside the bucket — query_rollup has a bucket and latency_sample
+// has a sampled_at, and a table with both is two names for one instant.
+//
+// No FK to system_series, matching query_rollup (which has none) rather than
+// query_source/plan_sample/plan_change (which do, A3's S30). S30's argument was
+// that a plan sample outlives a `query` row and becomes a row for a fingerprint
+// the store no longer has. Here the parent ages by the same rule in the same
+// transaction: retention.go deletes samples older than the system window and
+// series whose last_seen is older than it, and a sample at bucket >= cutoff
+// belongs to a series with last_seen >= bucket >= cutoff, so the series survives
+// its own sample and there is no orphan for a cascade to prevent.
+const systemSampleTable = `
+CREATE TABLE IF NOT EXISTS system_sample (
+	namespace TEXT    NOT NULL,
+	cluster   TEXT    NOT NULL,
+	pod       TEXT    NOT NULL,
+	metric    TEXT    NOT NULL,
+	bucket    INTEGER NOT NULL,
+	value     REAL    NOT NULL,
+	PRIMARY KEY (namespace, cluster, pod, metric, bucket)
+) WITHOUT ROWID;
+
+-- retention.go's delete is on bucket, scoped to a cluster; the route's read is
+-- the same predicate plus the metric. The PK covers the metric-scoped version and
+-- this index covers the cluster-scoped one the purge needs. (The house style would
+-- quote those two column names, and a raw string cannot hold the character --
+-- schema.go's own header is why this note is in SQL rather than in a Go comment.)
+CREATE INDEX IF NOT EXISTS idx_system_sample_cluster
+	ON system_sample (namespace, cluster, bucket);
 `
 
 // migrate creates the schema. Every statement is IF NOT EXISTS, so this is safe

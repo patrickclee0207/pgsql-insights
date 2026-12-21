@@ -26,7 +26,7 @@
  * The route addresses `(namespace, cluster, fingerprint)` plus optional `?db=`
  * and `?user=`; with both omitted the header's `database` and `user` name the
  * highest-`total_exec_ms` `(datname, usename)` pair that fingerprint has in that
- * cluster, ties broken lexicographically (`requirements.md:419`, A3's ruling on
+ * cluster, ties broken lexicographically (`requirements.md:203`, A3's ruling on
  * the question `internal/api/query_detail.go:93` routed). Two things follow, and
  * both are handled by keeping param extraction in one exported function:
  *
@@ -40,7 +40,7 @@
  *
  * ── mounting ──────────────────────────────────────────────────────────────
  *
- * `routes.ts:204` holds the entry (`page: "query-detail"`,
+ * `routes.ts:202-214` holds the entry (`page: "query-detail"`,
  * `requirement: "R10.7"`, `path: "/c/:ns/:name/queries/:fingerprint"`) and its
  * `component:` is this file — the file-plus-entry pair that replaced the old
  * `App.tsx` if-chain. The flip A4 owed this file has happened.
@@ -122,13 +122,13 @@ export interface QueryDetailPageProps extends PageProps<QueryDetailView> {
    *  with one `fingerprints=` value.
    *
    *  A prop, not a field on `QueryDetailView`, because the DTO cannot inline it:
-   *  `web/src/api/types.ts:575` says so outright — "There is no `points`/`series`
+   *  `web/src/api/types.ts:636` says so outright — "There is no `points`/`series`
    *  field here… `QuerySeries` is declared in `internal/api`, which imports this
    *  package, so referencing it from here is an import cycle. Ask the series
    *  endpoint for the chart instead of expecting it on this object."
    *
    *  The page now asks. It calls `useQuerySeries` with a batch of one — the
-   *  fingerprint the URL names, which is `web/src/api/client.ts:384-385`'s "the
+   *  fingerprint the URL names, which is `web/src/api/client.ts:388-389`'s "the
    *  one R10.7's detail chart reuses with a batch of one" — and this prop is the
    *  caller's override, the same role `fixtureOverride` plays for the payload.
    *  When neither has one, the load panel renders R10.13's one-line explanation
@@ -147,12 +147,12 @@ export function QueryDetailPage(props: QueryDetailPageProps): ReactElement {
   const params = useMemo(() => detailParamsFrom(state), [state]);
   // The page's own extraction, not the hook file's `detailParamsFrom`: the two
   // agree on the required triple, and this one also carries A3's optional
-  // `?db=`/`?user=`, which `client.ts:381`'s `QueryDetailParams` accepts
+  // `?db=`/`?user=`, which `client.ts:401`'s `QueryDetailParams` accepts
   // structurally and the route documents. Importing the hook's version would
   // shadow this exported one and drop the two optionals A3 ruled on.
   const { state: detail } = useQueryDetail(props.cfg, params);
   // The payload is the prop when a caller has one, the fetched detail once the
-  // hook has one, the fixture otherwise — `Fleet.tsx:45-47`'s three lines, in the
+  // hook has one, the fixture otherwise — `Fleet.tsx:47-49`'s three lines, in the
   // order the other pages use.
   const view: QueryDetailView = props.fixtureOverride ?? detail.detail ?? FIXTURE_QUERY_DETAIL;
 
@@ -173,7 +173,7 @@ export function QueryDetailPage(props: QueryDetailPageProps): ReactElement {
     seriesData.series?.data.find((entry) => entry.fingerprint === view.fingerprint);
 
   // Every hook above runs before this return: a hook below an early return is a
-  // different hook count between renders, which is the rule `Fleet.tsx:64-65`
+  // different hook count between renders, which is the rule `Fleet.tsx:66-67`
   // states for its column menu. A detail URL with no fingerprint has nothing to
   // render and no fixture to render either — `useQueryDetail` answers `idle` for
   // null params and never fetches (`useQueryDetail.ts:123-127`), so the page says
@@ -190,7 +190,7 @@ export function QueryDetailPage(props: QueryDetailPageProps): ReactElement {
   return (
     // The extracted params are on the element so the extraction is observable
     // without exporting a test-only render: this is the value `useQueryDetail`
-    // passes to `client.ts:323`'s `fetchQueryDetail` as `params.fingerprint`, and
+    // passes to `client.ts:391`'s `fetchQueryDetail` as `params.fingerprint`, and
     // a page that parsed the URL into a local and never used it is the bug a test
     // should catch. The value shown in the header is the payload's own
     // fingerprint, so the two agree only if the extraction is right.
@@ -232,7 +232,7 @@ export function QueryDetailPage(props: QueryDetailPageProps): ReactElement {
             <dt>Database</dt>
             <dd>{view.database}</dd>
             {/* R3.12 folds the user into the tag on the list view and only the
-                detail view shows it (`types.ts:565`); A3's ruling makes this the
+                detail view shows it (`types.ts:646`); A3's ruling makes this the
                 highest-load user of the fingerprint unless `?user=` named one. */}
             <dt>User</dt>
             <dd>{view.user ?? "—"}</dd>

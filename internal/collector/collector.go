@@ -238,8 +238,8 @@ type CostClass string
 
 const (
 	// CostCheap costs no SQL round-trip at all: an informer read (S1), an HTTP
-	// GET on a metrics or status endpoint (S3, S4, S5), or a watch. These are the
-	// sources §3.2 calls free and always-available.
+	// GET on a metrics or status endpoint (S3, S4, S5), or a watch (S11). These
+	// are the sources §3.2 calls free and always-available.
 	CostCheap CostClass = "cheap"
 	// CostStandard costs one read-only transaction per view group (R2.7) and
 	// single-digit queries: the database, wal, settings and replication

@@ -23,13 +23,13 @@
 profile: default
 
 image:
-  # R11.16 / Q6: the registry org is still provisional (`frankellis`). Until the
-  # org exists, the verifiable install path is the packaged chart tarball and the
-  # image is published to whatever registry the target environment has — see the
-  # README's "Provisional image registry" note and IMPLEMENTATION.md §5.
-  repository: ghcr.io/frankellis/pgsql-insights
+  # R11.16 / Q6: Q6 was answered on 2026-11-30 by e13d120 — the org is `frankellis`,
+  # the host is the local registry `10.10.111.134:5000` rather than the ghcr.io of
+  # R15.2's tag scheme, because this machine has no ghcr.io credentials. See the
+  # README's `Image registry (Q6)` section (:120) and IMPLEMENTATION.md §5-D10.
+  repository: 10.10.111.134:5000/frankellis/pgsql-insights
   # Empty → Chart.AppVersion. CI sets this to the git SHA tag (R11.16).
-  tag: ""
+  tag: "v0.1.3"
   # Set to pin by digest (sha256:…). When set, pgsi.image renders
   # `repository@digest` and tag is ignored — the only immutable form of an image
   # reference, and therefore the only one pullPolicy: IfNotPresent below can
@@ -38,7 +38,7 @@ image:
   # 2026-11-24, where a fresh :dev push could not be rolled out until the pod
   # spec carried the digest, because the tag it named still resolved to the old
   # cached layer.
-  digest: ""
+  digest: sha256:6aeb3037169024b0f496f72fe5f174a6d7402035689009b857e13f9327d05707
   pullPolicy: IfNotPresent
   # R11.4: the amd64 image is ~3.3 MB compressed (distroless + a static Go binary),
   # far under the < 60 MB target. The SPA's gzipped JS is reported separately in CI.
@@ -125,7 +125,7 @@ auth:
 # Pod surface
 # -----------------------------------------------------------------------------
 service:
-  type: ClusterIP
+  type: LoadBalancer
   port: 8080
   # Empty → config.listen's port. Named `http` so probes and ServiceMonitor agree.
   targetPort: ""

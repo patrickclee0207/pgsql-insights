@@ -28,6 +28,7 @@ import {
   type UrlState,
 } from "./state/urlState";
 import { Nav, navTo } from "./components/Nav";
+import { CommandPalette } from "./components/CommandPalette";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { NotImplemented } from "./pages/NotImplemented";
 import { ROUTE_BY_PAGE, type PageProps } from "./routes";
@@ -102,6 +103,14 @@ export function App<T = FleetResponse>({ initialLocation, fixtureOverride }: App
       <main className="main">
         <PageView state={urlState} onPatch={patch} cfg={cfg} fixtureOverride={fixtureOverride} />
       </main>
+
+      {/* R10.17's palette, mounted here rather than in a page for the reason the
+          requirement gives: it is *global*. One shell means one ⌘K listener and
+          one index; mounting it per page would mean fourteen listeners and
+          fourteen corpora, and the shell is also where the parsed URL — the
+          palette's `cluster` scope — already lives. It renders `null` until the
+          chord is pressed, so it adds nothing to any screen's pixels. */}
+      <CommandPalette cfg={cfg} cluster={urlState.cluster} onSelect={patch} />
     </div>
   );
 }

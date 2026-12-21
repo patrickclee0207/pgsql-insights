@@ -26,7 +26,7 @@
  *
  * ── where the Query load series come from ──────────────────────────────────
  *
- * R8.11's batched route is the only source — `client.ts:395`'s
+ * R8.11's batched route is the only source — `client.ts:463`'s
  * `fetchQuerySeries` — and the page is the caller, because R8.11's whole claim
  * is that *one* response serves this chart, R10.6's sparkline column and
  * R10.7's detail chart. The batch needs fingerprints, and the only honest
@@ -35,22 +35,22 @@
  * series call for N fingerprints rather than N calls, which is the feeding
  * R9.13's batch exists for. `fetchQueries`' default limit is 50
  * (`internal/api/paging.go:50`'s `DefaultLimit`, passed through unclamped —
- * `client.ts:322`) and the batch's cap is 50
+ * `client.ts:346`) and the batch's cap is 50
  * (`internal/api/series.go:56`'s `MaxBatchFingerprints`, above which the server
  * answers `InvalidRequest` because R8.10 forbids the clamp), so a page that
  * renders a whole list can hand it over entire without tripping the cap; a
  * page that wants 80 needs a paging story, and that ask predates this wiring.
  *
- * The `querySeries` prop stays as the caller's override — `Fleet.tsx:44-47`'s
+ * The `querySeries` prop stays as the caller's override — `Fleet.tsx:46-49`'s
  * shape, prop first, then the fetched payload, then the contract fixture so the
  * chart has something to render before the first response lands — and in
- * fixture mode both fetchers ignore their params entirely (`client.ts:400-403`
+ * fixture mode both fetchers ignore their params entirely (`client.ts:485-488`
  * for the series arm), so the prop, the fetch and the fixture answer with the
  * same three series, all three of which belong to `open-webui/open-webui-pg`;
  * the other three reference clusters still render the empty chart.
  *
  * The filter is not decoration: `QuerySeries` names its own namespace and
- * cluster (`web/src/api/types.ts:694-695`) and the chart plots whatever array
+ * cluster (`web/src/api/types.ts:767-768`) and the chart plots whatever array
  * it is handed, so a batch belonging to another cluster is the one way this
  * page can be wrong without anything failing.
  */
@@ -64,7 +64,8 @@ import { listParamsFrom, useQueries } from "../state/useQueries";
 import { seriesParamsFor, useQuerySeries } from "../state/useQuerySeries";
 import type { PageProps } from "../routes";
 import { StatusChip } from "../components/StatusGlyph";
-import { daysUntil, formatNumber, formatSize, formatTimestamp, NULL_VALUE } from "../lib/format";
+import { pvcCell } from "../components/ClusterTable";
+import { daysUntil, formatNumber, formatTimestamp, NULL_VALUE } from "../lib/format";
 import { StatePanel } from "../components/StatePanel";
 import { ResourceLoadPanel } from "../components/ResourceLoadPanel";
 import { QueryLoadArea, stackSeries } from "../components/QueryLoadArea";
@@ -83,7 +84,7 @@ const TABS: readonly { key: ClusterTab; label: string }[] = [
  *
  *  `querySeries` is the caller's copy of the R8.11 batch, and it is optional
  *  because the page no longer needs one handed to it: the page calls
- *  `useQuerySeries` itself, which is `Fleet.tsx:44-47`'s pattern and the same
+ *  `useQuerySeries` itself, which is `Fleet.tsx:46-49`'s pattern and the same
  *  shape `QueryDetailPageProps` uses for R10.7's chart. A caller that has a
  *  batch — the visual suite, a test, a parent that already fetched one — passes
  *  it here and the page uses that instead of its own; the header's "where the
@@ -112,7 +113,7 @@ export interface ClusterDetailPageProps extends PageProps {
 export function ClusterDetailPage(props: ClusterDetailPageProps) {
   // Every hook runs above the unknown-cluster return: a hook below an early
   // return is a different hook count between renders, which is the rule
-  // `Fleet.tsx:64-65` states for its column menu.
+  // `Fleet.tsx:66-67` states for its column menu.
   //
   // The two memos are the caller half of the params contract — `useQueries.ts:22-28`
   // says it outright ("a page passing params has to do the same to them"):
@@ -164,7 +165,7 @@ function UnknownCluster({ state, onPatch }: PageProps) {
 /** Narrow a batch of R8.11 series down to the ones belonging to one cluster.
  *
  *  `QuerySeries` names its own namespace and cluster
- *  (`web/src/api/types.ts:694-695`) and `QueryLoadArea` plots whatever array it
+ *  (`web/src/api/types.ts:767-768`) and `QueryLoadArea` plots whatever array it
  *  is handed, so a batch fetched for another cluster is the one way this page
  *  can render a chart that is wrong without anything failing. The Overview tab
  *  applies this to whatever batch the entry resolved — the prop, the fetch, or
@@ -303,7 +304,7 @@ function Overview({
       </section>
       {/* R10.5(a)'s slot: the chart is 6b's (components/QueryLoadArea.tsx) and
           the batch is R8.11's — the header's "where the Query load series come
-          from" section is the whole argument (fetcher `client.ts:395`, top-N
+          from" section is the whole argument (fetcher `client.ts:346`, top-N
           from `fetchQueries`, cap 50, fixture mode ignores params). The slot
           itself only has to say what it plots: this cluster's series, folded
           into buckets per timestamp by `stackSeries`. A cluster the payload has
@@ -543,7 +544,7 @@ function Storage({ cluster }: { cluster: FleetRow }) {
                 {/* Carried explicitly rather than derived from the name, so a
                     renamed or orphaned volume still renders on the right row. */}
                 <td>{p.instance ?? NULL_VALUE}</td>
-                <td className="num">{formatSize(p.size ?? null)}</td>
+                <td className="num">{pvcCell(p.size)}</td>
                 <td>{p.storageClass ?? NULL_VALUE}</td>
                 <td>{p.phase ?? NULL_VALUE}</td>
                 <td>{p.accessModes?.join(", ") ?? NULL_VALUE}</td>

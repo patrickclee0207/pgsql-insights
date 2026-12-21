@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
-	"github.com/frankellis/pgsql-insights/web"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/web"
 )
 
 func TestSPARootServesTheBundle(t *testing.T) {

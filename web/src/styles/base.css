@@ -168,11 +168,20 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
+/* `min-width: 0` is this file's own flex/grid idiom (the `.chart-frame` rule
+   uses it so a 720px svg inside a flex card shrinks instead of stretching the
+   card): a grid item's automatic minimum size is its min-content width, so a
+   page whose widest card holds a nowrap table -- the Queries table is 2266px
+   of it -- stretched `.main` past the viewport and every `.table-wrap` scroll
+   container below it went slack instead of scrolling. Zeroing it lets `.main`
+   take the grid column's width, which is what gives the wraps a width to
+   clip to. */
 .main {
   padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
 .page-head {
@@ -484,7 +493,7 @@ th[aria-sort="descending"] .caret {
   white-space: nowrap;
 }
 
-.status-chip .glyph {
+.status-chip .status-glyph {
   width: 10px;
   height: 10px;
   flex: none;
@@ -674,7 +683,7 @@ a.cluster-link:focus-visible {
 
 /* --- R10.6 the queries table (components/QueryTable.tsx) ------------------ */
 
-/* The Query cell: the row's only link (R10.19 — the row is the hit target, so
+/* The Query cell: the row's only link (R10.6 — the row is the hit target, so
    no other cell renders an <a>). The template is long and this column is not,
    so the link is a block that ellipsises and the full text lives in its title;
    a cell that wraps turns one row into six and breaks the row height the
@@ -865,6 +874,21 @@ table.data[data-density="comfortable"] th.sortable button {
 .query-link:focus-visible {
   outline: 2px solid var(--series-1);
   outline-offset: 2px;
+}
+
+/* A `.query-link` that is a `<button>`: the Active Queries `queryid` cell (R4.7)
+   has a destination but no href — the detail route needs the URL's namespace and
+   cluster, which `SessionView` does not carry, so the cell renders a button and
+   hands the fingerprint to the page's `onPatch`. The reset keeps the anchor's ink
+   and underline and drops the UA button chrome (border, background, padding, and
+   the font buttons refuse to inherit), so the two shapes of `.query-link` render
+   as the same text. */
+button.query-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
 }
 
 /* `.state-detail` exists scoped to `.state-panel` (:421). `PlanViewer` renders
@@ -1242,7 +1266,7 @@ table.data[data-density="comfortable"] th.sortable button {
   color: var(--text-primary);
 }
 
-/* R7.6 never names the confidence vocabulary (`dto/queries.go:636` flags it), so
+/* R7.6 never names the confidence vocabulary (`dto/queries.go:651` flags it), so
    this is text and not a chip: a chip would freeze an undefined scale and spend
    one of the four reserved status colours on it. */
 .recommendation-confidence {
@@ -1719,8 +1743,8 @@ table.data[data-density="comfortable"] th.sortable button {
   text-align: center;
 }
 
-/* A chevron, not an action: the row's hit target is the row (R10.19), so this
-   button gets no border and no fill until it is hovered. */
+/* R10.8's row-expansion control (pages/ActiveQueries.tsx, `aria-expanded`): a
+   disclosure toggle, not a command, so no border and no fill until hovered. */
 .btn-ghost {
   border-color: transparent;
   background: transparent;
@@ -1817,4 +1841,453 @@ table.data[data-density="comfortable"] th.sortable button {
    because it describes the page's behaviour, not the data on the page. */
 .refresh-indicator {
   color: var(--text-muted);
+}
+
+/* --- R10.25's shortcut help ------------------------------------------------ */
+
+/* The surface `?` opens. It takes the same surface, border, radius and shadow as
+   `.column-menu-pop` (:577) — the app's one other floating panel — rather than a
+   second elevation recipe. The scrim is the only thing new here: a dialog with no
+   scrim reads as a card that fell off the page. Appended at the end of the file
+   so adding it moves no line number any other file cites. */
+.shortcut-help-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--text-primary) 24%, transparent);
+}
+
+.shortcut-help {
+  width: min(420px, 100%);
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  padding: 14px 16px 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--text-primary) 18%, transparent);
+}
+
+.shortcut-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.shortcut-help-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.shortcut-help-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.shortcut-help-row {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.shortcut-help-row dt {
+  margin: 0;
+  text-align: center;
+}
+
+.shortcut-help-row dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* R10.25's key glyphs. `kbd` has no browser default worth keeping — a bare
+   `font-family: monospace` with no box — so the key is drawn as a key: a
+   bordered chip in the secondary ink, sized to the glyph. The font is
+   `--font-mono` (`web/src/styles/tokens.css:94`), not a second stack. */
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  color: var(--text-secondary);
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+/* --- R10.11 pooler page: the per-pooler frame and its two columns ---------- */
+
+/* The per-pooler frame (`web/src/pages/Poolers.tsx:393`'s `<section>`). It draws
+   its own shell rather than carrying `card` as a second class because the
+   requirement's subject is one block *per pooler* and the block needs a name of
+   its own — `data-pooler` is what the test selects on, and a class is the only
+   way to style a keyed section without restyling every card in the app. The four
+   shell declarations are `card`'s (`:196`) repeated, which joins the fold list at
+   `:1503-1508` (`.kv-grid`, `.rl-scope`): three named shells in one file, and the
+   dedupe belongs to whoever owns this file, not to the next page that copies one. */
+.pooler-card {
+  padding: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+/* R10.11's "beside them" (`web/src/pages/Poolers.tsx:403`): the chart set left,
+   R6.5's configuration right, in one grid so the pairing is the layout and not a
+   caption. The chart column is `minmax(0, 1fr)` — a grid item's default
+   `min-width: auto` lets one wide sparkline svg push its column past the viewport
+   instead of shrinking, which is how a chart page grows a horizontal scrollbar. */
+.pooler-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  gap: 16px;
+  align-items: start;
+}
+
+/* Below the width where the pair squeezes the sparklines, the config panel goes
+   under the charts. That is the DOM's own order (`Poolers.tsx:403-404` lists
+   charts then config), so the reading order never disagrees with the source. */
+@media (max-width: 1100px) {
+  .pooler-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The chart column (`web/src/pages/Poolers.tsx:404`): one column, the rule
+   `.small-multiples` (`:1095`) gives for the same reason — metrics on three
+   different scales are the dual-axis case, and the fix is multiples that stack and
+   share the x-domain, not a grid whose columns imply a shared y. Nine families is
+   past the eight-hue ceiling too, and the skill's answer for the ninth series is
+   the same one: more multiples, never a generated hue. */
+.pooler-charts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* The configuration panel (`web/src/pages/Poolers.tsx:470`). `rl-grid` (`:474`)
+   draws the label/value pairs inside it; this is the frame around them, `card`'s
+   shell again for the reason `.pooler-card` gives. The padding is 12px against the
+   card's 16px because the panel is a two-column grid whose rows are 4px apart —
+   the tighter inset keeps the label column from reading as a second border. */
+.pooler-config {
+  padding: 12px 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+/* --- The header field: a label stacked over its control --------------------- */
+
+/* Four pages write this pair (`web/src/pages/Fleet.tsx:181`,
+   `web/src/pages/Databases.tsx:260`, `web/src/pages/ClientAddresses.tsx:254`,
+   `web/src/pages/Poolers.tsx:539`) and no rule defined it, so every header's
+   Range picker has been rendering as a bare UA `<select>` under loose text. One
+   rule here covers all four call sites — the fix the fold note at `:1503-1508`
+   points at, which is "one rule for N call sites", not "a fifth copy". */
+.field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* The control. `font: inherit` is the part that matters: a `<select>`'s UA
+   default is a system face at 13.33px that ignores the token stack, so without it
+   the picker is the one piece of text on the page not drawn in `--font-*`
+   (`web/src/styles/tokens.css:94`). The focus ring is `--series-1`, the same token
+   `.btn:focus-visible` (`:314`) uses — a focus ring is not a status colour, and
+   R10.2's reservation says status tokens stay reserved for state. */
+.field select {
+  min-height: 26px;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.field select:focus-visible {
+  outline: 2px solid var(--series-1);
+  outline-offset: 1px;
+}
+
+/* --- The events timeline (R5.9): class swatch and event list --------------- */
+
+/* `web/src/pages/EventsTimeline.tsx`. The page draws no chart — the dataviz
+   `choosing-a-form` gate routes a set of *occurrences* to a list, and its answer
+   for the headline numbers is the `.stat-row` tiles at `:1039` — so the styles
+   this page needs are the swatch and the list rows, nothing plot-shaped. */
+
+/* The marker spec (`marks-and-anatomy`): >= 8px dot, filled with the series
+   colour, plus the 2px surface ring. The ring is a box-shadow rather than a
+   border because the same reference forbids drawing a stroke around a mark — a
+   border would sit inside the 8px and shrink the dot, while a shadow rings it at
+   the radius it already has. `--surface-1` is the surface it is cut out of
+   (`web/src/styles/tokens.css:23`), whose dark-mode value (`:160`) is what makes
+   the ring read as a gap there too. */
+.class-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  /* The colour itself comes from the inline `style` — a `var(--series-N)` the
+     page resolves from `EVENT_CLASSES`, because the class→slot pairing is data
+     (`web/src/pages/EventsTimeline.tsx:145`) and a rule here would be a second
+     copy of that table. */
+  box-shadow: 0 0 0 2px var(--surface-1);
+  vertical-align: middle;
+  margin-right: 5px;
+}
+
+/* The list. Its own bordered shell, using `.card`'s tokens (`:196`) instead of
+   composing `.card`, because `.card`'s 16px padding would inset the rows inside a
+   second frame; a list of rows wants the border to be the row group's own edge. */
+.event-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+/* One event. A grid, not a table: the row is read, not sorted or resized, and a
+   `<table>` would oblige a header row for five columns whose names are already
+   in every cell (`marks-and-anatomy`: a label belongs beside its value). */
+.event-row {
+  display: grid;
+  grid-template-columns: 132px 168px 1fr 1fr 2fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.event-row:last-child {
+  border-bottom: 0;
+}
+
+/* Every number on the page is tabular where it is in a column
+   (`marks-and-anatomy`: "Proportional figures for big numbers; tabular only in
+   columns"). A timestamp in a list is a column. */
+.event-time {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The class label wears text ink with its swatch beside it — `marks-and-anatomy`'s
+   "Text never wears the data color", the rule that also keeps this out of
+   `StatusGlyph` (`web/src/components/StatusGlyph.tsx:141`). */
+.event-class {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.event-reason,
+.event-subject {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.event-detail {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* --- R5.6's chart toolbar ------------------------------------------------- */
+
+/* The two rules the toolbar needs that its markup cannot get from the element
+   tag. `.card-actions` gives the cluster its flex row and gap, and a real
+   `<button>` sizes itself; the deep link is an `<a>`, and `.btn` declares no
+   `display`, so an anchor stays inline and its vertical padding stops sizing
+   the box — the button and the link in one toolbar would render at two
+   different heights. Inline-flex is what a button is, spelled for the anchor. */
+.chart-toolbar .btn {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The drag-to-zoom selection band. It takes the chart's own two chrome tokens
+   — the gridline as the fill between the handles, the baseline as the handle
+   edge — so the selection belongs to the plot it selects and the file gains no
+   new colour value. `pointer-events: none` because the band is drawn under a
+   drag that is still moving: a band that captures the pointer stops being a
+   selection and starts being an obstacle. */
+.chart-selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--gridline);
+  border-inline: 1px solid var(--baseline);
+  pointer-events: none;
+}
+
+/* --- R10.17's command palette --------------------------------------------- */
+
+/* Appended at the end of the file so adding it moves no line number any other
+   file cites.
+ *
+ * The scrim and the panel take the `.shortcut-help-scrim` / `.shortcut-help`
+ * elevation recipe verbatim (:1853) — same scrim mix, same surface, same border,
+ * same radius, same shadow — because the app has one floating panel already and
+ * a second one that looks different is two design systems. `z-index: 45` is one
+ * step above that panel's 40 so ⌘K over an open `?` surface still shows the
+ * palette; the two are never meaningfully open at once (Escape closes either),
+ * and the stacking order only decides which one wins the frame. */
+.palette-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--text-primary) 24%, transparent);
+}
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(60vh, 420px);
+  overflow: hidden;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--text-primary) 18%, transparent);
+}
+
+/* The field is the dialog's own surface, so it draws no box of its own: a
+   bordered input inside a bordered panel reads as two controls, and the focus
+   ring would land on the inner box instead of the dialog. `outline: none` is
+   safe here only because the combobox's state is carried by
+   `aria-activedescendant` (which styles `.palette-row`, below) rather than by
+   the field's own ring. */
+.palette-input {
+  flex: none;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.palette-input::placeholder {
+  color: var(--text-muted);
+}
+
+.palette-list {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  min-height: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+/* One result. The three columns are the row's three facts in the order a user
+   reads them — what kind it is, what it's called, where it lives — and the kind
+   column is fixed-width so the titles line up across rows instead of starting
+   at a different x per row. The two text columns take `.trunc` (:1640) rather
+   than re-declaring the ellipsis, which is the reuse `.trunc` exists for. */
+.palette-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* The house's selection background, same value `table.data tbody tr[aria-selected]`
+   uses at :255 — one selection treatment, not one per surface. */
+.palette-row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.palette-kind {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.palette-title {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.palette-subtitle {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Loading / empty / no-matches / error, in the list's own slot so the dialog
+   never renders an empty box. `role="presentation"` on the li keeps it out of
+   the listbox's option set — it is a message about the list, not a fifth
+   result — and the field's `aria-describedby` names it so it is still
+   announced. */
+.palette-state {
+  padding: 12px 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.palette-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  font-size: 11px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--gridline);
+}
+
+.palette-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.palette-sources {
+  /* The R10.17 index's own account (what was indexed, what failed, what was
+     never fetched). It wraps rather than truncating because the point of the
+     line is that it is readable — a clipped "Databases: unav…" is the
+     `?? []` defect wearing a border. */
+  text-align: right;
+  overflow-wrap: anywhere;
 }

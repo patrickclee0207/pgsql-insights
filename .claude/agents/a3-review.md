@@ -70,7 +70,7 @@ returns 403" reads on first pass as *slot A1*, and every citation of it costs a 
 round. Prefix the file instead (`AU1`/`AU2`, `CO1`), or just continue the S-series across files.
 
 A second collision the same sentence missed, and the one that actually bites: requirements.md
-§3.2's *data sources* are also numbered `S1`–`S10` (`internal/collector/collector.go:72`
+§3.2's *data sources* are also numbered `S1`–`S10` (`internal/collector/collector.go:82`
 encodes it as `SourceClusterStatus SourceID = "S1"`), and D20's findings are cited
 `D20's S5`…`S12`. So `S1` names `Cluster.status` and the R8.4 `meta.total` ruling in the same
 commit, and `S3` names a source and a finding of mine in the same file. `docs/reviews/finding-index.md`

@@ -15,7 +15,7 @@ import {
   FIXTURE_EMPTY,
   FIXTURE_ENVELOPE,
   FIXTURE_FLEET,
-  FIXTURE_QUERY_DETAIL,
+  FIXTURE_QUERY_DETAIL, FIXTURE_QUERY_PLANS,
   FIXTURE_QUERY_SERIES,
   FIXTURE_QUERIES,
   FIXTURE_PARTIAL,
@@ -25,16 +25,33 @@ import {
   FIXTURE_GENERATED_AT,
   FIXTURE_TAGS,
   FIXTURE_TERMINATE_SESSION,
+  FIXTURE_POOLERS,
+  FIXTURE_DATABASES,
+  FIXTURE_USERS,
+  FIXTURE_CLIENT_ADDRESSES,
+  FIXTURE_METRICS_QUERY,
+  FIXTURE_METRICS_SYSTEM,
+  FIXTURE_EVENTS,
+  FIXTURE_SEARCH,
+  FIXTURE_SEARCH_WIRE,
 } from "./fixtures";
 import {
   ApiError,
   FIXTURES,
   fetchActiveQueries,
+  fetchClientAddresses,
+  fetchDatabases,
+  fetchEvents,
   fetchFleet,
+  fetchMetricsQuery,
+  fetchMetricsSystem,
+  fetchPoolers,
   fetchQueries,
-  fetchQueryDetail,
+  fetchQueryDetail, fetchQueryPlans,
   fetchQuerySeries,
+  fetchSearch,
   fetchTags,
+  fetchUsers,
   resolveConfig,
   terminateSession,
   type FixtureName,
@@ -44,14 +61,19 @@ import {
   ContractError,
   emptyEnvelope,
   parseActiveQueriesResponse,
+  parseClientAddressView,
+  parseDatabaseView,
   parseEnvelope,
   parseErrorBody,
+  parseEventView,
   parseExtensionPresenceView,
+  parsePlanSampleView, parsePoolerView,
   parseQueriesResponse,
   parseQuerySeries,
   parseSessionView,
   parseTagView,
   parseTerminateResponse,
+  parseUserView,
   partialBanner,
   QUERY_NOUN,
   SESSION_NOUN,
@@ -65,6 +87,11 @@ import OPENAPI_YAML from "../../../api/openapi.yaml?raw";
 // the two-key body below it, or the three-key one `ae9cc86` produced — has to
 // name the json: the presentation type has already renamed `data` to `queries`.
 import apiQueriesJson from "../../../testdata/api/queries.json";
+// R10.17's wire body comes from the fixtures file now: the json import used
+// to be named here, and the pair R8.4's third amendment fills into the
+// databases and users sections lives in `FIXTURE_SEARCH_WIRE` — the stub must be
+// the filled wire, because `parseSearchResponse` polices the pair the live
+// arm will police too.
 import * as api from "./client";
 
 describe("resolveConfig", () => {
@@ -274,7 +301,7 @@ describe("parseQuerySeries", () => {
    *  when the fixture landed the assertions below would not change, only where the
    *  object came from. They did not change, with one exception worth naming: two of
    *  them hardcoded the old fingerprint (see `PREFIX`). A1's `8b046ef` added the
-   *  JSON and the Go test that guards it, `fixtures.ts:109` is the TS half, and
+   *  JSON and the Go test that guards it, `web/src/api/fixtures.ts:117` is the TS half, and
    *  `18ae97d` made the openapi example that file's bytes — so the example, the
    *  fixture and this test are one object now, which is the whole point of R16.8.
    *
@@ -286,7 +313,7 @@ describe("parseQuerySeries", () => {
 
   /** The row-identifying prefix, derived rather than spelled out.
    *
-   *  `envelope.ts:357` builds it as `raw.fingerprint.slice(0, 12)`. Two of the
+   *  `web/src/api/envelope.ts:451` builds it as `raw.fingerprint.slice(0, 12)`. Two of the
    *  cases below hardcoded `9f86d081884c` — the openapi example's fingerprint —
    *  so the moment the object came from the fixture instead, those two went red
    *  while every other assertion in the block stayed green. Deriving it from
@@ -380,7 +407,7 @@ describe("parseQuerySeries", () => {
     // payload where both nullable fields carry values. R8.3's ruling at
     // `7cecc49` (A1's `d0ea2c4`) made `lockTimeSeconds` and `ioTimeSeconds`
     // `*float64` — `dto/series.go:75-76`, `nullable: true` at
-    // `api/openapi.yaml:2958` and `:2968` — so a fingerprint with no lock waits
+    // `ae05c96:api/openapi.yaml:2958` and `:2968` — so a fingerprint with no lock waits
     // answers with a null, and until this commit that response failed the parse:
     // `typeof null === "object"`, which is not `"number"`.
     const point = { ...EXAMPLE.points[0]!, lockTimeSeconds: null, ioTimeSeconds: null };
@@ -388,7 +415,7 @@ describe("parseQuerySeries", () => {
   });
 
   it("checks ioTimeSeconds, the field this parser never checked", () => {
-    // `dto/series.go:69-76` declares seven fields and `api/openapi.yaml:2930-2937`
+    // `dto/series.go:69-76` declares seven fields and `ae05c96:api/openapi.yaml:2930-2937`
     // requires seven; the parser checked six, and `ioTimeSeconds` was the
     // missing one (A2 filed it). Before this commit a point with no
     // `ioTimeSeconds` key parsed, and the returned row asserted a field its own
@@ -1227,14 +1254,136 @@ describe("fetchTags", () => {
   });
 });
 
+describe("parsePoolerView", () => {
+  const rows = FIXTURE_POOLERS.data;
+  const row = rows[0]!;
+
+  it("parses the row the contract fixture ships and returns it unchanged", () => {
+    // One row, and it is the pooler `clusters.json` nests inside
+    // ai-api-gateway/rev-proxy-pg — the whole fleet's pgbouncer population, since
+    // R1.4 attaches one pooler per cluster that has one. `poolers.json` is derived
+    // from `clusters.json` (R16.8), so this assertion is the TS-side half of the
+    // pair the Go `TestPoolersServesTheFrozenFixture` byte-compares.
+    expect(rows).toHaveLength(1);
+    for (const r of rows) expect(parsePoolerView(r)).toEqual(r);
+  });
+
+  it("names the row by namespace/name in a missing-field error", () => {
+    // The row-identity rule every other parser follows: a bad row in a one-row
+    // payload still says which one, and the identity pair is the row's own.
+    const { readyInstances: _dropped, ...rest } = row;
+    expect(() => parsePoolerView(rest)).toThrow(ContractError);
+    expect(() => parsePoolerView(rest)).toThrow(
+      /pooler ai-api-gateway\/rev-proxy-pg-pooler: missing required field "readyInstances"/,
+    );
+  });
+
+  it("rejects a required count typed as a string, the shape a quoted number makes", () => {
+    expect(() => parsePoolerView({ ...row, instances: "2" })).toThrow(
+      /pooler ai-api-gateway\/rev-proxy-pg-pooler: field "instances" is string, expected number/,
+    );
+  });
+
+  it("accepts the seven omitempty fields absent and rejects one typed as a number", () => {
+    // The fixture row carries all seven, so the all-absent case has to be built:
+    // a pooler mid-rollout has a name, two counts and nothing else (clusters.go
+    // marks each of the seven omitempty, so absence is the documented state, not a
+    // gap). Then one present-but-mistyped field is policed, the way the tags
+    // parser polices one (a) and one (b) dimension.
+    const bare = { name: "cookbook-pg-pooler", namespace: "cookbook", instances: 1, readyInstances: 0 };
+    expect(parsePoolerView(bare)).toEqual(bare);
+    expect(() => parsePoolerView({ ...row, poolMode: 3 })).toThrow(
+      /pooler ai-api-gateway\/rev-proxy-pg-pooler: field "poolMode" is number, expected string/,
+    );
+  });
+
+  it("rejects a parameters value typed as a number, which is not the contract's map of strings", () => {
+    // R6.2's pool sizing reads these three keys, and pgbouncer's own config is a
+    // map of strings (clusters.go:388), so `"default_pool_size": 20` — the number
+    // — is a server bug a page would otherwise render as a plausible `20`.
+    expect(() =>
+      parsePoolerView({ ...row, parameters: { ...row.parameters, default_pool_size: 20 } }),
+    ).toThrow(
+      /pooler ai-api-gateway\/rev-proxy-pg-pooler: parameters\["default_pool_size"\] is number, expected string/,
+    );
+  });
+
+  it("rejects pods typed as an object, and accepts the key absent", () => {
+    // `pods` is omitempty (clusters.go:390), so absence is legal and the type is
+    // the only check; the entries themselves are not validated, for the reason
+    // `parseQuerySeries:574` gives for the arrays that are not a row's payload.
+    expect(() => parsePoolerView({ ...row, pods: {} })).toThrow(
+      /pooler ai-api-gateway\/rev-proxy-pg-pooler: field "pods" is object, expected array/,
+    );
+    const { pods: _dropped, ...rest } = row;
+    expect(parsePoolerView(rest)).toEqual(rest);
+  });
+});
+
+describe("fetchPoolers", () => {
+  const empty = { data: [], meta: { total: 0, truncated: false, generatedAt: FIXTURE_GENERATED_AT } };
+
+  it("GETs the contract path with the params it was given", async () => {
+    stub(empty);
+    await fetchPoolers(http, { namespace: "ai-api-gateway", limit: 50 });
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe(
+      "/api/v1/poolers?namespace=ai-api-gateway&limit=50",
+    );
+  });
+
+  it("sends no query string at all when every param is unset", async () => {
+    // Every param on this route is optional, so an unset one is absent from the URL
+    // rather than empty — asserted per fetcher because each route's param list is
+    // its own contract.
+    stub(empty);
+    await fetchPoolers(http);
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe("/api/v1/poolers");
+  });
+
+  it("passes a limit above the maximum through instead of clamping it (R8.10)", async () => {
+    stub(empty);
+    await fetchPoolers(http, { limit: 5000 });
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toContain("limit=5000");
+  });
+
+  it("returns the parsed envelope for a valid 200", async () => {
+    stub(FIXTURE_POOLERS);
+    // The fixture object itself, so the http arm and the fixture arm are shown to
+    // agree on the type by construction rather than by assertion.
+    await expect(fetchPoolers(http)).resolves.toEqual(FIXTURE_POOLERS);
+  });
+
+  it("throws ContractError on a 200 whose body is not an envelope", async () => {
+    // The `poolers` key where the wire says `data`: the presentation-shape body a
+    // hand-written client would send, and the class `parseEnvelope` exists for.
+    stub({ generatedAt: FIXTURE_GENERATED_AT, poolers: [] });
+    await expect(fetchPoolers(http)).rejects.toThrow(ContractError);
+  });
+
+  it("throws on a row the parser rejects", async () => {
+    stub({
+      data: [{ name: "rev-proxy-pg-pooler", namespace: "ai-api-gateway" }],
+      meta: { total: 1, truncated: false, generatedAt: FIXTURE_GENERATED_AT },
+    });
+    await expect(fetchPoolers(http)).rejects.toThrow(
+      /pooler ai-api-gateway\/rev-proxy-pg-pooler: missing required field "instances"/,
+    );
+  });
+
+  it("serves the poolers fixture on the fixture arm", async () => {
+    await expect(fetchPoolers(fixture)).resolves.toEqual(FIXTURE_POOLERS);
+  });
+});
+
 describe("parseSessionView", () => {
   const rows = FIXTURE_ACTIVE_QUERIES.data;
   const row = rows[0]!;
 
   it("parses every row the contract fixture ships, and returns them unchanged", () => {
     // All three rows, not one: they differ in the way that matters. The third
-    // (pid 41304) has no `queryid` — the struct's one omitempty field — and its
-    // `transactionDurationSeconds` is an int where the other two are floats.
+    // (pid 41304) has no `queryid` — one of the struct's two omitempty fields —
+    // and its `transactionDurationSeconds` is an int where the other two are
+    // floats.
     expect(rows).toHaveLength(3);
     for (const r of rows) expect(parseSessionView(r)).toEqual(r);
   });
@@ -1268,6 +1417,18 @@ describe("parseSessionView", () => {
     // extra key, which is why the fixture's spelling is the one asserted.
     expect(() => parseSessionView({ ...row, queryid: 1458305871 })).toThrow(
       /pid 41288: field "queryid" is number, expected string/,
+    );
+  });
+
+  it("accepts fingerprint absent and rejects it typed as a number", () => {
+    // R4.7's second half. All three fixture rows omit it — the Go side emits it
+    // only when the store resolved one — so absence is the shape the loop above
+    // already covers and this pins the type when present. The number form is
+    // `queryid`'s; a fingerprint is a 64-char hex digest, so a number here is
+    // the two fields collapsed back into one, which is the defect 7531f5e's
+    // separate Go field exists to prevent.
+    expect(() => parseSessionView({ ...row, fingerprint: 7104938274 })).toThrow(
+      /pid 41288: field "fingerprint" is number, expected string/,
     );
   });
 
@@ -1479,6 +1640,726 @@ describe("terminateSession", () => {
   });
 });
 
+describe("parseDatabaseView", () => {
+  const rows = FIXTURE_DATABASES.data;
+  const row = rows[0]!;
+
+  it("parses every row the contract fixture ships, and returns them unchanged", () => {
+    // All six. The three dimensions.go fixtures are the only place these rows
+    // exist on the TS side, and `web/src/api/types.ts:946`'s annotation on the fixture was,
+    // until this parser existed, the only check any of them got.
+    expect(rows).toHaveLength(6);
+    for (const r of rows) expect(parseDatabaseView(r)).toEqual(r);
+  });
+
+  it("throws on a missing load column and names the row by its database", () => {
+    // The row-identity rule the other parsers follow: a bad row in a 6-row
+    // payload says which one.
+    const { avgExecTimeMs: _dropped, ...rest } = row;
+    expect(() => parseDatabaseView(rest)).toThrow(ContractError);
+    expect(() => parseDatabaseView(rest)).toThrow(
+      /database openwebui: missing required field "avgExecTimeMs"/,
+    );
+  });
+
+  it("rejects a load column typed as a string, the shape a quoted number makes", () => {
+    expect(() => parseDatabaseView({ ...row, timesCalled: "4311" })).toThrow(
+      /database openwebui: field "timesCalled" is string, expected number/,
+    );
+  });
+
+  it("requires lockWaitMs, the column R3.2 withholds per query and grants here", () => {
+    const { lockWaitMs: _dropped, ...rest } = row;
+    expect(() => parseDatabaseView(rest)).toThrow(
+      /database openwebui: missing required field "lockWaitMs"/,
+    );
+  });
+
+  it("requires database, and rejects it typed as a number", () => {
+    // No omitempty on any of the ten tags (dimensions.go:69-87), so absence is a
+    // break — and the key is checked before the require helper runs, because
+    // every other message on the row is labelled with it.
+    const { database: _dropped, ...rest } = row;
+    expect(() => parseDatabaseView(rest)).toThrow(
+      /database row: field "database" is undefined, expected string/,
+    );
+    expect(() => parseDatabaseView({ ...row, database: 1 })).toThrow(
+      /database row: field "database" is number, expected string/,
+    );
+  });
+});
+
+describe("fetchDatabases", () => {
+  const empty = { data: [], meta: { total: 0, truncated: false, generatedAt: FIXTURE_GENERATED_AT } };
+
+  it("GETs the contract path with the params it was given", async () => {
+    stub(empty);
+    await fetchDatabases(http, { namespace: "ai-api-gateway", limit: 50 });
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe(
+      "/api/v1/insights/databases?namespace=ai-api-gateway&limit=50",
+    );
+  });
+
+  it("sends no query string at all when every param is unset", async () => {
+    // Every param on this route is optional, so an unset one is absent from the URL
+    // rather than empty — the rule `search()` exists for, asserted per fetcher
+    // because each route's param list is its own contract.
+    stub(empty);
+    await fetchDatabases(http);
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe("/api/v1/insights/databases");
+  });
+
+  it("passes a limit above the maximum through instead of clamping it (R8.10)", async () => {
+    stub(empty);
+    await fetchDatabases(http, { limit: 5000 });
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toContain("limit=5000");
+  });
+
+  it("returns the parsed envelope for a valid 200", async () => {
+    stub(FIXTURE_DATABASES);
+    // The fixture object itself, so the http arm and the fixture arm are shown to
+    // agree on the type by construction rather than by assertion.
+    await expect(fetchDatabases(http)).resolves.toEqual(FIXTURE_DATABASES);
+  });
+
+  it("throws ContractError on a 200 whose body is not an envelope", async () => {
+    stub({ generatedAt: FIXTURE_GENERATED_AT, databases: [] });
+    await expect(fetchDatabases(http)).rejects.toThrow(ContractError);
+  });
+
+  it("throws on a row the parser rejects", async () => {
+    // The class this module exists for: a row the fixture's annotation typed as
+    // DatabaseView without checking it. Now it has to be.
+    stub({
+      data: [{ database: "billing", loadByTotalTime: 1 }],
+      meta: { total: 1, truncated: false, generatedAt: FIXTURE_GENERATED_AT },
+    });
+    await expect(fetchDatabases(http)).rejects.toThrow(
+      /database billing: missing required field "pctLoadByQueries"/,
+    );
+  });
+
+  it("serves the databases fixture on the fixture arm", async () => {
+    await expect(fetchDatabases(fixture)).resolves.toEqual(FIXTURE_DATABASES);
+  });
+});
+
+describe("parseUserView", () => {
+  const rows = FIXTURE_USERS.data;
+  const row = rows[0]!;
+
+  it("parses every row the contract fixture ships, and returns them unchanged", () => {
+    expect(rows).toHaveLength(5);
+    for (const r of rows) expect(parseUserView(r)).toEqual(r);
+  });
+
+  it("throws on a missing load column and names the row by its userName", () => {
+    const { totalExecTimeMs: _dropped, ...rest } = row;
+    expect(() => parseUserView(rest)).toThrow(ContractError);
+    expect(() => parseUserView(rest)).toThrow(
+      /user app_rw: missing required field "totalExecTimeMs"/,
+    );
+  });
+
+  it("rejects a load column typed as a string", () => {
+    expect(() => parseUserView({ ...row, lockWaitMs: "3921.6" })).toThrow(
+      /user app_rw: field "lockWaitMs" is string, expected number/,
+    );
+  });
+
+  it("requires userName, the field a caller spells `user` and gets ignored", () => {
+    // dimensions.go:119's tag is `userName`; TagView's `user` is the other
+    // vocabulary's spelling and this parser does not accept it, which is the point
+    // of checking the key's name rather than just its type.
+    const { userName: _dropped, ...rest } = row;
+    expect(() => parseUserView(rest)).toThrow(
+      /user row: field "userName" is undefined, expected string/,
+    );
+    expect(() => parseUserView({ ...rest, user: "app_rw" })).toThrow(
+      /user row: field "userName" is undefined, expected string/,
+    );
+  });
+});
+
+describe("fetchUsers", () => {
+  const empty = { data: [], meta: { total: 0, truncated: false, generatedAt: FIXTURE_GENERATED_AT } };
+
+  it("GETs the contract path with the params it was given", async () => {
+    stub(empty);
+    await fetchUsers(http, { namespace: "ai-api-gateway", cluster: "rev-proxy-pg", limit: 25 });
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe(
+      "/api/v1/insights/users?namespace=ai-api-gateway&cluster=rev-proxy-pg&limit=25",
+    );
+  });
+
+  it("sends no query string at all when every param is unset", async () => {
+    stub(empty);
+    await fetchUsers(http);
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe("/api/v1/insights/users");
+  });
+
+  it("passes a limit above the maximum through instead of clamping it (R8.10)", async () => {
+    stub(empty);
+    await fetchUsers(http, { limit: 5000 });
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toContain("limit=5000");
+  });
+
+  it("returns the parsed envelope for a valid 200", async () => {
+    stub(FIXTURE_USERS);
+    await expect(fetchUsers(http)).resolves.toEqual(FIXTURE_USERS);
+  });
+
+  it("throws ContractError on a 200 whose body is not an envelope", async () => {
+    stub({ generatedAt: FIXTURE_GENERATED_AT, users: [] });
+    await expect(fetchUsers(http)).rejects.toThrow(ContractError);
+  });
+
+  it("throws on a row the parser rejects", async () => {
+    stub({
+      data: [{ userName: "postgres", avgExecTimeMs: 1 }],
+      meta: { total: 1, truncated: false, generatedAt: FIXTURE_GENERATED_AT },
+    });
+    await expect(fetchUsers(http)).rejects.toThrow(
+      /user postgres: missing required field "loadByTotalTime"/,
+    );
+  });
+
+  it("serves the users fixture on the fixture arm", async () => {
+    await expect(fetchUsers(fixture)).resolves.toEqual(FIXTURE_USERS);
+  });
+});
+
+describe("parseClientAddressView", () => {
+  const rows = FIXTURE_CLIENT_ADDRESSES.data;
+  const row = rows[0]!;
+
+  it("parses every row the contract fixture ships, and returns them unchanged", () => {
+    expect(rows).toHaveLength(3);
+    for (const r of rows) expect(parseClientAddressView(r)).toEqual(r);
+  });
+
+  it("throws on a missing load column and names the row by its clientAddress", () => {
+    const { loadByCPUMs: _dropped, ...rest } = row;
+    expect(() => parseClientAddressView(rest)).toThrow(ContractError);
+    expect(() => parseClientAddressView(rest)).toThrow(
+      /client-address 10\.44\.1\.19: missing required field "loadByCPUMs"/,
+    );
+  });
+
+  it("rejects a load column typed as a string", () => {
+    expect(() => parseClientAddressView({ ...row, avgRowsReturned: "12.8" })).toThrow(
+      /client-address 10\.44\.1\.19: field "avgRowsReturned" is string, expected number/,
+    );
+  });
+
+  it("requires clientAddress, and accepts the empty string R6.4's `local` case makes", () => {
+    // The key is not omitempty (dimensions.go:171), so absence is a break; but a
+    // row whose address is `""` is a legal value, not a malformed one — R6.4's
+    // `local`/absent cases are decided by `--pooler-attribution` when the rows are
+    // produced, and a parser that required a non-empty string would be a second
+    // implementation of that rule with no access to the config.
+    const { clientAddress: _dropped, ...rest } = row;
+    expect(() => parseClientAddressView(rest)).toThrow(
+      /client-address row: field "clientAddress" is undefined, expected string/,
+    );
+    expect(() => parseClientAddressView({ ...row, clientAddress: 10 })).toThrow(
+      /client-address row: field "clientAddress" is number, expected string/,
+    );
+    expect(parseClientAddressView({ ...row, clientAddress: "" })).toEqual({
+      ...row,
+      clientAddress: "",
+    });
+  });
+});
+
+describe("fetchClientAddresses", () => {
+  const empty = { data: [], meta: { total: 0, truncated: false, generatedAt: FIXTURE_GENERATED_AT } };
+
+  it("GETs the contract path with the params it was given", async () => {
+    stub(empty);
+    await fetchClientAddresses(http, { namespace: "open-webui", limit: 50 });
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe(
+      "/api/v1/insights/client-addresses?namespace=open-webui&limit=50",
+    );
+  });
+
+  it("sends no query string at all when every param is unset", async () => {
+    stub(empty);
+    await fetchClientAddresses(http);
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe(
+      "/api/v1/insights/client-addresses",
+    );
+  });
+
+  it("passes a limit above the maximum through instead of clamping it (R8.10)", async () => {
+    stub(empty);
+    await fetchClientAddresses(http, { limit: 5000 });
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toContain("limit=5000");
+  });
+
+  it("returns the parsed envelope for a valid 200", async () => {
+    stub(FIXTURE_CLIENT_ADDRESSES);
+    await expect(fetchClientAddresses(http)).resolves.toEqual(FIXTURE_CLIENT_ADDRESSES);
+  });
+
+  it("throws ContractError on a 200 whose body is not an envelope", async () => {
+    stub({ generatedAt: FIXTURE_GENERATED_AT, clientAddresses: [] });
+    await expect(fetchClientAddresses(http)).rejects.toThrow(ContractError);
+  });
+
+  it("throws on a row the parser rejects", async () => {
+    stub({
+      data: [{ clientAddress: "10.44.9.9", lockWaitMs: 1 }],
+      meta: { total: 1, truncated: false, generatedAt: FIXTURE_GENERATED_AT },
+    });
+    await expect(fetchClientAddresses(http)).rejects.toThrow(
+      /client-address 10\.44\.9\.9: missing required field "loadByTotalTime"/,
+    );
+  });
+
+  it("serves the client-addresses fixture on the fixture arm", async () => {
+    await expect(fetchClientAddresses(fixture)).resolves.toEqual(FIXTURE_CLIENT_ADDRESSES);
+  });
+});
+
+describe("parseEventView", () => {
+  const rows = FIXTURE_EVENTS.data;
+  const row = rows[0]!;
+
+  it("parses each of the five fixture rows and returns it unchanged", () => {
+    // One row per EventClass — the five the collector's enum admits
+    // (internal/collector/sink.go:158-178) — newest first, and `meta.total: 5`
+    // equal to `data.length`, the pairing every envelope fixture is asserted on
+    // rather than trusted. The Go side byte-compares the same bytes in
+    // TestEventsRowJSONMatchesFixture (internal/api/events_test.go:236), so
+    // this is the TS-side half of the pair R16.8 asks for: the fixture cannot be
+    // shaped differently from the API on either side.
+    expect(rows).toHaveLength(5);
+    expect(FIXTURE_EVENTS.meta.total).toBe(rows.length);
+    for (const r of rows) expect(parseEventView(r)).toEqual(r);
+  });
+
+  it("accepts the phase-transition row's empty subject and rejects the same row with the key dropped", () => {
+    // The case `internal/api/dto/events.go:48-57` exists to keep, and the reason
+    // this parser has no `requireIfPresent` anywhere: `subject: ""` means "the
+    // cluster itself" and a missing `subject` means "no subject", so the empty
+    // string is a legal value and the absent key a contract break. Every other
+    // row here has a non-empty subject, so the empty one is the phase-transition
+    // row and it is the one this test names — the easy fixture (four rows with
+    // subjects) would pass a parser that omitted the field whenever it was empty.
+    const clusterLevel = rows.find((r) => r.class === "phase-transition")!;
+    expect(clusterLevel.subject).toBe("");
+    expect(parseEventView(clusterLevel)).toEqual(clusterLevel);
+    const { subject: _dropped, ...rest } = clusterLevel;
+    expect(() => parseEventView(rest)).toThrow(
+      /event phase-transition@2026-11-20T08:57:20Z: missing required field "subject"/,
+    );
+  });
+
+  it("names the row by class@at in a missing-field error", () => {
+    // EventView carries no id (`internal/api/dto/events.go:78`'s struct is five
+    // fields), so the pair that separates two rows of a page is the class and the
+    // instant — what `internal/api/events.go:152`'s `eventIdentity` concatenates,
+    // and the reason the error string is built from those two rather than from a
+    // namespace/cluster pair the row does not have.
+    const { detail: _dropped, ...rest } = row;
+    expect(() => parseEventView(rest)).toThrow(ContractError);
+    expect(() => parseEventView(rest)).toThrow(
+      /event backup@2026-11-20T09:11:42Z: missing required field "detail"/,
+    );
+  });
+
+  it("rejects each identity field typed as a number, which is not the contract's string", () => {
+    // The parser type-checks `at` and never parses it as a date. Every time field
+    // in envelope.ts is a string, and `internal/api/dto/events.go:97-105` gives the
+    // reason a malformed one is a contract break rather than a value to normalise:
+    // a collector that cannot read a real time omits the row instead of stamping a
+    // guess, so a row whose `at` is not a string did not come from the collector.
+    // `new Date(v)` here would have made `1731224520` a `NaN` and rendered an
+    // empty cell; the check makes it a ContractError.
+    //
+    // The message is `event row: field "at" is …`, not `event backup@…: field
+    // "at" is …`, and that is the parser's identity-pair-first shape rather than
+    // the pooler parser's ternary: a row whose `at` is a number has no
+    // class@at pair to be named by, so it is named by the noun. The same test on
+    // `class` covers the other half of the pair.
+    expect(() => parseEventView({ ...row, at: 1731224520 })).toThrow(
+      /event row: field "at" is number, expected string/,
+    );
+    expect(() => parseEventView({ ...row, class: 2 })).toThrow(
+      /event row: field "class" is number, expected string/,
+    );
+  });
+
+  it("rejects a row that is not an object", () => {
+    // The `isRecord` gate every parser in the file leads with, named here because
+    // this parser's message is its own sentence rather than the `event ${where}`
+    // prefix a row with fields can build.
+    expect(() => parseEventView(null)).toThrow(/event row is null, expected object/);
+  });
+});
+
+describe("fetchEvents", () => {
+  const empty = { data: [], meta: { total: 0, truncated: false, generatedAt: FIXTURE_GENERATED_AT } };
+
+  it("GETs the contract path with the params it was given", async () => {
+    stub(empty);
+    await fetchEvents(http, { namespace: "ai-api-gateway", limit: 50 });
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe(
+      "/api/v1/events?namespace=ai-api-gateway&limit=50",
+    );
+  });
+
+  it("sends no query string at all when every param is unset", async () => {
+    // All eight params are optional on this route — `internal/api/events.go:140`
+    // says so for the specific reason that a fleet-wide request merging every
+    // cluster's events is a real answer — so an unset one is absent from the URL
+    // rather than empty.
+    stub(empty);
+    await fetchEvents(http);
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe("/api/v1/events");
+  });
+
+  it("passes a limit above the maximum through instead of clamping it (R8.10)", async () => {
+    stub(empty);
+    await fetchEvents(http, { limit: 5000 });
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toContain("limit=5000");
+  });
+
+  it("returns the parsed envelope for a valid 200", async () => {
+    stub(FIXTURE_EVENTS);
+    // The fixture object itself, so the http arm and the fixture arm are shown to
+    // agree on the type by construction rather than by assertion.
+    await expect(fetchEvents(http)).resolves.toEqual(FIXTURE_EVENTS);
+  });
+
+  it("throws ContractError on a 200 whose body is not an envelope", async () => {
+    // `events` where the wire says `data`: the presentation-shape body a
+    // hand-written client would send, and the class `parseEnvelope` exists for.
+    stub({ generatedAt: FIXTURE_GENERATED_AT, events: [] });
+    await expect(fetchEvents(http)).rejects.toThrow(ContractError);
+  });
+
+  it("throws on a row the parser rejects", async () => {
+    stub({
+      data: [
+        { class: "k8s-event", at: "2026-11-20T09:04:11Z", reason: "StartReplica", subject: "pgs-db-2" },
+      ],
+      meta: { total: 1, truncated: false, generatedAt: FIXTURE_GENERATED_AT },
+    });
+    await expect(fetchEvents(http)).rejects.toThrow(
+      /event k8s-event@2026-11-20T09:04:11Z: missing required field "detail"/,
+    );
+  });
+
+  it("serves the events fixture on the fixture arm", async () => {
+    await expect(fetchEvents(fixture)).resolves.toEqual(FIXTURE_EVENTS);
+  });
+});
+
+describe("parsePlanSampleView", () => {
+  const rows = FIXTURE_QUERY_PLANS.data;
+  const available = rows[0]!;
+  const unavailable = rows[1]!;
+
+  it("parses both fixture rows and returns them unchanged", () => {
+    // The contract's two states in one fixture — R3.10's (c) pair, one
+    // `available` sample with a plan and one `unavailable (insufficient table
+    // privileges)` with a message and no plan — and `meta.total: 2` equal to
+    // `data.length`, the pairing every envelope fixture is asserted on rather
+    // than trusted. The Go side byte-compares the same bytes in
+    // TestQueryPlansFixtureIsCanonical (internal/api/dto/queries_test.go:115)
+    // and internal/api/query_plans_test.go:29-32 declines a second copy there for
+    // being R16.8's failure inside the suite, so this is the TS-side half of the
+    // pair R16.8 asks for: the fixture cannot be shaped differently from the API.
+    expect(rows).toHaveLength(2);
+    expect(FIXTURE_QUERY_PLANS.meta.total).toBe(rows.length);
+    for (const r of rows) expect(parsePlanSampleView(r)).toEqual(r);
+  });
+
+  it("rejects the row with `method` or `availability` dropped, naming it by capturedAt", () => {
+    // The two remaining fields with no `omitempty` in the Go struct
+    // (web/src/api/envelope.ts:1427-1429). Dropping them from the *available*
+    // row — the one with all seven keys — is the case that matters: a parser that
+    // validated only the fields the second row happens to fill passes the test
+    // above and fails here, which is R10.22's "the case the requirement names, not
+    // just the easy one".
+    const { method: _droppedMethod, ...noMethod } = available;
+    expect(() => parsePlanSampleView(noMethod)).toThrow(
+      /plan sample 2026-11-20T09:11:58Z: missing required field "method"/,
+    );
+    const { availability: _droppedAvailability, ...noAvailability } = available;
+    expect(() => parsePlanSampleView(noAvailability)).toThrow(
+      /plan sample 2026-11-20T09:11:58Z: missing required field "availability"/,
+    );
+  });
+
+  it("gives a row with no `capturedAt` the address-less message", () => {
+    // Every other message in the parser interpolates `where`
+    // (web/src/api/envelope.ts:1416), which is the capturedAt value, so the field
+    // that supplies the address is checked first and its own failure cannot use
+    // it: `plan sample: field "capturedAt" is …`, the noun with no address. A
+    // timestamp typed as a number is the same shape — the parser type-checks it
+    // and never parses it as a date, so `1731224518` is a contract break rather
+    // than a value to normalise.
+    const { capturedAt: _dropped, ...noCapturedAt } = available;
+    expect(() => parsePlanSampleView(noCapturedAt)).toThrow(
+      /plan sample: field "capturedAt" is undefined, expected string/,
+    );
+    expect(() => parsePlanSampleView({ ...available, capturedAt: 1731224518 })).toThrow(
+      /plan sample: field "capturedAt" is number, expected string/,
+    );
+  });
+
+  it("type-checks the four optional fields without requiring them", () => {
+    // `sql`, `plan`, `planHash` and `message` all carry `omitempty`
+    // (web/src/api/envelope.ts:1434-1451), so an absent one is legal — the second
+    // fixture row proves it by having no plan and no planHash — and a present one
+    // must still be the type the contract gives it. `plan` is the one field whose
+    // type is not a string, and its check rejects the bare array Postgres's own
+    // `EXPLAIN (FORMAT JSON)` returns (`[{ "Plan": { … } }]`): the dto carries
+    // `json.RawMessage` and the fixture writes an object, so the array form is a
+    // contract break here rather than a second accepted shape.
+    expect(() => parsePlanSampleView({ ...available, sql: 44213 })).toThrow(
+      /plan sample 2026-11-20T09:11:58Z: field "sql" is number, expected string/,
+    );
+    expect(() => parsePlanSampleView({ ...available, plan: "Seq Scan on users" })).toThrow(
+      /plan sample 2026-11-20T09:11:58Z: field "plan" is string, expected object/,
+    );
+    expect(() => parsePlanSampleView({ ...available, plan: [{ Plan: {} }] })).toThrow(
+      /plan sample 2026-11-20T09:11:58Z: field "plan" is array, expected object/,
+    );
+    expect(() => parsePlanSampleView({ ...available, planHash: 33 })).toThrow(
+      /plan sample 2026-11-20T09:11:58Z: field "planHash" is number, expected string/,
+    );
+    expect(() => parsePlanSampleView({ ...available, message: 1 })).toThrow(
+      /plan sample 2026-11-20T09:11:58Z: field "message" is number, expected string/,
+    );
+  });
+
+  it("enforces the one cross-field rule the contract states in words", () => {
+    // `1c78f88:api/openapi.yaml:5244-5247`: "Present whenever there is a plan; its
+    // absence on an available plan is a bug, not a state." The type cannot carry
+    // it — `planHash?: string` says nothing about *when* it is required — so the
+    // parser enforces it and this test is what makes that true rather than merely
+    // documented. The mirror half matters as much: the unavailable row has a
+    // message and no plan and must not be rejected for having no hash.
+    const { planHash: _dropped, ...noHash } = available;
+    expect(() => parsePlanSampleView(noHash)).toThrow(
+      /plan sample 2026-11-20T09:11:58Z: has a "plan" but no "planHash"/,
+    );
+    expect(() => parsePlanSampleView(unavailable)).not.toThrow();
+  });
+
+  it("rejects a row that is not an object", () => {
+    // The `isRecord` gate every parser in the file leads with
+    // (web/src/api/envelope.ts:64-66). `[]` is the half worth naming: `typeof`
+    // says object, so without the Array.isArray clause an array row would reach
+    // the capturedAt check and fail with a field error about a row that has no
+    // fields to be missing.
+    expect(() => parsePlanSampleView(null)).toThrow(/plan sample is null, expected object/);
+    expect(() => parsePlanSampleView([])).toThrow(/plan sample is array, expected object/);
+  });
+});
+
+describe("fetchQueryPlans", () => {
+  const empty = { data: [], meta: { total: 0, truncated: false, generatedAt: FIXTURE_GENERATED_AT } };
+  const params = {
+    fingerprint: FIXTURE_QUERY_DETAIL.fingerprint,
+    namespace: FIXTURE_QUERY_DETAIL.namespace,
+    cluster: FIXTURE_QUERY_DETAIL.cluster,
+  };
+
+  it("puts the fingerprint in the path and the scope in the query string", async () => {
+    stub(FIXTURE_QUERY_PLANS);
+    await fetchQueryPlans(http, params);
+    // The route's own `parameters:` list (`1c78f88:api/openapi.yaml:1953-1976`) and not a
+    // shape invented here: the fingerprint is the `{fingerprint}` path segment and
+    // namespace+cluster are query params, `namespace` required inline
+    // (`1c78f88:api/openapi.yaml:1962-1969`) because the shared component is optional.
+    // R3.4 makes a fingerprint canonical only *within* a cluster, so the pair is
+    // part of the address rather than a filter on it — the same split
+    // `web/src/api/client.ts:408` makes for the detail route.
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[0]).toBe(
+      `/api/v1/insights/queries/${FIXTURE_QUERY_DETAIL.fingerprint}/plans` +
+        `?namespace=${FIXTURE_QUERY_DETAIL.namespace}&cluster=${FIXTURE_QUERY_DETAIL.cluster}`,
+    );
+  });
+
+  it("percent-encodes a fingerprint that needs it", async () => {
+    // `{fingerprint}` is a path segment, so a value with a space or a `%` has to
+    // be encoded — the same encoding routes.ts applies when it builds the URL the
+    // page is at, so both sides address the same row.
+    stub(empty);
+    await fetchQueryPlans(http, { fingerprint: "0x84f2 a", namespace: "n", cluster: "c" });
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toBe(
+      "/api/v1/insights/queries/0x84f2%20a/plans?namespace=n&cluster=c",
+    );
+  });
+
+  it("returns the parsed envelope for a valid 200", async () => {
+    stub(FIXTURE_QUERY_PLANS);
+    // The fixture object itself, so the http arm and the fixture arm are shown to
+    // agree on the type by construction rather than by assertion.
+    await expect(fetchQueryPlans(http, params)).resolves.toEqual(FIXTURE_QUERY_PLANS);
+  });
+
+  it("throws ContractError on a 200 whose body is not an envelope", async () => {
+    // Hand this fetcher the *sibling* route's body — the bare object
+    // `/insights/queries/{fingerprint}` answers with, which has neither `data` nor
+    // `meta`. A fetcher that skipped `parseEnvelope` and returned
+    // `json as Envelope<PlanSampleView>` passes the test above and fails this one:
+    // the cast this module was extracted to remove.
+    stub(FIXTURE_QUERY_DETAIL);
+    await expect(fetchQueryPlans(http, params)).rejects.toThrow(ContractError);
+  });
+
+  it("throws on a row the parser rejects", async () => {
+    // Pins the *row* parser rather than the envelope parser: a valid envelope, one
+    // row, and that row has a plan with no planHash. `parseEnvelope` alone would
+    // accept it.
+    stub({
+      data: [
+        {
+          capturedAt: "2026-11-20T09:11:58Z",
+          method: "explain",
+          availability: "available",
+          plan: {},
+        },
+      ],
+      meta: { total: 1, truncated: false, generatedAt: FIXTURE_GENERATED_AT },
+    });
+    await expect(fetchQueryPlans(http, params)).rejects.toThrow(
+      /plan sample 2026-11-20T09:11:58Z: has a "plan" but no "planHash"/,
+    );
+  });
+
+  it("treats an empty data array as the empty answer, never a missing key", async () => {
+    // A fingerprint with no captured plans answers with `data: []`; the bug class
+    // is `?? []` turning a *missing* key into the same value, and the test that
+    // separates them is the one that hands the fetcher a real empty envelope and
+    // asks for the object back.
+    stub(empty);
+    await expect(fetchQueryPlans(http, params)).resolves.toEqual(empty);
+  });
+
+  it("raises ApiError carrying the R8.5 code on a 404", async () => {
+    // `74c0cd7` wired a real store behind the route, so a 404 now means "no such
+    // fingerprint" rather than the `internal/api/query_plans.go:130` empty source's
+    // answer for every one — and the code is what separates "no such query" from
+    // the NotReady a page recovers from by waiting.
+    stub(
+      { error: { code: "NotFound", message: "no such fingerprint", details: [] } },
+      false,
+      404,
+      "Not Found",
+    );
+    const err = await fetchQueryPlans(http, params).catch((e: unknown) => e);
+    expect((err as Error).message).toBe("GET → 404 NotFound: no such fingerprint");
+    expect((err as { code?: string }).code).toBe("NotFound");
+  });
+
+  it("serves the plans fixture on the fixture arm", async () => {
+    await expect(fetchQueryPlans(fixture, params)).resolves.toEqual(FIXTURE_QUERY_PLANS);
+  });
+});
+
+/* R10.17's route, and the only fetcher whose body is not one envelope.
+ *
+ * `SearchResponse` is the four sections side by side plus the term the request
+ * asked for, so both of this file's standing questions land here in a form they
+ * have not applied to before: what the body is when it is not an `Envelope<Row>`,
+ * and what a *missing section* means. The second is R8.4's `?? []` defect one level
+ * up — four sections that each look like an empty page, composed into one answer
+ * that reads as an empty fleet.
+ */
+describe("fetchSearch", () => {
+  const emptyMeta = { total: 0, truncated: false, generatedAt: FIXTURE_GENERATED_AT };
+
+  it("puts `q` first in the query string", async () => {
+    stub(FIXTURE_SEARCH_WIRE);
+    await fetchSearch(http, { q: "gateway", namespace: "ai-api-gateway" });
+    // `q` first because it is the route's own parameter and the one a caller reading
+    // the URL is looking for; the scope keys follow in the order the fetcher
+    // spreads them.
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toBe(
+      "/api/v1/search?q=gateway&namespace=ai-api-gateway",
+    );
+  });
+
+  it("sends no `q` at all when the palette has not typed one", async () => {
+    stub(FIXTURE_SEARCH_WIRE);
+    await fetchSearch(http, {});
+    // `search` drops the undefined keys, so the browse-all list is the absence of a
+    // parameter rather than an empty one. `?q=` would say the same thing twice —
+    // once by omission and once as the empty term the route documents.
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toBe("/api/v1/search");
+  });
+
+  it("returns the parsed corpus for a valid 200", async () => {
+    stub(FIXTURE_SEARCH_WIRE);
+    // The json the route answers with, through the fetcher's own arm — and the
+    // object it agrees with is the fixture the parser built from the same json,
+    // which is the property `FIXTURE_ENVELOPE`'s header argues for the file. Each
+    // section comes back as the presentation type its own route serves, which is
+    // what makes one request's database page the same object `/insights/databases`
+    // returns.
+    await expect(fetchSearch(http, {})).resolves.toEqual(FIXTURE_SEARCH);
+  });
+
+  it("returns the term the server echoed rather than the term requested", async () => {
+    // R8.2's echo clause (`dfd1d3a:api/openapi.yaml:7120-7122`), and the only pair of
+    // assertions here that separates an echo from a passthrough: one request for
+    // `tea` against the `gateway` the json carries. The wire arm hands back the
+    // server's word — it does not overwrite the echo with the request's — and the
+    // fixture arm substitutes the requested term, because no server is there to
+    // answer for it. `internal/api/search.go:179` makes the same two moves on the
+    // same parameter, so the two agree by construction rather than by luck.
+    stub(FIXTURE_SEARCH_WIRE);
+    await expect(fetchSearch(http, { q: "tea" })).resolves.toEqual(FIXTURE_SEARCH);
+    await expect(fetchSearch(fixture, { q: "tea" })).resolves.toEqual({ ...FIXTURE_SEARCH, query: "tea" });
+  });
+
+  it("throws ContractError on a body missing one of the four sections", async () => {
+    // Three sections and no fourth. `parseSearchResponse` names the one that is
+    // absent rather than letting `parseEnvelope` report "expected an Envelope
+    // object from the API, got undefined" about an index the caller never named —
+    // the `?? []` class, caught at the section the payload omitted.
+    const missing: Record<string, unknown> = { ...FIXTURE_SEARCH_WIRE };
+    delete missing.databases;
+    stub(missing);
+    const err = await fetchSearch(http, {}).catch((e: unknown) => e);
+    expect((err as Error).message).toMatch(/SearchResponse\.databases is absent/);
+  });
+
+  it("treats an empty section as the empty answer, never a missing key", async () => {
+    // The case above's twin: every section present and empty. Zero rows is a fact
+    // the route states, and the fetcher has to hand back four empty lists rather
+    // than four absent ones — R10.12's "Nothing to search yet" is only honest if
+    // the key was there saying so.
+    stub({
+      query: "",
+      clusters: { data: [], meta: emptyMeta },
+      databases: { data: [], meta: emptyMeta },
+      users: { data: [], meta: emptyMeta },
+      queries: { data: [], meta: emptyMeta, pgStatStatements: [] },
+    });
+    const corpus = await fetchSearch(http, {});
+    expect(corpus.clusters.clusters).toEqual([]);
+    expect(corpus.databases.data).toEqual([]);
+    expect(corpus.users.data).toEqual([]);
+    expect(corpus.queries.queries).toEqual([]);
+  });
+
+  it("serves the search fixture on the fixture arm, and the browse-all term with it", async () => {
+    // The whole fixture with the requested term substituted — including the absent
+    // one. `params.q ?? ""` is the only place that default lives and it is the
+    // client's fold of the route's own: an empty `q` is the browse-all list, not a
+    // missing parameter.
+    await expect(fetchSearch(fixture, {})).resolves.toEqual({ ...FIXTURE_SEARCH, query: "" });
+  });
+});
+
 describe("the fixture payload", () => {
   it("is served with the four clusters the contract promises", () => {
     expect(FIXTURE_FLEET.clusters).toHaveLength(FIXTURE_CLUSTERS.length);
@@ -1545,13 +2426,13 @@ describe("the fixture payload", () => {
  * `Envelope<Row>`). Neither half reaches the request line: `efdabb3` shipped
  * `terminateSession` building `/api/v1/sessions/48213?...` for a route the
  * contract publishes as `/api/v1/sessions/{pid}/terminate`, and the suite was
- * green because `client.test.ts:1286` asserted the same suffix-less string the
+ * green because `web/src/api/client.test.ts:1429` asserted the same suffix-less string the
  * fetcher built — a fixture pins the body, and the bug was in the URL. A6 found
  * it from the page three commits later; `9790fda` fixed it.
  *
  * So this block compares code against the contract instead of code against
  * code: it reads the `paths:` keys out of api/openapi.yaml and requires every
- * path the seven fetchers build to be one of them. The yaml comes in through
+ * path the sixteen fetchers build to be one of them. The yaml comes in through
  * vite's `?raw` suffix rather than a parser, so there is no new dependency and
  * no second copy of the list to drift — the file the Go emitter writes is the
  * file this test reads.
@@ -1648,6 +2529,11 @@ describe("every fetcher path is a contract path", () => {
       call: () => fetchTags(http, { namespace: "open-webui", limit: 50 }),
     },
     {
+      name: "fetchPoolers",
+      body: FIXTURE_POOLERS,
+      call: () => fetchPoolers(http, { namespace: "ai-api-gateway", limit: 50 }),
+    },
+    {
       name: "fetchActiveQueries",
       body: FIXTURE_ACTIVE_QUERIES,
       call: () => fetchActiveQueries(http, { namespace: "postgres-operator", cluster: "ha-cluster" }),
@@ -1656,6 +2542,79 @@ describe("every fetcher path is a contract path", () => {
       name: "terminateSession",
       body: FIXTURE_TERMINATE_SESSION,
       call: () => terminateSession(http, { pid: 48213, namespace: "freeidp", cluster: "freeidp-pg", confirm: "true" }),
+    },
+    {
+      name: "fetchDatabases",
+      body: FIXTURE_DATABASES,
+      call: () => fetchDatabases(http, { namespace: "ai-api-gateway", limit: 50 }),
+    },
+    {
+      name: "fetchUsers",
+      body: FIXTURE_USERS,
+      call: () => fetchUsers(http, { namespace: "ai-api-gateway", limit: 50 }),
+    },
+    {
+      name: "fetchClientAddresses",
+      body: FIXTURE_CLIENT_ADDRESSES,
+      call: () => fetchClientAddresses(http, { namespace: "open-webui", limit: 50 }),
+    },
+    // R8.3's PromQL pair. Both take the same params type (`MetricsQueryParams`,
+    // with `MetricsSystemParams` an alias of it) and both return
+    // `PromQLQueryResponse`, so the rows differ only in which published path they
+    // build and which fixture answers — which is exactly the pair of facts this
+    // table exists to check. The `parent` is the same cluster pair every envelope
+    // route takes, in the `namespaces/<ns>/clusters/<name>` form the contract
+    // spells; the `promqlQuery` is a catalogue name from the route's own
+    // `x-promql-catalogue`.
+    {
+      name: "fetchMetricsQuery",
+      body: FIXTURE_METRICS_QUERY,
+      call: () =>
+        fetchMetricsQuery(http, {
+          promqlQuery: "pgsi_up",
+          parent: "namespaces/ai-api-gateway/clusters/rev-proxy-pg",
+        }),
+    },
+    {
+      name: "fetchMetricsSystem",
+      body: FIXTURE_METRICS_SYSTEM,
+      call: () =>
+        fetchMetricsSystem(http, {
+          promqlQuery: "pgsi_pooler_max_client_connections",
+          parent: "namespaces/ai-api-gateway/clusters/rev-proxy-pg",
+        }),
+    },
+    // R5.9's timeline, `17abc98`'s route — the last `x-status: implemented` path
+    // with no fetcher here. The body is the fixture so the row checks the URL and
+    // the parse in one call, the way the poolers and databases rows do.
+    {
+      name: "fetchEvents",
+      body: FIXTURE_EVENTS,
+      call: () => fetchEvents(http, { namespace: "ai-api-gateway", limit: 50 }),
+    },
+    // R3.10's plans route — `41282e1`'s entry, and the one `74c0cd7`'s store read
+    // moved off `internal/api/query_plans.go:130`'s empty source. The body is the
+    // fixture, so the row checks the URL and the parse in one call the way the
+    // events and poolers rows do.
+    {
+      name: "fetchQueryPlans",
+      body: FIXTURE_QUERY_PLANS,
+      call: () =>
+        fetchQueryPlans(http, {
+          fingerprint: FIXTURE_QUERY_DETAIL.fingerprint,
+          namespace: FIXTURE_QUERY_DETAIL.namespace,
+          cluster: FIXTURE_QUERY_DETAIL.cluster,
+        }),
+    },
+    // R10.17's route — the sixteenth fetcher, and the one whose body is the four
+    // sections composed rather than one envelope. `FIXTURE_SEARCH_WIRE` for the
+    // reason the comment at the top of the file gives: `FIXTURE_SEARCH` has
+    // already had `data` renamed, so it is the parsed body and not the one a
+    // stub serves.
+    {
+      name: "fetchSearch",
+      body: FIXTURE_SEARCH_WIRE,
+      call: () => fetchSearch(http, { q: "gateway" }),
     },
   ];
 

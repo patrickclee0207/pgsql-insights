@@ -38,10 +38,11 @@ import (
 	"net/http/pprof"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/discovery"
-	"github.com/frankellis/pgsql-insights/internal/metrics"
-	"github.com/frankellis/pgsql-insights/internal/version"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/discovery"
+	"github.com/syst-m/pgsql-insights/internal/metrics"
+	"github.com/syst-m/pgsql-insights/internal/version"
 )
 
 // Fleet is the read side of discovery, as the API needs it: the current
@@ -84,7 +85,7 @@ type Config struct {
 	// same role whose sink-less StoreSize is documented below.
 	//
 	// A2's annotation for this route
-	// (internal/api/openapi_annotations.go:1978) records this field and the gate
+	// (internal/api/openapi_annotations.go:2111) records this field and the gate
 	// in Handler as R8.6's implementation. It cites the file by line and does not
 	// quote it: a quoted sentence in a sibling's file is a second contract with no
 	// checker, so it rots the day they rewrite the sentence, whereas a line cite
@@ -126,6 +127,30 @@ type Config struct {
 	// disagree.
 	Actions []string
 
+	// AllowAnalyzeWrite is R3.10's `--allow-analyze-write`
+	// (requirements.md:101): whether EXPLAIN ANALYZE may be run on a statement
+	// that is not a SELECT. The requirement rules it in one clause — "EXPLAIN
+	// ANALYZE is **never** run automatically (it executes the statement); it is
+	// available on explicit user request, and only for `SELECT`s unless
+	// --allow-analyze-write=true" — so false is the spec's default (the quoted
+	// `=true` is the value that lifts the restriction) and true is the opt-in
+	// that lets an explicit request execute a write.
+	//
+	// It sits with Actions because the two are this struct's two mutation gates
+	// and they gate different questions: Actions says which mutations a caller
+	// may cause at all (R12.8), this says whether an explain request may execute
+	// the statement it is explaining. A plain bool, not a *bool — ServeUI is a
+	// pointer only because its default is true and a plain bool's zero value
+	// would invert it; here the zero value is the spec's answer, so api.Config{}
+	// needs no normalisation and New has nothing to derive.
+	//
+	// cmd/pgsi's flag is the carrier (its cmd/pgsi/config.go row cites R3.10,
+	// which is what gives the flag a PGSI_ALLOW_ANALYZE_WRITE spelling and a
+	// `config dump` line under R11.8), and this field is where the resolved value
+	// lands for the API to read per request — A3's S403's fix is that read: the handler
+	// passes it to Explain, exactly as Actions has with parseAllowActions.
+	AllowAnalyzeWrite bool
+
 	// PromQL is R8.3's pair: GET|POST /api/v1/metrics/query and
 	// GET|POST /api/v1/metrics/system. It registers its own four routes, so
 	// Handler mounts it rather than listing them (see Mount). Nil leaves the
@@ -160,16 +185,16 @@ type Config struct {
 	// producers: R3.2's rows come from the Phase 3 query store, R3.1's rows from
 	// the collector's per-database `pg_extension` probe (A1's `6e88618` fan-out,
 	// which is what finally fills the `database` half that
-	// openapi_annotations.go:3887's `required: [namespace, cluster, database]`
+	// openapi_annotations.go:4154's `required: [namespace, cluster, database]`
 	// asked for). A process can run one producer and not the other, and one field
 	// per interface is what lets it — the reason QueryDetail and QueryPlans are
 	// separate fields too.
 	//
-	// Nothing assigns it yet. The remaining half is a producer that turns the
-	// collector's published samples into `dto.ExtensionPresenceView` rows, and
-	// until it exists every process answers the field empty exactly as it did
-	// before the seam existed; wiring cmd/pgsi's assignment is A1's call to make
-	// from their side, not a constraint this field places on their file.
+	// `cmd/pgsi/main.go:928` assigns it — `api.NewProbePresenceSource(pr, …)`, the
+	// producer that turns the collector's published samples into
+	// `dto.ExtensionPresenceView` rows. The field used to be the seam with nothing
+	// on the other side of it, and wiring cmd/pgsi's assignment was described as
+	// A1's call to make from their side, not a constraint this field places there.
 	ExtensionPresence ExtensionPresenceSource
 	// Findings serves GET /api/v1/insights/findings (R5.11, R5.12, R3.16).
 	// Nil returns an empty list once discovery is ready.
@@ -183,18 +208,18 @@ type Config struct {
 	//
 	// It is a separate field from Queries because R8.2 has two routes here and
 	// QueryDetailSource is a separate interface, so a store can serve the list
-	// before the detail (and A5's Phase 3 store, which is being written now,
-	// assigns whichever of the two it has implemented without stubbing the other).
+	// before the detail (and A5's Phase 3 store, now assigned at
+	// `cmd/pgsi/main.go:891`, assigns both without either route being stubbed).
 	QueryDetail QueryDetailSource
 
 	// QueryPlans is R3.10's plan samples (GET /api/v1/insights/queries/
 	// {fingerprint}/plans, implemented in query_plans.go). Nil selects the
-	// not-found source, so the route answers 404 for every fingerprint — the rule
-	// QueryDetail follows for keyed routes, and the one Queries does not: a list
-	// with no store behind it can answer 200 with an empty page, a question that
-	// names a row cannot. R3.10's capture is Phase 6b's, so this field stays nil
-	// until then, and the route is registered anyway because the document lists it
-	// and R14.7 forbids a documented route that 404s for the wrong reason.
+	// not-found source, so a nil field answers 404 — the rule QueryDetail follows
+	// for keyed routes and the one Queries does not: a list with no store behind
+	// it can answer 200 with an empty page, a question that names a row cannot.
+	// The route is registered because R14.7 requires a documented route to answer,
+	// and since `cmd/pgsi/main.go:925` assigned it (A5's `74c0cd7`) it does: 200
+	// with `data: []` for a zero-sample row, 404 only for an unseen triple.
 	//
 	// It is a separate field from QueryDetail because R8.2 counts the two routes
 	// separately and QueryPlansSource is a separate interface — the manifest's own
@@ -207,6 +232,34 @@ type Config struct {
 	// and the implementation must answer on a nil receiver, the way
 	// store.RenderPerQuery does for PerQueryMetrics.
 	QueryPlans QueryPlansSource
+
+	// Explain is R8.2's `/explain` route — the on-request EXPLAIN R3.10 makes
+	// available "on explicit user request" (requirements.md:101), the route
+	// requirements.md:164 lists and api/x-planned-paths.yaml still carries under
+	// r8.2-catalogue. It sits beside QueryPlans because the two are R3.10's pair:
+	// that field serves the plans the collector captured, this one serves the
+	// plan the user asks for, and both answer with dto.PlanSampleView.
+	//
+	// Nil means this process has no explain producer, and the answer that
+	// produces is the keyed-route rule QueryPlans and QueryDetail follow, not the
+	// list rule Queries follows: a request that names a query and gets nothing
+	// has one true answer, and "no rows" is not it. It is not a 404 either — an
+	// unwired source knows nothing about the fleet, so it cannot say the query has
+	// no plan, only that it cannot ask. That is a 503 Unavailable naming which
+	// source is missing, the way errNoTerminateSource answers R4.5's unwired
+	// case, and it is the answer A2's explain.go applies from its own accessor.
+	//
+	// The default implementation lives beside the handler rather than here, which
+	// is the pattern every source field on this struct follows (queryPlansSource
+	// in query_plans.go, terminateSource in sessions.go, systemSource in
+	// system.go): the accessor exists so assigning a source after New takes effect
+	// without rebuilding the server, and the handler file is where the accessor
+	// belongs. Until explain.go exists this field has no reader — the state Events
+	// was in before cmd/pgsi assigned it — and the route is deliberately not
+	// registered: R14.7 forbids documenting a route that 404s, so the path stays
+	// in api/x-planned-paths.yaml and moves to `paths` in the commit that
+	// registers it, which is the handler's commit and not this one.
+	Explain ExplainSource
 
 	// ActiveQueries is R4.1's live session list (GET /api/v1/active-queries,
 	// implemented in active_queries.go). Nil selects the empty source, so the
@@ -246,6 +299,22 @@ type Config struct {
 	// the API without collecting.
 	Terminate TerminateSource
 
+	// WaitEvents is R4.3's wait-event rollup (GET /api/v1/insights/wait-events,
+	// implemented in wait_events.go). It sits next to ActiveQueries and Terminate
+	// because the three are one requirement group's routes and, in cmd/pgsi, one
+	// value: activity_source.go's activitySource answers all three from the
+	// collector and main.go assigns all three from one `src`. Nil selects the empty
+	// source — an empty rollup over an empty session set — which is the list-route
+	// rule the two above it follow and not the keyed routes' rule, for the reason
+	// they give: a cluster with nothing waiting has an answer, and only a route that
+	// names a row can be told the row is missing.
+	//
+	// It is a separate field from ActiveQueries because WaitEventsSource is a
+	// separate interface, and the two routes answer different questions from the
+	// same read: R4.1's is the list of backends, R4.3's is the rollup over them.
+	// dto/wait_events.go:127-133 gives the reason one body cannot serve both.
+	WaitEvents WaitEventsSource
+
 	// Tags is R3.12's tag rollups (GET /api/v1/insights/tags, implemented in
 	// tags.go). Nil selects the empty source, so the route answers 200 with an
 	// empty list — the list-route rule Queries and ActiveQueries follow, not the
@@ -263,6 +332,57 @@ type Config struct {
 	// without rebuilding the server; their shared typed-nil caveat (2b63f1e)
 	// applies here too.
 	Tags TagsSource
+
+	// Databases, Users and ClientAddresses are R3.7's three remaining per-dimension
+	// rollups — GET /api/v1/insights/databases, /users and /client-addresses,
+	// implemented in databases.go, users.go and client_addresses.go. R3.7's fourth,
+	// the by-application-name rollup, is the Tags field above (requirements.md:314's
+	// ruling names `application` as TagView's dimension spelling, and
+	// requirements.md:359 (R6.4) letters the four as (a) the session list and (b) the
+	// by-client-address rollup, with the routes at requirements.md:380).
+	//
+	// They are three fields because they are three interfaces over one store table:
+	// the rows all live in store.DimensionRollup (rollups.go:307), and the
+	// store's per-dimension accessors are separate methods, so a build that wires the
+	// databases rollup and not the users rollup is a build the Config can express —
+	// the same reason Tags sits beside Queries rather than inside it.
+	//
+	// All three follow the list-route rule (200 with an empty list when nil), not the
+	// keyed-route rule Terminate documents, and each default is applied in its own
+	// accessor rather than in New, the way Tags and the five fields above it do it;
+	// their shared typed-nil caveat (2b63f1e) applies to all three.
+	Databases       DatabasesSource
+	Users           UsersSource
+	ClientAddresses ClientAddressesSource
+
+	// System is R5.3's family aggregate (system.go), and it is not part of the trio
+	// above: their comment counts three because those three are R3.7's remaining
+	// rollups, and this route's requirements are R5's. It follows the same list-route
+	// rule — 200 with an empty list when nil, applied in systemSource() rather than in
+	// New — and R5.3's S7 / metrics.k8s.io / degraded-with-a-note tiering is the
+	// implementation's side of the interface, not a second knob on this struct.
+	System SystemSource
+
+	// SystemMetric is R8.2's `{metric}` route (system_metric.go) — the per-instance
+	// series half of the same pair R5.3's aggregate sits in. It is a separate field and
+	// not a second method on SystemSource because the two routes read two different
+	// sources: the aggregate answers one row per family for a whole cluster, this one
+	// answers one series per instance for one family, and system.go:41-45 names that
+	// difference as the reason the pair could not be staged apart. Splitting the
+	// interfaces is what lets a Config that has one and not the other still serve both
+	// routes — which is the R14.7 rule (never document a route that 404s) satisfied
+	// without forcing an implementation of either.
+	SystemMetric SystemMetricSource
+
+	// Events is R8.2's `/events` route (events.go) — R5.9's timeline, and the last
+	// route in the twenty-route catalogue this package had left to wire. The store
+	// method it reads from exists now — 987e8cc's `func (s *Store) Events`
+	// (internal/store/events.go:195, asserted at internal/store/events.go:97) — and
+	// cmd/pgsi/main.go:620's api.Config literal does not assign it yet, so the binary
+	// answers this route from emptyEventsSource until that one line lands. The field
+	// is an interface so that wiring is a cmd/pgsi edit and not a handler change,
+	// the reason tags.go:31-46 gives for its own source field and events.go's does.
+	Events EventsSource
 
 	// Metrics is the collector self-observability state whose two R2.2 families
 	// (pgsi_collector_duration_seconds, pgsi_collector_errors_total) /metrics
@@ -319,6 +439,22 @@ type Config struct {
 	// nil — render the family absent, and the assignment cmd/pgsi makes has no
 	// constraint on which one it uses.
 	PerQueryMetrics metrics.PerQueryFamily
+	// TagMetrics is R9.6's per-tag family, the second catalogue member the R9.8 hub
+	// composes (internal/metrics's TagFamily, implemented by
+	// internal/store/pertag.go:248's RenderTags, A5's 2a36c33). It sits beside
+	// PerQueryMetrics rather than beside Tags for the reason that field has for
+	// sitting beside Queries: Tags is the API's R3.12 rollup (dto.TagView rows off
+	// GET /api/v1/insights/tags) and this is the metrics-plane export of the same
+	// rows — R9.1's two-plane rule splits them, so the two fields differ in type,
+	// owner and renderer while reading one table.
+	//
+	// Nil renders the family absent (internal/metrics/metrics.go:408 guards on
+	// h.tags != nil), so this needs no default in New. The typed-nil hazard the
+	// PerQueryMetrics doc above spells out is already closed on this provider:
+	// internal/store/pertag.go:249 opens with an s == nil return, so
+	// cfg.TagMetrics = (*store.Store)(nil) renders absent as well and the
+	// assignment cmd/pgsi makes has no constraint on which nil it uses.
+	TagMetrics metrics.TagFamily
 	// HTTPMetrics is R9.8's pgsi_http_request_duration_seconds family, the fifth
 	// one the hub composes (internal/metrics's HTTPRequests, fed by
 	// internal/api/metrics_mw.go's instrumentRequests and rendered by
@@ -344,7 +480,7 @@ type Config struct {
 	// is the interface, so naming the interface here names what the call site takes
 	// — and there are two implementations to plan for, collector.MemSink
 	// (collector/sink.go:174, asserted at metrics/store.go:59) and *store.Store
-	// (internal/store/retention.go:346, since f634142), which no single concrete
+	// (internal/store/retention.go:400, since f634142), which no single concrete
 	// field could hold.
 	//
 	// It has no default in New, and that is the field's only content beyond the
@@ -383,6 +519,45 @@ type Config struct {
 	// not wired internal/logx yet still gets a working Server; cmd/pgsi builds it
 	// from --log-level and --log-field.
 	Log *slog.Logger
+}
+
+// ExplainSource is the read side of R8.2's `/explain` route — the on-request
+// EXPLAIN R3.10 rules available "on explicit user request"
+// (requirements.md:101, requirements.md:164).
+//
+// Why the type is declared here and not beside its handler: every other source
+// interface lives in the file that implements its route (QueryPlansSource in
+// query_plans.go, TerminateSource in sessions.go, TagsSource in tags.go), and
+// the one exception is Fleet above, which this file owns because the Config
+// field is the contract and the file that owns the field owns the type.
+// internal/api/explain.go is A2's charter — docs/HANDOFF.md's A2 row names this
+// exact type as the thing blocking that slot's `/api/v1/explain` work — so
+// declaring it here is what unblocks the handler without A1 authoring it, and
+// the handler's own file is where the accessor and the empty implementation go
+// when it lands.
+//
+// The method answers with dto.PlanSampleView, the type R3.10's captured samples
+// already use, rather than a new ExplainView. The dto's own docblock is the
+// reason: it says a sample obtained by request "is MethodAnalyze, so the
+// automatic and the requested cases are distinguishable in the list rather than
+// being conflated into one 'here is the plan' field" — so a requested EXPLAIN
+// and a requested EXPLAIN ANALYZE are MethodExplain/MethodPrepareExecute and
+// MethodAnalyze on the type that already enumerates them. Authoring a second
+// response struct would be R16.8's second name for a contract the DTO states.
+//
+// The three scope parameters mirror QueryPlansSource's for R3.4's reason: a
+// fingerprint is canonical within a cluster, so the triple is the row. The two
+// booleans are R3.10's rule in full: `analyze` is the request's half and
+// `allowAnalyzeWrite` is Config.AllowAnalyzeWrite above, the process's. A3's S403
+// ruled the second one reaches the source as a parameter, not as a copy the
+// handler consults after the call — a conjunction split across two components is
+// evaluated in exactly one of them. Both are parameters rather than a per-call
+// options struct for the reason this paragraph already gave: the keyed-route
+// siblings take their scope as parameters and their extra inputs as one more.
+type ExplainSource interface {
+	// Explain returns the plan for one query: EXPLAIN (FORMAT JSON) of the
+	// statement, or EXPLAIN ANALYZE when analyze is true and the gate permits it.
+	Explain(ctx context.Context, namespace, cluster, fingerprint string, analyze, allowAnalyzeWrite bool) (dto.PlanSampleView, error)
 }
 
 // Server serves the documented endpoints.
@@ -485,12 +660,28 @@ func (s *Server) Handler() http.Handler {
 	// SessionsTerminatePath so this line, the annotation entry and
 	// sessions_test.go's pairing test cannot drift apart.
 	mux.HandleFunc("POST "+SessionsTerminatePath, s.handleTerminateSession)
-	mux.HandleFunc("GET /api/v1/clusters", s.handleClusters)
+	// R4.3's wait-event rollup (wait_events.go), registered beside the two R4
+	// routes it shares a source with rather than in path order among the
+	// /insights/* family: the three are one requirement group's routes and one
+	// activitySource value in cmd/pgsi, and the block's own rule (the R3.7 comment
+	// below states it) is that a requirement group stays together when path order
+	// would split its work across the file. The path comes from WaitEventsPath so
+	// this line, the annotation entry, api/openapi.yaml and
+	// web/src/routes.ts:249 cannot spell it four ways (R14.7), and the
+	// api/x-planned-paths.yaml line it occupied is deleted in this same commit.
+	mux.HandleFunc("GET "+WaitEventsPath, s.handleWaitEvents)
+	mux.HandleFunc("GET "+ClustersPath, s.handleClusters)
 	// R8.2's `/clusters/{ns}/{name}` (cluster_detail.go) — Phase 5's first new
 	// route. Same inline-listing reason as the series route below, and the path
 	// comes from ClusterDetailPath so the registration and api/openapi.yaml
 	// cannot spell it two ways (R14.7).
 	mux.HandleFunc("GET "+ClusterDetailPath, s.handleClusterDetail)
+	// R8.2's events route (events.go) — R5.9's timeline, and the last of the
+	// twenty-route catalogue still registered only in the document's
+	// x-planned-paths list. Listed inline for the same reason as the two routes
+	// around it, and the path comes from EventsPath so the registration and
+	// api/openapi.yaml cannot spell it two ways (R14.7).
+	mux.HandleFunc("GET "+EventsPath, s.handleEvents)
 	// R8.2's query list (queries.go). Listed inline for the same reason as the two
 	// routes above it — one pattern, one dependency — and listed *before* the
 	// series route so the two `/insights/queries` patterns read in path order.
@@ -517,6 +708,29 @@ func (s *Server) Handler() http.Handler {
 	// one api/x-planned-paths.yaml carried until this commit moved it up to `paths`
 	// (R14.7 — and the two lists being disjoint is what makes that checkable).
 	mux.HandleFunc("GET "+QueryPlansPath, s.handleQueryPlans)
+	// R3.10's requested plan (explain.go), registered beside R3.10's captured plans
+	// for the reason the Config field above gives — "the two are R3.10's pair: that
+	// field serves the plans the collector captured, this one serves the plan the
+	// user asks for" — rather than in path order between /api/v1/events and
+	// /api/v1/insights/queries. The path comes from ExplainPath so this line, the
+	// annotation entry and api/openapi.yaml cannot spell it three ways (R14.7), and
+	// the api/x-planned-paths.yaml line it occupied is deleted in this same commit.
+	mux.HandleFunc("GET "+ExplainPath, s.handleExplain)
+	// R5.3's family aggregate (system.go), registered in path order between the
+	// /insights/queries patterns and /insights/tags — the one route in this block that
+	// needs no order exception, because R8.2's catalogue order and the mux's pattern
+	// order agree on it. The path comes from SystemPath so this line, the annotation
+	// entry and api/openapi.yaml cannot spell it three ways (R14.7), and the
+	// api/x-planned-paths.yaml line it occupied is deleted in this same commit.
+	mux.HandleFunc("GET "+SystemPath, s.handleSystem)
+	// R8.2's `{metric}` sibling (system_metric.go), registered immediately after the
+	// aggregate it completes the pair with — path order and R8.2's catalogue order agree
+	// here too, and Go's mux resolves the literal `/insights/system` and the
+	// `{metric}` pattern as two distinct patterns, so registering both is not an
+	// ambiguity. The path comes from SystemMetricPath so this line, the annotation entry
+	// and api/openapi.yaml cannot spell it three ways (R14.7), and the
+	// api/x-planned-paths.yaml line it occupied is deleted in this same commit.
+	mux.HandleFunc("GET "+SystemMetricPath, s.handleSystemMetric)
 	// R3.12's tag rollups (tags.go), last of the four /insights/* list routes: the
 	// path comes from TagsPath, which is the string api/openapi.yaml carries now and
 	// the one api/x-planned-paths.yaml carried under r8.2-catalogue until this commit
@@ -524,6 +738,37 @@ func (s *Server) Handler() http.Handler {
 	// checkable, and the promotion deletes the line in both files because the
 	// generator re-emits the planned manifest into the document).
 	mux.HandleFunc("GET "+TagsPath, s.handleTags)
+	// R3.7's three remaining rollups (databases.go, users.go, client_addresses.go),
+	// mounted beside the fourth they complete. The block above orders routes by path,
+	// and two of these three break that order to stay with their requirement:
+	// `/insights/client-addresses` and `/insights/databases` sort before
+	// `/insights/queries`, and `/insights/users` after `/insights/tags`, where it
+	// already sits. The grouping is stated here rather than left to be rediscovered,
+	// for the reason the pooler pair gives for landing in one commit ("a list route
+	// and its detail route that share one source cannot be staged apart") — three
+	// routes that are one requirement's remaining half land together, and splitting
+	// them to satisfy the alphabetical rule would put one commit's work in two places.
+	// The paths come from DatabasesPath, UsersPath and ClientAddressPath so these
+	// lines, the three annotation entries and api/openapi.yaml cannot spell them three
+	// ways (R14.7), and the three api/x-planned-paths.yaml lines they occupy are
+	// deleted in this same commit.
+	mux.HandleFunc("GET "+DatabasesPath, s.handleDatabases)
+	mux.HandleFunc("GET "+UsersPath, s.handleUsers)
+	mux.HandleFunc("GET "+ClientAddressPath, s.handleClientAddresses)
+	// R8.2's `/search?q=` (search.go), promoted from api/x-planned-paths.yaml's
+	// r8.2-catalogue in this commit, mounted immediately after the three R3.7
+	// rollups it reads alongside the fourth. It breaks path order for the reason the
+	// block above gives for the trio above it — "two of these three break that order
+	// to stay with their requirement": path order would put `/api/v1/search` between
+	// PoolersPath and `/api/v1/version`, but this route has no data of its own and
+	// its whole body is the four routes above it plus the queries route, so
+	// registering it away from them would separate a consumer from the four producers
+	// it is composed of. R10.17's ⌘K palette is the consumer, and its blocker (A4's
+	// palette, 0f1beed) has landed, which is what makes this route servable rather
+	// than planned. The path comes from SearchPath so this line, the annotation entry
+	// and api/openapi.yaml cannot spell it three ways (R14.7), and the
+	// api/x-planned-paths.yaml line it occupied is deleted in this same commit.
+	mux.HandleFunc("GET "+SearchPath, s.handleSearch)
 	// R6's pooler pair (poolers.go), promoted from api/x-planned-paths.yaml's
 	// r8.2-catalogue in the same commit that registers them: the two paths move out
 	// of the planned manifest and into `paths` together, because R14.7 counts one
@@ -533,7 +778,7 @@ func (s *Server) Handler() http.Handler {
 	// cannot spell them two ways.
 	mux.HandleFunc("GET "+PoolersPath, s.handlePoolers)
 	mux.HandleFunc("GET "+PoolerDetailPath, s.handlePoolerDetail)
-	mux.HandleFunc("GET /api/v1/version", s.handleVersion)
+	mux.HandleFunc("GET "+VersionPath, s.handleVersion)
 	// R8.3's pair registers four patterns of its own (GET and POST on each of
 	// /api/v1/metrics/query and /api/v1/metrics/system), so it mounts here
 	// instead of being listed — same shape as CORS and Auth: an unconfigured
@@ -713,29 +958,31 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 }
 
 // metricsBody is the one call site connecting this server to the R9.8 hub. The
-// hub composes six families, in internal/metrics/metrics.go's RenderContext
-// order: the build info, the collector duration/error pair, the scrape-target
-// gauge, R13.5's store-size gauge, R9.8's own HTTP-request family, and R9.5's
-// per-query catalogue family. This server supplies five of them — its own
-// *collector.Stats, its scheduler's *collector.UpTracker, cfg.PerQueryMetrics,
-// cfg.HTTPMetrics, and cfg.StoreSize — as values rather than as rendered
-// strings, which is what keeps the server owning its sources and the hub owning
-// the composition, the part that stops the move being a rewrite of the Config
-// fields.
+// hub composes the eight families R9.8 names, in internal/metrics/metrics.go's
+// RenderContext order: pgsi_build_info (R11.3), the R2.2 collector pair
+// (pgsi_collector_duration_seconds, pgsi_collector_errors_total), pgsi_up
+// (R9.12), pgsi_store_size_bytes (R13.5), pgsi_http_request_duration_seconds
+// (R9.8), and the R2.9 scheduler pair (pgsi_scheduler_queue_depth,
+// pgsi_scheduler_shed_total). The two catalogue families appended after them —
+// R9.5's per-query and R9.6's per-tag — are not R9.8 self-metrics; the "seven"
+// this docblock claimed counted those two and omitted the scheduler pair the
+// same call passes at WithScheduler, which is what A3's S342 rules. Five values
+// here cover seven of the eight — s.metrics (*collector.Stats) for the R2.2
+// pair, s.cfg.Scheduler.Up() for the up gauge, s.cfg.Scheduler.Metrics() for
+// the R2.9 pair, and cfg.StoreSize and cfg.HTTPMetrics — the build info being
+// the eighth, rendered from the version package rather than passed as a value.
 //
 // The ctx is the request's, threaded to metrics.RenderContext rather than
-// dropped on Render()'s context.Background() floor: one of the six families now
-// reads the SQLite store, so a scrape whose client disconnects mid-render can
-// cancel that read instead of finishing a query for a body nobody is reading.
-// The per-query family is the only one that can use it — StoreSize(src, prefix),
-// HTTPRequests.Render(prefix) (http.go:151) and collector.Stats.Render()
-// (collector/metrics.go:200) are synchronous string renders with no ctx
-// parameter — so adding the store-size source neither gains nor loses anything
-// from the threading, and the sentence above stays about the family it was
-// written for.
+// dropped on Render()'s context.Background() floor. Only the catalogue pair
+// consumes one — R9.5's and R9.6's renders read the SQLite store, so a scrape
+// whose client disconnects mid-render can cancel those reads. The eight are
+// synchronous: StoreSize(src, prefix), HTTPRequests.Render(prefix) (http.go:151)
+// and collector.Stats.Render() (collector/metrics.go:200) take no ctx argument,
+// so threading it neither gains nor loses anything for R9.8's own set.
 func (s *Server) metricsBody(ctx context.Context) string {
 	return metrics.New(s.metrics, s.cfg.Scheduler.Up(),
 		metrics.WithPerQuery(s.cfg.PerQueryMetrics),
+		metrics.WithTags(s.cfg.TagMetrics),
 		metrics.WithHTTPRequests(s.cfg.HTTPMetrics),
 		metrics.WithStoreSize(s.cfg.StoreSize),
 		// R2.9's scheduler pair, from the scheduler itself rather than from a
@@ -748,3 +995,20 @@ func (s *Server) metricsBody(ctx context.Context) string {
 		// nil-ness is already handled by Up() one line above.
 		metrics.WithScheduler(s.cfg.Scheduler.Metrics())).RenderContext(ctx)
 }
+
+// ClustersPath and VersionPath are the two api/v1 routes that had no constant to
+// register through (A3's S399): the file's other nineteen registrations are built
+// from a …Path const and these two lines carried the path inline, which is the
+// one spelling R14.7's pairing cannot cross-check — a rename on either side
+// diverges silently, in the one direction the annotation layer exists to catch.
+// The convention puts a path const beside its handler (DatabasesPath in
+// databases.go, PoolersPath in poolers.go), and VersionPath follows it because
+// handleVersion is in this file; ClustersPath does not, because clusters.go is
+// A2's and the finding assigns the pair here. They sit at the file's end rather
+// than beside the registrations because any placement above the first one moves
+// every line-numbered cite below it (docs/agents.md rule 1's fifth mode), and
+// the two lines being replaced are themselves cited at :670 and :777.
+const (
+	ClustersPath = "/api/v1/clusters"
+	VersionPath  = "/api/v1/version"
+)

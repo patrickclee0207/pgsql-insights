@@ -19,6 +19,7 @@ import { formatDurationMs, formatTimestamp } from "../lib/format";
 import {
   areaPath,
   formatSec,
+  QUERY_LOAD_SERIES,
   QueryLoadArea,
   stackDomain,
   stackSeries,
@@ -113,6 +114,68 @@ describe("formatSec", () => {
 
   it("keeps the formatter's null rendering for a non-finite value", () => {
     expect(formatSec(Number.NaN)).toBe(formatDurationMs(null));
+  });
+});
+
+/* ── the colour set ─────────────────────────────────────────────────────────── */
+
+describe("QUERY_LOAD_SERIES", () => {
+  it("is exactly the two entries the header names, in the fixed order", () => {
+    // The component header's two validated invocations —
+    //   node scripts/validate_palette.js "#2a78d6,#eb6834" --mode light --surface #fcfcfb
+    //   node scripts/validate_palette.js "#3987e5,#d95926" --mode dark --surface #1a1a19
+    // — restated as the constant's own value, so the test pins the strings that
+    // were validated rather than a second opinion on them. This is R10.23's gap
+    // for this chart closed: the pair used to exist only as prose, and a set
+    // nothing checks is a set that can change without anyone noticing. The
+    // header cannot check itself — it is the thing being asserted — which is why
+    // the values live in a constant the test reads instead.
+    expect(QUERY_LOAD_SERIES.map((s) => `${s.key}:${s.token}`)).toEqual([
+      "exec:--series-1",
+      "io:--series-2",
+    ]);
+    expect(QUERY_LOAD_SERIES.map((s) => `${s.token}:${s.light}`)).toEqual([
+      "--series-1:#2a78d6",
+      "--series-2:#eb6834",
+    ]);
+    expect(QUERY_LOAD_SERIES.map((s) => `${s.token}:${s.dark}`)).toEqual([
+      "--series-1:#3987e5",
+      "--series-2:#d95926",
+    ]);
+  });
+
+  it("gives the two measures different colours in both themes", () => {
+    // The fixed-order rule's point: two series never share a hue, and the order
+    // is the set's, not something the render recomputes per frame. Checked per
+    // theme because the two themes re-step the same tokens — a set that is
+    // distinct in light and collapsed in dark would pass a single-theme check.
+    expect(new Set(QUERY_LOAD_SERIES.map((s) => s.token))).toHaveLength(2);
+    expect(new Set(QUERY_LOAD_SERIES.map((s) => s.light))).toHaveLength(2);
+    expect(new Set(QUERY_LOAD_SERIES.map((s) => s.dark))).toHaveLength(2);
+  });
+
+  it("names exactly the measures the legend renders", () => {
+    // "Colour follows the entity, never its rank": the legend is R10.5(a)'s
+    // inventory of its two measures and the set is the colour side of that same
+    // inventory, so the two key lists cannot drift apart. POINTS has no IO time,
+    // so only the exec band draws — and the IO entry is still in the set and
+    // still `--series-2`, which is the part a rank-based assignment gets wrong
+    // the day IO gains data and everything repaints.
+    const { container } = render(<QueryLoadArea points={POINTS} />);
+    const keys: string[] = QUERY_LOAD_SERIES.map((s) => s.key);
+    for (const key of keys) {
+      expect(container.querySelector(`.qla-key--${key}`)).not.toBeNull();
+    }
+    expect(container.querySelectorAll(".qla-legend-item")).toHaveLength(keys.length);
+    // Every drawn band is one the set names a colour for. With POINTS the IO
+    // bucket is null, so the stack has the exec band alone.
+    const drawn = [...container.querySelectorAll(".qla-band")].map(
+      (b) => [...b.classList].find((c) => c !== "qla-band") ?? "",
+    );
+    expect(drawn).toEqual(["qla-band--exec"]);
+    for (const cls of drawn) {
+      expect(keys).toContain(cls.replace("qla-band--", ""));
+    }
   });
 });
 

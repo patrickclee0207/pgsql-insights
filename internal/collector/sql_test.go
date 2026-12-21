@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // TestProjectQueryIsTheMatrixQuery pins the two SQL-side rules that live in
@@ -338,7 +338,7 @@ func TestUnqualifiedCall(t *testing.T) {
 		{"coalesce(a, b)", ""},
 		{"NULLIF(a, b)", ""}, // folded: the scan hands isSQLKeyword the raw bytes
 		{"CASE WHEN x THEN (SELECT 1) END", ""},
-		{"greatest(a, b)", "greatest"},                        // a real pg_catalog function, so still reported
+		{"greatest(a, b)", ""},                                // grammar, not a callee, so exempt like coalesce
 		{"other_schema.coalesce(x)", "other_schema.coalesce"}, // a dot wins over the keyword rule
 	}
 	for _, tc := range cases {

@@ -42,14 +42,18 @@ const (
 //
 // Backends exclude our own application_name (R2.8). The collector's read-only
 // transaction holds a snapshot, so without that filter every round would
-// report pgsi itself as the thing blocking vacuum. Prepared transactions,
+// report pgsi itself as the thing blocking vacuum. The branch is also
+// restricted to backend_type = 'client backend' (PG 10+): walsenders carry
+// the replica's hot_standby_feedback xmin and would double-report a standby
+// already covered by the pg_stat_replication branch, and autovacuum workers
+// would surface as noise. Prepared transactions,
 // replication slots (xmin and catalog_xmin) and hot_standby_feedback
 // (pg_stat_replication.backend_xmin) are the other holders, and none of them
 // is our session. The first FROM is pg_catalog.pg_stat_activity so
 // ValidateProjection's schema check sees a known schema.
 func xminQuery(app string) string {
 	lit := xminQuote(app)
-	return `SELECT 'backend' AS kind, a.pid::text AS ident, COALESCE(a.state, '') || ' ' || COALESCE(a.usename::text, '') AS detail, pg_catalog.age(a.backend_xmin)::float8 AS age_xmin, pg_catalog.now() AS pgsi_source_now FROM pg_catalog.pg_stat_activity a WHERE a.backend_xmin IS NOT NULL AND a.application_name IS DISTINCT FROM ` + lit +
+	return `SELECT 'backend' AS kind, a.pid::text AS ident, COALESCE(a.state, '') || ' ' || COALESCE(a.usename::text, '') AS detail, pg_catalog.age(a.backend_xmin)::float8 AS age_xmin, pg_catalog.now() AS pgsi_source_now FROM pg_catalog.pg_stat_activity a WHERE a.backend_xmin IS NOT NULL AND a.backend_type = 'client backend' AND a.application_name IS DISTINCT FROM ` + lit +
 		` UNION ALL SELECT 'prepared', p.gid, COALESCE(p.database::text, '') || ' ' || COALESCE(p.owner::text, ''), pg_catalog.age(p.transaction)::float8, pg_catalog.now() FROM pg_catalog.pg_prepared_xacts p` +
 		` UNION ALL SELECT 'replication_slot', s.slot_name, CASE WHEN s.active THEN 'active' ELSE 'inactive' END, pg_catalog.age(s.xmin)::float8, pg_catalog.now() FROM pg_catalog.pg_replication_slots s WHERE s.xmin IS NOT NULL` +
 		` UNION ALL SELECT 'replication_slot', s.slot_name || ' catalog_xmin', CASE WHEN s.active THEN 'active' ELSE 'inactive' END, pg_catalog.age(s.catalog_xmin)::float8, pg_catalog.now() FROM pg_catalog.pg_replication_slots s WHERE s.catalog_xmin IS NOT NULL` +

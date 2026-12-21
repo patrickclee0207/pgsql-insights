@@ -1,7 +1,7 @@
 # No instance of a cluster is collectable
 
 **Alert:** `PGSIClusterUnreachable` · **severity:** `critical` · **for:** `5m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-cluster-unreachable.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-cluster-unreachable.md`
 
 ```promql
 min by (namespace, cluster) (pgsi_up) == 0

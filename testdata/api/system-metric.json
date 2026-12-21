@@ -1,0 +1,54 @@
+{
+  "data": [
+    {
+      "metric": "cpu",
+      "promql": "sum by (pod) (rate(node_cpu_seconds_total{mode!=\"idle\"}[5m])) * 100",
+      "namespace": "open-webui",
+      "cluster": "open-webui-pg",
+      "pod": "open-webui-pg-1",
+      "instanceRole": "primary",
+      "points": [
+        {
+          "timestamp": "2026-11-21T09:11:00Z",
+          "value": 41.3
+        },
+        {
+          "timestamp": "2026-11-21T09:12:00Z",
+          "value": 39.8
+        }
+      ]
+    },
+    {
+      "metric": "cpu",
+      "promql": "sum by (pod) (rate(node_cpu_seconds_total{mode!=\"idle\"}[5m])) * 100",
+      "namespace": "open-webui",
+      "cluster": "open-webui-pg",
+      "pod": "open-webui-pg-2",
+      "instanceRole": "replica",
+      "points": [
+        {
+          "timestamp": "2026-11-21T09:11:00Z",
+          "value": 38.7
+        },
+        {
+          "timestamp": "2026-11-21T09:12:00Z",
+          "value": 40.2
+        }
+      ]
+    },
+    {
+      "metric": "cpu",
+      "promql": "sum by (pod) (rate(node_cpu_seconds_total{mode!=\"idle\"}[5m])) * 100",
+      "namespace": "open-webui",
+      "cluster": "open-webui-pg",
+      "pod": "open-webui-pg-3",
+      "instanceRole": "replica",
+      "points": []
+    }
+  ],
+  "meta": {
+    "total": 3,
+    "truncated": false,
+    "generatedAt": "2026-11-21T09:12:03Z"
+  }
+}

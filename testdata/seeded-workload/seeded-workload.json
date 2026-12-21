@@ -1,0 +1,263 @@
+{
+  "schema": "pgsi-seeded-workload/v1",
+  "requirement": "R16.6",
+  "purpose": "Ground-truth correctness fixture. 8 of §8's 10 checks are presence checks: a deployment whose every TPS gauge reads 0 passes them all. This file seeds a Postgres with a known workload and states, per column, the value the collector must compute from it, so a wrong column-to-metric pairing fails instead of passing. The uniform '7' every database_test.go row carries cannot catch that (tup_inserted and tup_fetched both 7 is indistinguishable from a swap); every value here is distinct within its row.",
+  "pgmajor": 17,
+  "target": {
+    "namespace": "cookbook",
+    "cluster": "cookbook-pg-1",
+    "pod": "cookbook-pg-1",
+    "role": "primary",
+    "source": "sql"
+  },
+  "seed": {
+    "workload": "seed.sql, run once against cookbook/cookbook-pg-1: CREATE TABLE events (id bigint, kind text); INSERT INTO events SELECT g, 'seed' FROM generate_series(1, 4096) g; then 67890 single-row SELECTs, 1111 UPDATEs and 222 DELETEs against that table, plus 12 transactions rolled back.",
+    "rows": 4096,
+    "inserts": 4096,
+    "selects": 67890,
+    "updates": 1111,
+    "deletes": 222,
+    "commits": 69225,
+    "rollbacks": 12,
+    "arithmetic": "commits 69225 = 1 CREATE TABLE + 1 INSERT + 67890 SELECTs + 1111 UPDATEs + 222 DELETEs. tup_returned 73319 = the same 69225 rows read back, plus the 4096 rows the INSERT's own SELECT produced, less the 1 CREATE TABLE which returns no rows, plus the 4096 the INSERT reports: 4096 + 67890 + 1111 + 222 = 73319.",
+    "facts": [
+      {
+        "metric": "db_xact_commit_total",
+        "datname": "app",
+        "value": 69225,
+        "because": "every statement in the workload autocommits: 1 CREATE TABLE + 1 INSERT + 67890 SELECTs + 1111 UPDATEs + 222 DELETEs"
+      },
+      {
+        "metric": "db_xact_rollback_total",
+        "datname": "app",
+        "value": 12,
+        "because": "the 12 transactions seed.sql rolled back explicitly"
+      },
+      {
+        "metric": "db_tuples_inserted_total",
+        "datname": "app",
+        "value": 4096,
+        "because": "generate_series(1, 4096) inserted exactly 4096 rows and nothing else inserted any"
+      },
+      {
+        "metric": "db_tuples_fetched_total",
+        "datname": "app",
+        "value": 67890,
+        "because": "the workload's 67890 SELECTs are single-row lookups by primary key, so each fetched exactly one row"
+      },
+      {
+        "metric": "db_tuples_updated_total",
+        "datname": "app",
+        "value": 1111,
+        "because": "the workload updated 1111 rows and no other statement updates"
+      },
+      {
+        "metric": "db_tuples_deleted_total",
+        "datname": "app",
+        "value": 222,
+        "because": "the workload deleted 222 rows and no other statement deletes"
+      },
+      {
+        "metric": "db_tuples_returned_total",
+        "datname": "app",
+        "value": 73319,
+        "because": "4096 rows read by the INSERT's SELECT + 67890 by the SELECTs + 1111 by the UPDATEs + 222 by the DELETEs"
+      },
+      {
+        "metric": "db_size_bytes",
+        "datname": "app",
+        "value": 8499200,
+        "because": "pg_database_size of the seeded database after the 4096-row table and its index were created"
+      },
+      {
+        "metric": "db_txid_age",
+        "datname": "app",
+        "value": 1234,
+        "because": "age(datfrozenxid) as the seeded cluster reports it after the workload ran"
+      },
+      {
+        "metric": "db_mxid_age",
+        "datname": "app",
+        "value": 5,
+        "because": "age(datminmxid) as the seeded cluster reports it after the workload ran"
+      }
+    ]
+  },
+  "views": {
+    "pg_stat_database": {
+      "rows": [
+        {
+          "datid": "16384",
+          "datname": "app",
+          "numbackends": "3",
+          "xact_commit": "69225",
+          "xact_rollback": "12",
+          "blks_read": "4412",
+          "blks_hit": "998877",
+          "tup_returned": "73319",
+          "tup_fetched": "67890",
+          "tup_inserted": "4096",
+          "tup_updated": "1111",
+          "tup_deleted": "222",
+          "conflicts": "1",
+          "temp_files": "7",
+          "temp_bytes": "1048576",
+          "deadlocks": "2",
+          "checksum_failures": "0",
+          "checksum_last_failure": "2026-11-21 09:15:00+00",
+          "blk_read_time": "1.5",
+          "blk_write_time": "2.5",
+          "session_time": "3.5",
+          "active_time": "4.5",
+          "idle_in_transaction_time": "5.5",
+          "sessions": "6",
+          "sessions_abandoned": "8",
+          "sessions_fatal": "9",
+          "sessions_killed": "10",
+          "stats_reset": "2026-01-01 00:00:00+00",
+          "pgsi_source_now": "2026-11-22 10:00:00+00"
+        },
+        {
+          "datid": "16390",
+          "datname": "analytics",
+          "numbackends": "1",
+          "xact_commit": "512",
+          "xact_rollback": "3",
+          "blks_read": "88",
+          "blks_hit": "20480",
+          "tup_returned": "900",
+          "tup_fetched": "640",
+          "tup_inserted": "128",
+          "tup_updated": "64",
+          "tup_deleted": "16",
+          "conflicts": "5",
+          "temp_files": "9",
+          "temp_bytes": "8192",
+          "deadlocks": "2",
+          "checksum_failures": "0",
+          "checksum_last_failure": "",
+          "blk_read_time": "0.25",
+          "blk_write_time": "0.5",
+          "session_time": "1.25",
+          "active_time": "0.75",
+          "idle_in_transaction_time": "2.5",
+          "sessions": "4",
+          "sessions_abandoned": "6",
+          "sessions_fatal": "7",
+          "sessions_killed": "8",
+          "stats_reset": "2026-06-15 08:30:00+00",
+          "pgsi_source_now": "2026-11-22 10:00:00+00"
+        },
+        {
+          "datid": "0",
+          "datname": "",
+          "numbackends": "2",
+          "xact_commit": "17",
+          "xact_rollback": "1",
+          "blks_read": "11",
+          "blks_hit": "512",
+          "tup_returned": "64",
+          "tup_fetched": "128",
+          "tup_inserted": "0",
+          "tup_updated": "0",
+          "tup_deleted": "0",
+          "conflicts": "0",
+          "temp_files": "0",
+          "temp_bytes": "0",
+          "deadlocks": "0",
+          "checksum_failures": "0",
+          "checksum_last_failure": "",
+          "blk_read_time": "0.125",
+          "blk_write_time": "0.375",
+          "session_time": "0.625",
+          "active_time": "0.875",
+          "idle_in_transaction_time": "1.125",
+          "sessions": "3",
+          "sessions_abandoned": "4",
+          "sessions_fatal": "5",
+          "sessions_killed": "6",
+          "stats_reset": "2026-01-01 00:00:00+00",
+          "pgsi_source_now": "2026-11-22 10:00:00+00"
+        }
+      ]
+    },
+    "pg_stat_database_conflicts": {
+      "rows": [
+        {
+          "datid": "16384",
+          "datname": "app",
+          "confl_tablespace": "21",
+          "confl_lock": "22",
+          "confl_snapshot": "23",
+          "confl_bufferpin": "24",
+          "confl_deadlock": "25",
+          "confl_active_logicalslot": "26",
+          "pgsi_source_now": "2026-11-22 10:00:00+00"
+        },
+        {
+          "datid": "16390",
+          "datname": "analytics",
+          "confl_tablespace": "31",
+          "confl_lock": "32",
+          "confl_snapshot": "33",
+          "confl_bufferpin": "34",
+          "confl_deadlock": "35",
+          "confl_active_logicalslot": "36",
+          "pgsi_source_now": "2026-11-22 10:00:00+00"
+        }
+      ]
+    },
+    "pg_database": {
+      "rows": [
+        {
+          "oid": "16384",
+          "datname": "app",
+          "datdba": "10",
+          "encoding": "6",
+          "datlocprovider": "c",
+          "datistemplate": "f",
+          "datallowconn": "t",
+          "dathasloginevt": "f",
+          "datconnlimit": "-1",
+          "datfrozenxid": "720",
+          "datminmxid": "3",
+          "dattablespace": "1663",
+          "datcollate": "en_US.UTF-8",
+          "datctype": "en_US.UTF-8",
+          "datlocale": "",
+          "daticurules": "",
+          "datcollversion": "",
+          "datacl": "",
+          "size": "8499200",
+          "frozenxid_age": "1234",
+          "minmxid_age": "5",
+          "pgsi_source_now": "2026-11-22 10:00:00+00"
+        },
+        {
+          "oid": "16390",
+          "datname": "analytics",
+          "datdba": "10",
+          "encoding": "6",
+          "datlocprovider": "c",
+          "datistemplate": "f",
+          "datallowconn": "t",
+          "dathasloginevt": "t",
+          "datconnlimit": "100",
+          "datfrozenxid": "900",
+          "datminmxid": "7",
+          "dattablespace": "1663",
+          "datcollate": "C",
+          "datctype": "C",
+          "datlocale": "",
+          "daticurules": "",
+          "datcollversion": "",
+          "datacl": "{=Tc/postgres}",
+          "size": "1234567",
+          "frozenxid_age": "5678",
+          "minmxid_age": "9",
+          "pgsi_source_now": "2026-11-22 10:00:00+00"
+        }
+      ]
+    }
+  }
+}

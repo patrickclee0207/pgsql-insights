@@ -40,7 +40,7 @@ export type Density = "compact" | "comfortable";
  *  changes nothing visually for a table that opts in at the default.
  *  Compact 24 is the same content at 4px padding. Both are above the 24px
  *  minimum hover-target floor in the dataviz `interaction.md` reference, which
- *  matters because a table row is a hover target (R10.19's tooltip rides it).
+ *  matters because a table row is a hover target (R10.18's row, not R10.19's chart).
  */
 export const ROW_HEIGHT: Record<Density, number> = {
   compact: 24,

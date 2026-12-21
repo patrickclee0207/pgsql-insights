@@ -392,3 +392,251 @@ func TestRenderPerQueryNilStore(t *testing.T) {
 		}
 	}
 }
+
+// --- R9.13's sampled-latency histogram ---
+
+// pqHelpLatency is the histogram family's HELP text, written out here rather than
+// read from latencyHelp — the same second-spelling rule pqHelpExec and its three
+// siblings follow, so a render that paired the right name with the wrong help text
+// fails instead of passing by reading its own source.
+const pqHelpLatency = "Sampled execution-latency distribution per statement, from the " +
+	"activity collector's per-session durations (R3.9, accounted by R9.13)."
+
+// pqHistSeries is one histogram's ten lines: the eight finite _bucket lines in
+// LatencyBucketsSeconds order, the +Inf bucket, then _sum and _count.
+//
+// The label set is spelled a second time here (five labels, plus le inside the
+// bucket lines) exactly as pqLine does for the counters, and the eight counts are
+// passed in as literals rather than computed from the durations. The cumulative rule
+// is the thing under test — collector/collector.go's Render prefix-sums per-boundary
+// counts, and R3.9's whole histogram depends on that being the rule — so an
+// expectation built by calling the code under test would restate the assignment
+// instead of checking it (the S59 class pqLine's own docblock names).
+func pqHistSeries(metric, cluster, fp, role, ns, pod string, counts [8]string, inf, sum string) string {
+	// The eight le labels, spelled again on purpose: this is the set R3.9 names,
+	// and a test that imported LatencyBucketsSeconds could not fail if the set and
+	// the render agreed on a wrong value.
+	le := []string{"0.001", "0.005", "0.025", "0.1", "0.5", "1", "5", "10"}
+
+	var b strings.Builder
+	for i, l := range le {
+		fmt.Fprintf(&b, "%s_bucket{cluster=%q,fingerprint=%q,instance_role=%q,le=%q,namespace=%q,pod=%q} %s\n",
+			metric, cluster, fp, role, l, ns, pod, counts[i])
+	}
+	fmt.Fprintf(&b, "%s_bucket{cluster=%q,fingerprint=%q,instance_role=%q,le=%q,namespace=%q,pod=%q} %s\n",
+		metric, cluster, fp, role, "+Inf", ns, pod, inf)
+	fmt.Fprintf(&b, "%s_sum{cluster=%q,fingerprint=%q,instance_role=%q,namespace=%q,pod=%q} %s\n",
+		metric, cluster, fp, role, ns, pod, sum)
+	fmt.Fprintf(&b, "%s_count{cluster=%q,fingerprint=%q,instance_role=%q,namespace=%q,pod=%q} %s\n",
+		metric, cluster, fp, role, ns, pod, inf)
+	return b.String()
+}
+
+// pqHistFamily is the histogram family's block: one HELP/TYPE pair, then every
+// series' ten lines. One pair for the whole family is the rule pqFamily states and
+// promtool enforces; a pair per series parses as a duplicate.
+func pqHistFamily(name, help string, series ...string) string {
+	out := "# HELP " + name + " " + help + "\n# TYPE " + name + " histogram\n"
+	for _, s := range series {
+		out += s
+	}
+	return out
+}
+
+// pqSample is one (pid, duration) pair. The pair is a parameter and not just the
+// duration because latency_sample's PK includes pid: four durations for one
+// fingerprint need four pids (or four sampled_at values) to survive as four rows,
+// which is the reason latency.go's header gives for putting pid in the key.
+type pqSample struct {
+	pid int
+	ms  float64
+}
+
+// pqPutLatency records a batch of samples for one identity.
+func pqPutLatency(t *testing.T, s *Store, ns, cluster, pod, db, user, fp string, at time.Time, samples ...pqSample) {
+	t.Helper()
+	rows := make([]LatencySample, 0, len(samples))
+	for _, sp := range samples {
+		rows = append(rows, LatencySample{
+			Fingerprint: fp, Namespace: ns, Cluster: cluster, Pod: pod,
+			Datname: db, Usename: user, PID: sp.pid, SampledAt: at, DurationMS: sp.ms,
+		})
+	}
+	if err := s.RecordLatencySamples(context.Background(), rows); err != nil {
+		t.Fatalf("RecordLatencySamples(%s/%s): %v", fp, pod, err)
+	}
+}
+
+// pqLatencyFixture is pqFixture plus the samples the histogram needs.
+//
+//	pg/pg-1  A  500, 1000, 2000, 4000 ms   (pids 100-103)
+//	pg/pg-1  B  1000 ms                    (pid 110)
+//	pg2/pg2-1 A  2000 ms                   (pid 120)
+//
+// The durations are powers of two in seconds (0.5, 1, 2, 4) so their sum is exactly
+// 7.5 and collector.FormatFloat's shortest-round-trip rendering is "7.5" rather than
+// "7.499999999999999" — a golden that depends on float64 addition order is a golden
+// that fails for the wrong reason. pg-1 has two fingerprints and pg2-1 one, so the
+// same fixture serves the N=50 golden and the N=1 one.
+func pqLatencyFixture(t *testing.T) (*Store, string, string) {
+	t.Helper()
+	s := pqFixture(t)
+	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+	at := now.Add(-time.Minute)
+	fpA, fpB := fpOfSQL(pqSQLA), fpOfSQL(pqSQLB)
+
+	pqPutLatency(t, s, "prod", "pg", "pg-1", "appdb", "appuser", fpA, at,
+		pqSample{100, 500}, pqSample{101, 1000}, pqSample{102, 2000}, pqSample{103, 4000})
+	pqPutLatency(t, s, "prod", "pg", "pg-1", "appdb", "appuser", fpB, at, pqSample{110, 1000})
+	pqPutLatency(t, s, "prod", "pg2", "pg2-1", "appdb", "appuser", fpA, at, pqSample{120, 2000})
+	return s, fpA, fpB
+}
+
+// TestRenderPerQueryLatency pins the histogram family next to the four counters it
+// is accounted with: the name, the type, the five labels plus le, all nine bucket
+// counts per series, the sum and the count.
+//
+// It asserts the whole body — pqBody's four counter families plus the histogram —
+// because the two halves share one top-N set and one render call, and a body
+// comparison is the only assertion that also pins their order. The same test is the
+// empty-samples case in miniature: pqFixture alone (TestRenderPerQueryExact) has no
+// latency rows, and there the family is absent rather than an empty stub; here it has
+// three series and they are all present.
+func TestRenderPerQueryLatency(t *testing.T) {
+	s, fpA, fpB := pqLatencyFixture(t)
+
+	got, err := s.RenderPerQuery(context.Background(), 50, "")
+	if err != nil {
+		t.Fatalf("RenderPerQuery(50): %v", err)
+	}
+
+	const hist = "pgsi_query_latencies_seconds"
+	want := pqBody("pgsi_", fpA, fpB) + pqHistFamily(hist, pqHelpLatency,
+		pqHistSeries(hist, "pg", fpA, "primary", "prod", "pg-1",
+			[8]string{"0", "0", "0", "0", "1", "2", "4", "4"}, "4", "7.5"),
+		pqHistSeries(hist, "pg", fpB, "primary", "prod", "pg-1",
+			[8]string{"0", "0", "0", "0", "0", "1", "1", "1"}, "1", "1"),
+		pqHistSeries(hist, "pg2", fpA, "primary", "prod", "pg2-1",
+			[8]string{"0", "0", "0", "0", "0", "0", "1", "1"}, "1", "2"),
+	)
+	if got != want {
+		t.Errorf("RenderPerQuery(50) body:\n got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// TestRenderPerQueryLatencyTopN is the "same top-N" half of R9.13's cell: the
+// histogram's 50 fingerprints are R9.5's 50, not a second budget.
+//
+// At N=1 the top set is pg/A-on-pg-1 and pg2/A-on-pg2-1, so B — which has samples,
+// and is the second-busiest statement in pg — must not appear. A histogram rendered
+// from every row in latency_sample, ignoring the ranking, would emit three series
+// here and two in the N=50 golden above; the two tests together pin the set.
+func TestRenderPerQueryLatencyTopN(t *testing.T) {
+	s, fpA, _ := pqLatencyFixture(t)
+
+	got, err := s.RenderPerQuery(context.Background(), 1, "")
+	if err != nil {
+		t.Fatalf("RenderPerQuery(1): %v", err)
+	}
+
+	const hist = "pgsi_query_latencies_seconds"
+	want := pqFamily("pgsi_query_execution_time_seconds_total", pqHelpExec,
+		pqLine("pgsi_query_execution_time_seconds_total", "pg", fpA, "primary", "prod", "pg-1", "1111111111", "1.5"),
+		pqLine("pgsi_query_execution_time_seconds_total", "pg2", fpA, "primary", "prod", "pg2-1", "3333333333", "0.25")) +
+		pqFamily("pgsi_query_rows_total", pqHelpRows,
+			pqLine("pgsi_query_rows_total", "pg", fpA, "primary", "prod", "pg-1", "1111111111", "20"),
+			pqLine("pgsi_query_rows_total", "pg2", fpA, "primary", "prod", "pg2-1", "3333333333", "4")) +
+		pqFamily("pgsi_query_shared_blocks_hit_total", pqHelpHit,
+			pqLine("pgsi_query_shared_blocks_hit_total", "pg", fpA, "primary", "prod", "pg-1", "1111111111", "5"),
+			pqLine("pgsi_query_shared_blocks_hit_total", "pg2", fpA, "primary", "prod", "pg2-1", "3333333333", "0")) +
+		pqFamily("pgsi_query_shared_blocks_read_total", pqHelpRead,
+			pqLine("pgsi_query_shared_blocks_read_total", "pg", fpA, "primary", "prod", "pg-1", "1111111111", "3"),
+			pqLine("pgsi_query_shared_blocks_read_total", "pg2", fpA, "primary", "prod", "pg2-1", "3333333333", "7")) +
+		pqHistFamily(hist, pqHelpLatency,
+			pqHistSeries(hist, "pg", fpA, "primary", "prod", "pg-1",
+				[8]string{"0", "0", "0", "0", "1", "2", "4", "4"}, "4", "7.5"),
+			pqHistSeries(hist, "pg2", fpA, "primary", "prod", "pg2-1",
+				[8]string{"0", "0", "0", "0", "0", "0", "1", "1"}, "1", "2"),
+		)
+	if got != want {
+		t.Errorf("RenderPerQuery(1) body:\n got:\n%s\nwant:\n%s", got, want)
+	}
+	if n := strings.Count(got, "_bucket{"); n != 18 {
+		t.Errorf("%d _bucket lines at N=1, want 18 (two histograms); B's samples exist but B is not in the top-1 set", n)
+	}
+}
+
+// TestRenderPerQueryLatencyFoldsQueryID is the label-set consequence of R9.13's
+// cardinality row: cardinality.md:17 gives the histogram's labels as
+// (…,fingerprint,le) with no queryid, while :16 gives the counters
+// (…,fingerprint,queryid).
+//
+// The case that shows it is one fingerprint in two databases. pg_stat_statements
+// gives each (query, datname, usename) its own queryid, so one statement run in
+// appdb and in appdb2 is one fingerprint and two query_source rows — and
+// perQuerySQL groups by the six columns including queryid, so the counters export
+// two series. perQueryLatencySQL groups by the five-tuple and its JOIN omits
+// datname, so both rows' samples merge into one histogram.
+//
+// Rendering the histogram per perQuerySeries row instead — the obvious
+// implementation, since that slice is already in hand inside RenderPerQuery — would
+// emit two identical sets of _bucket/_sum/_count lines for one label set, which is
+// D20's S8 class: promtool rejects the exposition, and the value a Prometheus store
+// keeps is whichever row the scrape kept. That is why the family has its own SQL
+// rather than reusing the counters' rows.
+func TestRenderPerQueryLatencyFoldsQueryID(t *testing.T) {
+	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+	s := openMem(t, now)
+	epoch := now.Add(-720 * time.Hour)
+	at := now.Add(-time.Minute)
+
+	// One SQL, so one fingerprint, in two databases: two queryids.
+	fp := fpOfSQL(pqSQLA)
+	pqPut(t, s, pqSource("prod", "pg", "pg-1", "appdb"), at, epoch,
+		pqRow("1111111111", pqSQLA, 10, 1500, 20, 5, 3))
+	pqPut(t, s, pqSource("prod", "pg", "pg-1", "appdb2"), at, epoch,
+		pqRow("3333333333", pqSQLA, 2, 250, 4, 0, 7))
+	pqPutLatency(t, s, "prod", "pg", "pg-1", "appdb", "appuser", fp, at, pqSample{100, 1000})
+	pqPutLatency(t, s, "prod", "pg", "pg-1", "appdb2", "appuser", fp, at, pqSample{120, 2000})
+
+	got, err := s.RenderPerQuery(context.Background(), 50, "")
+	if err != nil {
+		t.Fatalf("RenderPerQuery(50): %v", err)
+	}
+
+	const hist = "pgsi_query_latencies_seconds"
+	want := pqFamily("pgsi_query_execution_time_seconds_total", pqHelpExec,
+		pqLine("pgsi_query_execution_time_seconds_total", "pg", fp, "primary", "prod", "pg-1", "1111111111", "1.5"),
+		pqLine("pgsi_query_execution_time_seconds_total", "pg", fp, "primary", "prod", "pg-1", "3333333333", "0.25")) +
+		pqFamily("pgsi_query_rows_total", pqHelpRows,
+			pqLine("pgsi_query_rows_total", "pg", fp, "primary", "prod", "pg-1", "1111111111", "20"),
+			pqLine("pgsi_query_rows_total", "pg", fp, "primary", "prod", "pg-1", "3333333333", "4")) +
+		pqFamily("pgsi_query_shared_blocks_hit_total", pqHelpHit,
+			pqLine("pgsi_query_shared_blocks_hit_total", "pg", fp, "primary", "prod", "pg-1", "1111111111", "5"),
+			pqLine("pgsi_query_shared_blocks_hit_total", "pg", fp, "primary", "prod", "pg-1", "3333333333", "0")) +
+		pqFamily("pgsi_query_shared_blocks_read_total", pqHelpRead,
+			pqLine("pgsi_query_shared_blocks_read_total", "pg", fp, "primary", "prod", "pg-1", "1111111111", "3"),
+			pqLine("pgsi_query_shared_blocks_read_total", "pg", fp, "primary", "prod", "pg-1", "3333333333", "7")) +
+		pqHistFamily(hist, pqHelpLatency,
+			pqHistSeries(hist, "pg", fp, "primary", "prod", "pg-1",
+				[8]string{"0", "0", "0", "0", "0", "1", "2", "2"}, "2", "3"),
+		)
+	if got != want {
+		t.Errorf("RenderPerQuery(50) body:\n got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// The two counts are asserted apart from the string so a future edit that makes
+	// the golden agree with the render by copying it still has to pass them:
+	//
+	//   * nine _bucket lines — one histogram. Two (one per counter series) would be
+	//     eighteen, and promtool rejects the duplicate label set they produce.
+	//   * eight queryid= — four families x two counter series, and zero on the
+	//     histogram's twenty-two lines. A histogram rendered from the counters'
+	//     label set would put the string on the bucket lines too and give thirty.
+	if n := strings.Count(got, "_bucket{"); n != 9 {
+		t.Errorf("%d _bucket lines, want 9 (one histogram): two queryid rows share a fingerprint, and the histogram has no queryid label to tell them apart", n)
+	}
+	if n := strings.Count(got, "queryid="); n != 8 {
+		t.Errorf("%d queryid labels, want 8 (four families x two counter series): the histogram's 22 lines must carry none (cardinality.md:17)", n)
+	}
+}

@@ -56,6 +56,9 @@ func TestTerminateFixtureIsCanonical(t *testing.T) {
 //	                   formats the pair instead of the API choosing a separator.
 //	backendType      — R4.6's requirement, not R4.1's column list.
 //	queryid          — R4.7's link to the query detail, for the row R4.1 lists.
+//	fingerprint      — R4.7's other half: the address that link points at, which
+//	                   is not derivable from queryid (R3.4) and so has to be its
+//	                   own field. See sessions.go's docblock for the join.
 //	unknownWaitEvent — R4.3's per-row validation verdict.
 //	sourceTime       — R4.8's second clock reading, the one that makes the three
 //	                   durations checkable instead of tautological.
@@ -69,7 +72,8 @@ func TestR41ColumnSetIsComplete(t *testing.T) {
 
 		// Named by R4.3/R4.6/R4.7/R4.8 rather than by R4.1's sentence, each with a
 		// requirement id behind it and each asserted so a deletion names a rule.
-		"clientPort", "backendType", "queryid", "unknownWaitEvent", "sourceTime",
+		"clientPort", "backendType", "queryid", "fingerprint", "unknownWaitEvent",
+		"sourceTime",
 
 		// R4.4's edge list, which is the field R10.8's row expansion reads before
 		// it asks for a chain.
@@ -187,7 +191,7 @@ func TestBlockingChainsMatchRowEdges(t *testing.T) {
 // that is not `dto.Envelope[T]`.
 //
 // R8.4 states the envelope once as a generic, and this route is the one list
-// endpoint that cannot use it (sessions.go:196 gives the reason: R4.1 asks for a
+// endpoint that cannot use it (sessions.go:246 gives the reason: R4.1 asks for a
 // scorecard above the table and the generic has exactly two fields). The rule
 // still applies, so the assertion is that the four keys are the generic's two
 // plus R4.1's two — `data` and `meta` present and typed as the generic's are, so

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // CollectorSettings is §3.3's name for this collector, and the `collector` label
@@ -153,13 +153,13 @@ func NewSettingsCollector(opener SQLOpener, cfg SQLConfig) *SettingsCollector {
 		Name:     CollectorSettings,
 		Interval: SettingsInterval,
 		Source:   SourceSQL,
-		// CostCheap rather than CostStandard: pg_settings returns a few hundred
-		// rows, but at §3.3's 15-minute interval the work per hour is a fraction of
-		// the database collector's, and CostClass's cheap/standard split is about
-		// what the instance does per round and how often it does it. The N extension
-		// probes S119 adds are one catalogue SELECT each, so they move the round from
-		// three queries to N+2 without moving the class.
-		Cost:      CostCheap,
+		// CostStandard, the class the R2.1 ruling at `requirements.md:78` files this
+		// collector in by name. The comment here argued for CostCheap on hourly
+		// volume — a few hundred rows every 15 minutes is a fraction of database.go's
+		// work — but cheap/standard is a source test, not a volume one: cheap costs no
+		// SQL round-trip at all, and the Source field at
+		// `internal/collector/settings.go:155` is SourceSQL. A3's S249 rules it.
+		Cost:      CostStandard,
 		AppliesTo: AppliesToViews(allSettingsViews...),
 		// Timeout unset: R2.1's 10 s default, for the reason database.go gives —
 		// the round timeout is a hang guard and R2.7's statement_timeout is the
@@ -473,7 +473,7 @@ func (c *SettingsCollector) project(v pgversion.View, major int) (Projection, er
 // skips it in the fan-out loop because the transaction that ran this query *is* that
 // database's and already probed it.
 func probedDatabases(rows []Row) []string {
-	var out []string
+	out := make([]string, 0, len(rows))
 	for _, row := range rows {
 		name, ok := row.Get("datname")
 		if !ok || name == "" {

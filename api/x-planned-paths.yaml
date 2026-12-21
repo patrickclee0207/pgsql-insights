@@ -19,7 +19,7 @@
 # one that enumerates the route, with the other named in the entry's own comment.
 # Two keys exist today, `x-planned-paths:` at :56 and `r8.2-catalogue:` at :145 — one
 # container and one requirement — and the four requirement keys that used to be here
-# are retirement notes, not keys: r4.5-actions (:156), r8.3-promql-pair (:178), and
+# are retirement notes, not keys: r4.5-actions (:150), r8.3-promql-pair (:172), and
 # r8.11-batched-series and r8.7-debug at the foot of the file. That closes the
 # spelling: `planned_r8_2:`, `R8.2:` and a bare `catalogue:` are all unavailable,
 # because a key named for a page rather than a requirement is how one route ends up
@@ -30,7 +30,7 @@
 # `GET /api/v1/poolers` is a failure rather than a style choice (measured on a copy
 # of the generated document: adding that one line under r8.2-catalogue exits 1 with
 # `'GET /api/v1/poolers' is not a route path`). Set membership is the whole claim; a
-# status field is what rots, so the ten entries carry their requirement ids in
+# status field is what rots, so the four entries carry their requirement ids in
 # trailing comments and nothing that can disagree with the code.
 #
 # The assertion, and what enforces it. Per requirement key: that key's entries plus
@@ -123,7 +123,7 @@ x-planned-paths:
   # deletes the entry rather than marking it, same rule as the five above. The
   # handler is the last piece of the route set that already existed: dto.TagView and
   # dto.TagDigest (dto/queries.go), testdata/api/tags.json (which
-  # web/src/api/fixtures.ts:115 has imported as Envelope<TagView> since the fixture
+  # web/src/api/fixtures.ts:117 has imported as Envelope<TagView> since the fixture
   # landed), and internal/store/rollups.go's Tags — whose header predicted this
   # route's signature and whose `var _ api.TagsSource = (*Store)(nil)` assertion
   # lands in the same commit as the interface it names, for the reason that header
@@ -142,17 +142,62 @@ x-planned-paths:
   # discovery inventory and dto.PoolerView already existed for R8.2's reuse: the
   # handler half was the only thing missing, and a list route and its detail route
   # that share one source cannot be staged apart.
+  #
+  # /api/v1/insights/wait-events (R4.3, R10.9) is the next entry on this list to be
+  # written: internal/api/wait_events.go implements it and server.go registers it, so
+  # this commit deletes the entry rather than marking it, same rule as the notes above.
+  # The count moves with it — the four entries that were here are now three,
+  # recommendations, explain and search — which is the tags note's "twelve entries
+  # remained" chain continued: twelve at the tags commit, ten after the poolers pair,
+  # four at the commit before this one (the six between those two — databases, users,
+  # client-addresses, /insights/system, /api/v1/insights/system/{metric} and events —
+  # had their entries deleted by their promotion commits without notes of their own),
+  # and three now.
+  #
+  # The route's own argument is on internal/api/wait_events.go and on its entry in
+  # openapi_annotations.go: A3's ruling on the R4.3 row that the rollup is not a
+  # metric family, so it is a REST route and not an internal/metrics export; and the
+  # `meta.total` divergence the DTO's field comment promises and R4.1's top-50 cut
+  # makes unkeepable above 50 backends, which the handler documents rather than
+  # papers over. The generator embeds this file's text in api/openapi.yaml, so the
+  # deletion and the new `paths` entry are one `make openapi` output — one more reason
+  # the handler, the server.go registration and the annotation entry are one commit.
+  #
+  # /api/v1/search (R8.2's `?q=`, and R10.17's global search / ⌘K palette) is the
+  # next entry on this list to be written: internal/api/search.go implements it and
+  # server.go registers it, so this commit deletes the entry rather than marking it,
+  # same rule as the notes above. The count moves from three to two —
+  # recommendations and explain — and search was the first of those three that could
+  # be written now: recommendations is gated on R7.1 (a Post-0.1 requirement),
+  # explain on an ExplainSource plus the `--allow-analyze-write` gate, and search's
+  # only blocker was A4's R10.17 palette, which landed at 0f1beed and defines the
+  # query contract this handler now serves over HTTP. The route's own argument — why
+  # the body is the four existing envelope types rather than a `SearchResult` row,
+  # and why there is no `SearchSource` interface — is on internal/api/search.go and
+  # on its entry in openapi_annotations.go.
+  #
+  # /api/v1/explain (R8.2's catalogue entry, R3.10's requirement) is the next entry on
+  # this list to be written: internal/api/explain.go implements it and server.go
+  # registers it, so this commit deletes the entry rather than marking it, same rule as
+  # the notes above. The count moves from two to one — recommendations remains, and it
+  # is now the only entry left, because it is the only one still gated on R7.1, a
+  # Post-0.1 requirement. explain was the second of the three the search note above
+  # named as blocked: its blocker was an ExplainSource plus the
+  # `--allow-analyze-write` gate, and both landed in A1's `2b8cf35` — the Config field
+  # at internal/api/server.go:233 and the flag at internal/api/server.go:130 — which is
+  # what made the route writable without inventing a source on the way past it.
+  # The route's own argument is on internal/api/explain.go and on its entry in
+  # openapi_annotations.go: why an unwired source answers 503 here and 404 on the two
+  # keyed query routes, why `analyze` is a query parameter rather than a second path,
+  # and why the SELECT half of R3.10's rule is the source's answer mapped by the
+  # handler rather than a fact the handler can read off the URL.
+  #
+  # The generator embeds this file's text in api/openapi.yaml, so the deletion and the
+  # new `paths` entry are one `make openapi` output — the same reason the search note
+  # gives for keeping the handler, the server.go registration and the annotation entry
+  # in one commit, and the reason this deletion is not a follow-up.
   r8.2-catalogue:
-    - /api/v1/insights/wait-events          # R4.3, R10.9 (was: R4, R10.7)
-    - /api/v1/insights/databases            # R3.7, R10.3 (was: R10.8)
-    - /api/v1/insights/users                # R3.7, R10.3 (was: R10.9)
-    - /api/v1/insights/client-addresses     # R3.7, R6.4, R10.3 (was: R6, R10.12)
-    - /api/v1/insights/system               # R5, R10.10 (was: R5, R10.13)
-    - /api/v1/insights/system/{metric}      # R8.2, R10.10 (was: R8.2, R10.13)
     - /api/v1/insights/recommendations      # R8.2
-    - /api/v1/events                        # R8.2
-    - /api/v1/explain                       # R8.2
-    - /api/v1/search                        # R8.2 (?q=)
   # r4.5-actions was the second live key, and it existed because R8.2's catalogue is
   # not the whole route set: R4.5 (requirements.md:330) names
   # `POST /api/v1/sessions/{pid}/terminate` — `pg_terminate_backend(pid)`, behind

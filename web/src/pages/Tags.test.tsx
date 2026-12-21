@@ -27,14 +27,14 @@
  * belong to until `useTags` exists.
  *
  * Rendered directly, not through `<App>` even though the shell mounts this page
- * now (`routes.ts:263`'s `component: TagsPage`, A4's `843986b`): the mount is
+ * now (`routes.ts:265`'s `component: TagsPage`, A4's `843986b`): the mount is
  * `routes.test.tsx`'s to assert, and `PageProps<T>` exists precisely so a page
  * test can pass the props the shell will without routing to it.
  */
 
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { isValidElement, type ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ClientConfig, TagsParams } from "../api/client";
 import { FIXTURE_TAGS } from "../api/fixtures";
@@ -59,7 +59,7 @@ const CLUSTER_ID = "open-webui/open-webui-pg";
 /** The unstubbed fetch, so the http-arm suite below can put it back. */
 const realFetch = globalThis.fetch;
 
-/** The URL this page is mounted from: `routes.ts:257-267`'s
+/** The URL this page is mounted from: `routes.ts:259-269`'s
  *  `/c/:ns/:name/tags`, which is `scope: "cluster"` with no other params. */
 const URL_STATE: UrlState = { ...DEFAULT_STATE, page: "tags", cluster: CLUSTER_ID };
 
@@ -70,6 +70,29 @@ const URL_STATE: UrlState = { ...DEFAULT_STATE, page: "tags", cluster: CLUSTER_I
 const TAG_FULL_COMMENT = FIXTURE_TAGS.data[0]!; // openwebui — every (b) dimension
 const TAG_NO_COMMENT = FIXTURE_TAGS.data[1]!; // gateway — the (a) dimensions only
 const TAG_PARTIAL = FIXTURE_TAGS.data[2]!; // cookbook — action + route, no controller
+
+/** Every render starts from the documented default column set.
+ *
+ *  `useColumnVisibility` (`web/src/components/ColumnMenu.tsx:248`) reads a persisted
+ *  selection from `browserStorage()` (`web/src/components/ThemeToggle.tsx:61`) before
+ *  it falls back to `DEFAULTS.tags` (`ColumnMenu.tsx:136`), and any test that
+ *  drives the ColumnMenu writes one. Without this clear, a test renders whatever
+ *  the previous test left in storage — which is why the R10.18 windowing case
+ *  below saw ten columns while the page's documented default is eight. The
+ *  storage is only live where `globalThis.localStorage` resolves to a working
+ *  store, so the suite's result was a property of the runner's node, not of the
+ *  code under test: `.github/workflows/ci.yml:164`'s node 22 has jsdom's
+ *  per-file storage and fails, a node whose global throws (the state
+ *  `ThemeToggle.tsx:61` documents) has none and passes.
+ */
+beforeEach(() => {
+  try {
+    globalThis.localStorage?.clear();
+  } catch {
+    // Accessing the property itself threw: storage is absent, so there is no
+    // persisted selection to leak. Same fallback as `browserStorage()` (:61).
+  }
+});
 
 function renderPage(overrides: Partial<TagsPageProps> = {}) {
   const onPatch = vi.fn();
@@ -96,7 +119,7 @@ describe("TagsPage — the table (R10.3's ninth page)", () => {
   it("renders the shell for a cluster URL", () => {
     const { container } = renderPage();
     expect(container.querySelector('[data-page="tags"]')).not.toBeNull();
-    // The exact `routes.ts:259` title, which `routes.test.tsx:53-68`'s
+    // The exact `routes.ts:261` title, which `routes.test.tsx:53-68`'s
     // `R10_3_TITLES` asserts for the nav and this asserts for the page.
     expect(screen.getByRole("heading", { level: 1, name: "Tags" })).toBeInTheDocument();
     expect(screen.getByTestId("tags-table")).toBeInTheDocument();
@@ -146,7 +169,7 @@ describe("TagsPage — the table (R10.3's ninth page)", () => {
       ).toBe(true);
     }
     // And the column list is the type's field list, which is the one count
-    // `client.ts:467-476`'s docblock states as a number ("all eighteen of
+    // `client.ts:515`'s docblock states as a number ("all eighteen of
     // TagView's json tags") and so the one a rename can silently break.
     expect(TAG_COLUMNS).toHaveLength(18);
     expect(new Set(TAG_COLUMNS.map((c) => c.key)).size).toBe(18);
@@ -218,9 +241,9 @@ describe("TagsPage — R3.12's dimensions (the fixture's three cases)", () => {
   });
 
   it("renders the tag hash in full", () => {
-    // 64 lowercase hex (`types.ts:641-644`), and R8.2's path key. This cell is
+    // 64 lowercase hex (`types.ts:660`), and R8.2's path key. This cell is
     // the one the page returns as an element rather than a string —
-    // `<span className="num trunc" title={…}>` (`web/src/pages/Tags.tsx:432-439`) — so the
+    // `<span className="num trunc" title={…}>` (`web/src/pages/Tags.tsx:460-467`) — so the
     // assertion reads the element's props instead of a formatted string, which
     // is also the only way to prove the `title` and the visible text are the same
     // value and that no page-invented shortening sits between them.
@@ -239,7 +262,7 @@ describe("TagsPage — R3.12's dimensions (the fixture's three cases)", () => {
 describe("TagsPage — R3.7's rollup cells", () => {
   it("formats every load column the way the query table does", () => {
     // The gateway row, so the numbers are the fixture's and not invented here.
-    // The two percentage columns are percentages (`LoadColumns`, types.ts:430-433);
+    // The two percentage columns are percentages (`LoadColumns`, types.ts:448);
     // the four ms columns are durations; `avgRowsReturned` is a mean over an
     // R3.3 delta and so keeps one decimal — the fixture's `14` renders "14.0",
     // which is `formatNumber(value, 1)`'s rule and `QueryTable.textCell`'s.
@@ -278,7 +301,7 @@ describe("TagsPage — the header", () => {
   });
 
   it("offers the five R10.15 presets and patches the URL on change", () => {
-    // The route takes `from`/`to` (`client.ts:467-476`), so the window is part
+    // The route takes `from`/`to` (`client.ts:515`), so the window is part
     // of what this page asks for; changing it patches the URL, which re-derives
     // the params, which refetches — the chain `Queries.tsx`'s header drives.
     const { onPatch } = renderPage();
@@ -316,12 +339,12 @@ describe("TagsPage — R10.12's named states", () => {
   });
 
   it("renders the contract fixture while the first fetch is in flight", () => {
-    // `?delay=` exists (`client.ts:112-115`) so R16.7 can hold a page in its
+    // `?delay=` exists (`client.ts:116-119`) so R16.7 can hold a page in its
     // pre-response frame. With no `fixtureOverride` and a slow client, the
     // payload on screen is `props.fixtureOverride ?? data.tags ?? FIXTURE_TAGS`
-    // (`web/src/pages/Tags.tsx:198`), so the frame is the contract fixture and
+    // (`web/src/pages/Tags.tsx:199`), so the frame is the contract fixture and
     // `deriveTagsPanelState`'s `tags === null → "loading"` arm is unreachable
-    // from the page — the same shape `web/src/pages/ActiveQueries.tsx:159` has, and why
+    // from the page — the same shape `web/src/pages/ActiveQueries.tsx:160` has, and why
     // `ActiveQueries.test.tsx` has no loading case either. Asserting the
     // fallback is the honest version of "the loading state": a page never blanks
     // while a fetch is in flight, and the arm that would blank it is the one the
@@ -347,7 +370,7 @@ describe("TagsPage — R10.12's named states", () => {
     expect(panel).not.toBeNull();
     expect(panel?.textContent).toContain("pg_stat_statements is not installed");
     // The prop the page passes is `params.cluster` — the name half of the pair,
-    // not the `namespace/name` string the URL carries (`web/src/pages/Tags.tsx:246`) — so that
+    // not the `namespace/name` string the URL carries (`web/src/pages/Tags.tsx:259`) — so that
     // is what the screen names, and asserting the full pair would fail.
     expect(panel?.textContent).toContain("open-webui-pg");
     // R3.15's four steps, from the shared component rather than a copy.
@@ -409,7 +432,7 @@ describe("TagsPage — R10.12's named states", () => {
 
 describe("TagsPage — a URL that names no cluster", () => {
   it("renders the no-cluster frame instead of the page", () => {
-    // `routes.ts:257-267` is `scope: "cluster"`; the route takes a
+    // `routes.ts:259-269` is `scope: "cluster"`; the route takes a
     // namespace/cluster pair, so there is no fleet-wide form to fall back to.
     const { container, onPatch } = renderPage({
       state: { ...DEFAULT_STATE, page: "tags" },
@@ -608,7 +631,7 @@ describe("useTagsFetch — the R10.22 envelope (S96/S97)", () => {
 
   it("holds the rows and flags refreshing when the same subject refetches", async () => {
     // The other half of the key. The caller memoises `params` with
-    // `useMemo(..., [state])` (`web/src/pages/Tags.tsx:187`), so patching any *other* URL
+    // `useMemo(..., [state])` (`web/src/pages/Tags.tsx:188`), so patching any *other* URL
     // param hands over a new object for the same cluster; that must refetch
     // without blanking the table.
     const held = holdFetch();

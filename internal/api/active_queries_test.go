@@ -46,8 +46,8 @@ import (
 	"testing"
 	"time"
 
-	openapi "github.com/frankellis/pgsql-insights/api"
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	openapi "github.com/syst-m/pgsql-insights/api"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // activeQueriesFixturePath is R4.1's fixture at the location R16.8 fixes
@@ -85,11 +85,13 @@ type stubActiveQueries struct {
 	called        int
 	lastNamespace string
 	lastCluster   string
+	lastQuery     ListQuery
 }
 
-func (st *stubActiveQueries) ActiveQueries(_ context.Context, namespace, cluster string) (dto.ActiveQueriesResponse, error) {
+func (st *stubActiveQueries) ActiveQueries(_ context.Context, namespace, cluster string, q ListQuery) (dto.ActiveQueriesResponse, error) {
 	st.called++
 	st.lastNamespace, st.lastCluster = namespace, cluster
+	st.lastQuery = q
 	return st.resp, st.err
 }
 

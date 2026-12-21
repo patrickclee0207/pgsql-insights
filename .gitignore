@@ -13,6 +13,13 @@ dist/
 # and similar one-off probes). One ignored dir rather than a new dotdir per
 # investigation, so a broad `git add` can never sweep one into a commit.
 tmp/
+# The Agent tool's `isolation: "worktree"` checkouts (`.claude/worktrees/agent-<id>`).
+# `.claude/` itself is tracked — the six agent definitions and both skills are committed
+# — so the directory cannot be ignored whole, and these are the residue every spawned
+# slot leaves in the shared checkout. Same class as `tmp/` above: without this line a
+# slot that commits in place sweeps a nested checkout into its own index, which is
+# A3's S341 (a one-file subject carrying eleven paths) in its cheapest form.
+.claude/worktrees/
 # ...except the web bundle, which IS committed: R11.4 reports its size as a
 # number of its own, and go:embed (web/embed.go) needs it so `go build` works
 # on a machine with no node toolchain.

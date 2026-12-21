@@ -123,6 +123,12 @@ type setting struct {
 // grouped by requirement (auth together, CORS together, kube together) and the
 // dump is meant to be read by a human who just read the flag set. The resolver
 // does not depend on it; TestTableCoversEveryFlag does the set comparison.
+//
+// The last two rows are the exception worth naming: --cluster and --dry-run are
+// R3.15's enable flags (`requirements.md:322`), declared on serve's set because
+// newServeFlags is the binary's only declaration site and therefore required here
+// by TestTableCoversEveryFlag, but read by nothing in runServe. The dump prints
+// them for `pgsi serve` because the table covers the flag set, not the code path.
 var settings = []setting{
 	// R8.7 — the listener; R13.8 — the drain budget.
 	{Flag: "listen", Req: "R8.7"},
@@ -146,6 +152,8 @@ var settings = []setting{
 
 	// R8.3 — the PromQL pair's upstream.
 	{Flag: "prometheus-url", Req: "R8.3"},
+	// R5.3's tier 2 — the metrics.k8s.io endpoint the system pair falls back to.
+	{Flag: "metrics-api-url", Req: "R5.3"},
 
 	// R13.7 — logging. log-field is the one NoEnv row (see the field's doc).
 	{Flag: "log-level", Req: "R13.7"},
@@ -189,6 +197,15 @@ var settings = []setting{
 	{Flag: "max-concurrent-http-scrapes", Req: "R2.9"},
 	{Flag: "scheduler-queue-depth", Req: "R2.9"},
 
+	// R2.7 — the SQL collectors' statement_timeout. One row because R2.7 spells
+	// one value; the value's other half is internal/collector/sql.go:49's
+	// DefaultStatementTimeout constant, which is what this flag's 0 selects, and
+	// the pgxopener applies it as `SET LOCAL` inside every transaction it begins
+	// (pgxopener.go:449). It sits here because the table's order follows
+	// newServeFlags' declaration order and the flag is declared after the R2.9
+	// block, and TestTableCoversEveryFlag is what keeps the two lists together.
+	{Flag: "statement-timeout", Req: "R2.7"},
+
 	// R2.3 — the collector disable list. requirements.md:294 names two flags and
 	// this is the one with a static name. --interval.<collector>= is the other and
 	// is deliberately not a row here: the table lists flags the FlagSet declares,
@@ -198,6 +215,12 @@ var settings = []setting{
 	// one has nothing to hang on. It sits between R2.9's three and R11.6's because
 	// that is where newServeFlags declares it.
 	{Flag: "disable-collector", Req: "R2.3"},
+
+	// R5.10 — the pod log source. requirements.md:134 spells the flag, its
+	// off|pods-log value set and its default, and it sits here because the table's
+	// order follows newServeFlags' declaration order and the flag is declared
+	// directly after R2.3's.
+	{Flag: "log-source", Req: "R5.10"},
 
 	// R11.6 — the store profile. requirements.md:219 is the only place the spec
 	// spells the flag (`--store=memory`), in §3.4's Alternative row whose
@@ -220,6 +243,24 @@ var settings = []setting{
 	// TestTableCoversEveryFlag is the seam that keeps the two lists from parting.
 	{Flag: "record-client-address", Req: "R3.13"},
 	{Flag: "application-tag-source", Req: "R3.13"},
+
+	// R3.10 — the EXPLAIN ANALYZE gate. requirements.md:101 names the flag in the
+	// sentence that rules the behaviour ("EXPLAIN ANALYZE is **never** run
+	// automatically (it executes the statement); it is available on explicit user
+	// request, and only for `SELECT`s unless --allow-analyze-write=true"), and it
+	// is the only place in the spec the setting appears, so this row is the
+	// setting's only carrier on the CLI side and api.Config.AllowAnalyzeWrite is
+	// its reader on the API side. It sits here because the table's order follows
+	// newServeFlags' declaration order and the flag is declared directly after
+	// R3.13's pair.
+	{Flag: "allow-analyze-write", Req: "R3.10"},
+
+	// R12.8 — the action gate whose value api.Config.Actions now holds
+	// (`internal/api/server.go:127`), and R3.15's two enable flags, which are here
+	// for the reason the docblock above gives.
+	{Flag: "allow-actions", Req: "R12.8"},
+	{Flag: "cluster", Req: "R3.15"},
+	{Flag: "dry-run", Req: "R3.15"},
 }
 
 // EnvVar is R11.8's `PGSI_*` naming rule, stated as a function rather than as

@@ -13,11 +13,18 @@ import { describe, expect, it } from "vitest";
 import { App } from "./App";
 import {
   FIXTURE_ACTIVE_QUERIES,
+  FIXTURE_CLIENT_ADDRESSES,
+  FIXTURE_DATABASES,
+  FIXTURE_EVENTS,
   FIXTURE_FLEET,
+  FIXTURE_POOLERS,
   FIXTURE_QUERY_DETAIL,
   FIXTURE_QUERIES,
   FIXTURE_TAGS,
+  FIXTURE_USERS,
 } from "./api/fixtures";
+import { FIXTURE_ALERTS } from "./pages/Alerts";
+import { FULL_SYSTEM_ENVELOPE } from "./pages/SystemInsights";
 import {
   ROUTES,
   ROUTE_BY_PAGE,
@@ -66,6 +73,15 @@ const R10_3_TITLES = [
   "Events Timeline",
 ];
 
+/** R10.26's Alerts page. R10.3's list (requirements.md:200) does not name it —
+ *  the requirement is its own row (requirements.md:223) and its own phase (6a) —
+ *  but `routes.ts` is the single registration point for every page, so it is
+ *  here too, after R10.3's fourteen. It is kept in its own list rather than
+ *  folded into `R10_3_PAGES`, which is verbatim R10.3 and would then misreport
+ *  what that requirement names. */
+const R10_26_PAGES: readonly Page[] = ["alerts"];
+const R10_26_TITLES = ["Alerts"];
+
 const CLUSTER = "freeidp/freeidp-pg";
 
 /** Every implemented route: the URL it mounts at, the payload it takes, and the
@@ -111,9 +127,39 @@ const IMPLEMENTED: ReadonlyArray<{ page: Page; location: string; fixture: unknow
     fixture: FIXTURE_ACTIVE_QUERIES,
     heading: "Active Queries",
   },
+  // R10.9's wait-events page, mounted by the `component:` flip that followed
+  // `be7f042`. Its props are `PageProps<ActiveQueriesResponse>` and the fixture
+  // is the same `testdata/api/active-queries.json` the chart's suite groups.
+  {
+    page: "wait-events",
+    location: `/c/${CLUSTER}/wait-events`,
+    fixture: FIXTURE_ACTIVE_QUERIES,
+    heading: "Wait Events",
+  },
+  // R3.7's by-database rollup, mounted by the `web/src/routes.ts:261` `component:` flip
+  // that followed `9b1c6fa` (A4's three `dimensions.go` fetchers). Its props are
+  // `DatabasesPageProps` (`Databases.tsx:105`) --
+  // `PageProps<Envelope<DatabaseView>>` plus an optional `extensionInstalled`,
+  // documented as defaulting to *unknown* -- so the entry carries the envelope and
+  // leaves the prop unset, the shape every other cluster-scoped entry here uses.
+  {
+    page: "databases",
+    location: `/c/${CLUSTER}/databases`,
+    fixture: FIXTURE_DATABASES,
+    heading: "Databases",
+  },
+  // R3.7's by-user rollup, from the same flip. `UsersPageProps`
+  // (`Users.tsx:84`) is `PageProps<Envelope<UserView>>` plus the same optional
+  // presence prop.
+  {
+    page: "users",
+    location: `/c/${CLUSTER}/users`,
+    fixture: FIXTURE_USERS,
+    heading: "Users",
+  },
   // R10.3's tags page, mounted by the `component:` flip that followed
   // `0c8f53e`. Its props are `PageProps<Envelope<TagView>>` plus an optional
-  // `extensionInstalled` (`Tags.tsx:162`), whose own docblock documents the
+  // `extensionInstalled` (`Tags.tsx:177`), whose own docblock documents the
   // default as *unknown*, so the entry carries the envelope and leaves the
   // prop unset — the shape every other cluster-scoped entry here uses.
   {
@@ -121,6 +167,63 @@ const IMPLEMENTED: ReadonlyArray<{ page: Page; location: string; fixture: unknow
     location: `/c/${CLUSTER}/tags`,
     fixture: FIXTURE_TAGS,
     heading: "Tags",
+  },
+  // R3.7's by-client-address rollup, from the same flip as the databases and users
+  // entries. `ClientAddressesPageProps` (`ClientAddresses.tsx:103`) is
+  // `PageProps<Envelope<ClientAddressView>>` plus the same optional presence prop.
+  {
+    page: "client-addresses",
+    location: `/c/${CLUSTER}/client-addresses`,
+    fixture: FIXTURE_CLIENT_ADDRESSES,
+    heading: "Client Addresses",
+  },
+  // R10.10's system page, mounted by the `web/src/routes.ts:305` `component:` flip that
+  // followed `ca0915b`. Its props are `SystemInsightsPageProps`
+  // (`SystemInsights.tsx:374`) -- `PageProps<Envelope<SystemGroupView>>` -- so
+  // the payload is the page's own exported envelope rather than FIXTURE_FLEET;
+  // the page reads it as `props.fixtureOverride` at `SystemInsights.tsx:418`.
+  {
+    page: "system",
+    location: `/c/${CLUSTER}/system`,
+    fixture: FULL_SYSTEM_ENVELOPE,
+    heading: "System Insights",
+  },
+  // R10.11's pooler page, mounted by the `web/src/routes.ts:316` `component:` flip that
+  // shipped this page. `PoolersPageProps` (`Poolers.tsx:274`) is
+  // `PageProps<Envelope<PoolerView>>` plus an optional `metricsOverride`
+  // (`Poolers.tsx:285`) — the route's two legs (the pooler list and R8.3's
+  // system-metrics query) have two payload types, so `fixtureOverride` carries
+  // the envelope and `metricsOverride` would carry the `PromQLQueryResponse`.
+  // With it unset the page reads the fetched metrics and renders the charts the
+  // same way it does when the fetch answers for any other page.
+  {
+    page: "poolers",
+    location: `/c/${CLUSTER}/poolers`,
+    fixture: FIXTURE_POOLERS,
+    heading: "Poolers",
+  },
+  // R5.9's events timeline, mounted by the `web/src/routes.ts:338` `component:`
+  // flip that shipped it. `EventsTimelinePageProps`
+  // (`EventsTimeline.tsx:276`) is `PageProps<Envelope<EventView>>` plus an
+  // optional `sourceConfigured` — the payload cannot say whether the events
+  // sources are configured, so R5.10's `not configured` needs a prop, exactly as
+  // `Databases.tsx:105`'s `extensionInstalled` does two entries above. The entry
+  // leaves it unset, which is *unknown* and renders the plain empty.
+  {
+    page: "events",
+    location: `/c/${CLUSTER}/events`,
+    fixture: FIXTURE_EVENTS,
+    heading: "Events Timeline",
+  },
+  // R10.26's alerts surface. Its payload is `AlertsResponse`
+  // (`Alerts.tsx:294`), not an `Envelope` — `PromQLQueryResponse` has no `meta`
+  // to wrap — so the entry carries the page's own derived fixture, the same
+  // pattern the `system` entry two above uses for `FULL_SYSTEM_ENVELOPE`.
+  {
+    page: "alerts",
+    location: `/c/${CLUSTER}/alerts`,
+    fixture: FIXTURE_ALERTS,
+    heading: "Alerts",
   },
 ];
 
@@ -132,9 +235,9 @@ const FIXTURE_BY_PAGE: Partial<Record<Page, unknown>> = Object.fromEntries(
 );
 
 describe("the route table", () => {
-  it("has exactly the fourteen pages R10.3 names, with their titles", () => {
-    expect(ROUTES.map((r) => r.page)).toEqual([...R10_3_PAGES]);
-    expect(ROUTES.map((r) => r.title)).toEqual(R10_3_TITLES);
+  it("has R10.3's fourteen pages plus R10.26's Alerts, with their titles", () => {
+    expect(ROUTES.map((r) => r.page)).toEqual([...R10_3_PAGES, ...R10_26_PAGES]);
+    expect(ROUTES.map((r) => r.title)).toEqual([...R10_3_TITLES, ...R10_26_TITLES]);
   });
 
   it("gives every page a unique id and a unique path", () => {
@@ -291,6 +394,7 @@ describe("navFor", () => {
       "poolers",
       "recommendations",
       "events",
+      "alerts",
     ]);
     // Query Detail is reachable by selecting a row, never from the nav.
     expect(nav.some((r) => r.page === "query-detail")).toBe(false);

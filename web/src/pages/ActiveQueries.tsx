@@ -1,16 +1,16 @@
 /* The Active Queries page (R10.8).
  *
- * R10.8's sentence (`requirements.md:421`) names four things and this file owns
+ * R10.8's sentence (`19eb117:requirements.md:421`) names four things and this file owns
  * all four: the **live table** (R4.1), the **15 s auto-refresh indicator**,
  * **row expansion to the blocking chain**, and the **Terminate action behind
- * the R4.5 gate**. The route entry is `routes.ts:212-222` (`page: "active"`,
+ * the R4.5 gate**. The route entry is `routes.ts:215-225` (`page: "active"`,
  * `requirement: "R10.8"`, `endpoint: "GET /api/v1/active-queries"`,
  * `path: "/c/:ns/:name/active"`, `inNav: true`); its `component:` was flipped
  * from `null` to this file by A4 in `a5e5be0`, the other half of the pair.
  *
  * ── why the blocking chain is in this file and not in a `BlockingChains.tsx` ─
  *
- * R4.2's chain is R10.8's third clause, and `api/types.ts:806-808` says where
+ * R4.2's chain is R10.8's third clause, and `api/types.ts:886` says where
  * it renders: "R10.8 renders it as the row expansion of the Active Queries
  * table". A chain is not a section of the page, it is a row opened — so it is
  * `ChainRows` below, inside this file, and there is no sibling component file
@@ -34,7 +34,7 @@
  * (`transactionDurationSeconds`, `backendType`) rather than with a button.
  *
  * The legal values are the Go side's two constants, not a local union:
- * `active_queries.go:89` `ActionNameTerminate = "terminate"` and `:97`
+ * `actions.go:47` `ActionNameTerminate = "terminate"` and `:54`
  * `ActionDisabled = "disabled"`. R4.1's rule for the column is that it
  * "renders disabled with a link to the R12.8 gate … so the column is never
  * silently blank", which is the whole argument for rendering a *disabled*
@@ -46,16 +46,15 @@
  *
  * R4.5 also requires the action be "confirmed", so an enabled button does not
  * fire on click — it arms a Confirm/Cancel pair (`confirmPid` below), and
- * confirming fires the mutation: `terminateSession` (`client.ts:602`,
+ * confirming fires the mutation: `terminateSession` (`client.ts:684`,
  * A4's `efdabb3`). That signature is this paragraph written in the type system:
  * `confirm` is the literal `"true"`, so a caller that has not shown the dialog
- * cannot spell the argument and the button cannot fire without the step. The
- * response is not rendered. The fixture arm answers with its own pid (48213)
- * whatever was asked — the same property the other param-taking fetchers have —
- * so the page re-reads the list it acted on instead of showing what came back,
- * and afterwards the row's own `action` field decides whether Terminate is
- * still there, which is R4.1's read doing the job a response echo could only
- * guess at.
+ * cannot spell the argument and the button cannot fire without the step. The response
+ * is not rendered. The fixture arm answers with its own pid (48213) whatever was
+ * asked — the same property the other param-taking fetchers have — so the page
+ * re-reads the list it acted on instead of showing what came back, and afterwards
+ * the row's own `action` field decides whether Terminate is still there, which is
+ * R4.1's read doing the job a response echo could only guess at.
  *
  * ── the 15 s indicator ─────────────────────────────────────────────────────
  *
@@ -80,6 +79,7 @@ import { buildPath, type PageProps } from "../routes";
 import { activeParamsFrom, useActiveQueries } from "../state/useActiveQueries";
 import { formatDurationMs, formatTimestamp, utcTitle, NULL_VALUE } from "../lib/format";
 import { ColumnMenu, type ColumnDef, useColumnVisibility } from "../components/ColumnMenu";
+import { ShortcutHelp, useKeyboardShortcuts } from "../components/KeyboardShortcuts";
 import { DensityToggle, ROW_HEIGHT, useVirtualWindow, type Density } from "../components/VirtualList";
 import {
   ACTIVE_COPY,
@@ -88,6 +88,7 @@ import {
   deriveActivePanelState,
   type FetchPhase,
 } from "../components/StatePanel";
+import { SessionStatusChip } from "../components/StatusGlyph";
 
 /** R10.8's interval, in ms — the number the header prints and the number the
  *  hook polls at, from one declaration. */
@@ -97,14 +98,14 @@ const POLL_MS = 15_000;
  *  measurement, for the reason `web/src/components/VirtualList.tsx:162-165`
  *  gives (a ResizeObserver's first frame is 0, which is the empty-table flash
  *  R10.22's skeleton exists to prevent) and the same value
- *  `web/src/components/QueryTable.tsx:326` defaults its `viewportHeight` prop
+ *  `web/src/components/QueryTable.tsx:330` defaults its `viewportHeight` prop
  *  to — the app's two windowed tables window against one height. */
 const VIEWPORT_HEIGHT = 640;
 
-/** `active_queries.go:89` — the only value that renders an enabled control. */
+/** `actions.go:47` — the only value that renders an enabled control. */
 const ACTION_TERMINATE = "terminate";
 
-/** The page's column set: R4.1's twenty columns as `dto/sessions_test.go:52-54`
+/** The page's column set: R4.1's nineteen columns as `dto/sessions_test.go:44-61`
  *  enumerates them (`pid`, `query`, `queryType`, `status`, the three durations,
  *  `waitEventType`, `waitEvent`, `database`, `applicationName`, `userName`,
  *  `clientAddress`, `action`, plus `clientPort`, `backendType`, `queryid`,
@@ -115,9 +116,9 @@ const ACTION_TERMINATE = "terminate";
  *  `(type, name)` pair is not in PG's own `pg_wait_events` list, which changes
  *  how the value in that cell should be read, not what sits next to it.
  *
- *  The default *visible* set is nine of the twenty (see
+ *  The default *visible* set is nine of the nineteen (see
  *  `ColumnMenu.DEFAULTS["active-queries"]`); the menu is what makes the other
- *  eleven reachable, which is R10.20's contract rather than this file's. */
+ *  ten reachable, which is R10.20's contract rather than this file's. */
 export const ACTIVE_COLUMNS: readonly ColumnDef[] = [
   { key: "pid", label: "PID" },
   { key: "query", label: "Query", required: true },
@@ -146,9 +147,9 @@ export const ACTIVE_COLUMNS: readonly ColumnDef[] = [
 export type ActiveQueriesPageProps = PageProps<ActiveQueriesResponse>;
 
 export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
-  const { state } = props;
+  const { state, onPatch } = props;
 
-  // `Fleet.tsx:45-47` verbatim in shape, for the reason every page repeats it:
+  // `Fleet.tsx:47-49` verbatim in shape, for the reason every page repeats it:
   // the page calls the hook, the prop still wins, and the contract fixture is
   // what is on screen before the first response lands. `params` is memoised
   // because `useActiveQueries.ts` puts it in `load`'s dep list — a fresh object
@@ -179,7 +180,7 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
   //     mutation never reaches the read's error state, so without this slot the
   //     only feedback for a refused terminate is a row that quietly stays.
   //   · `density` — R10.18's compact/comfortable choice, held as page state
-  //     exactly as `web/src/pages/Queries.tsx:386` holds it and passed to the
+  //     exactly as `web/src/pages/Queries.tsx:388` holds it and passed to the
   //     table the same way. The primitive owns row height, which is why a table
   //     that skips the primitive cannot offer the toggle either.
   //   · `scrollTop` — the window's other input. It has to be state:
@@ -194,6 +195,15 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
     const target = e.currentTarget as { scrollTop?: number } | null;
     if (target && typeof target.scrollTop === "number") setScrollTop(target.scrollTop);
   }, []);
+  /** R4.7's link target, in the page's own nav model — `onPatch` with the detail
+   *  page and the fingerprint as the row, the shape `Queries.tsx:463` uses, not a
+   *  URL string. One callback serves both affordances: the `queryid` cell's link
+   *  and R10.25's `Enter`, which hands back a row id (a pid here), so the row has
+   *  to be looked up before its fingerprint can be passed on. */
+  const openFingerprint = useCallback(
+    (fingerprint: string) => onPatch({ page: "query-detail", row: fingerprint }),
+    [onPatch],
+  );
   const win = useVirtualWindow({
     count: resp.data.length,
     rowHeight: ROW_HEIGHT[density],
@@ -201,11 +211,29 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
     scrollTop,
   });
 
+  // R10.25's keyboard layer. `onOpen` is R4.7's link reached by row id: the
+  // track below is pids, so the row is looked up and its `fingerprint` handed to
+  // the same callback the `queryid` cell uses — and a row the store never
+  // resolved a fingerprint for has nothing to open, which is the cell's rule
+  // written twice. What used to be here said the opposite: no `onOpen`, because a
+  // session row had no detail route and `Enter` had nothing to open. No `t`
+  // either: the route takes no window, because `pg_stat_activity` answers "what
+  // is running now". `Esc` closes the row's R4.5 confirmation, which is this
+  // page's only overlay.
+  const kb = useKeyboardShortcuts({
+    rows: resp.data.map((r) => String(r.pid)),
+    onOpen: (rowId) => {
+      const row = resp.data.find((r) => String(r.pid) === rowId);
+      if (row?.fingerprint !== undefined) openFingerprint(row.fingerprint);
+    },
+    onClose: () => setConfirmPid(null),
+  });
+
   // Every hook is above this line. `activeParamsFrom` returns `null` for a URL
   // with no cluster (or a malformed pair), and the route is `scope: "cluster"`
   // — `pg_stat_activity` is per-instance, so there is no cluster-less form of
   // this page to render. The early return has to come after the hooks, which is
-  // the rule `Fleet.tsx:64-65` states and `QueryDetail.tsx`'s no-such-query
+  // the rule `Fleet.tsx:66-67` states and `QueryDetail.tsx`'s no-such-query
   // frame follows.
   if (params === null) return <NoCluster {...props} />;
 
@@ -293,7 +321,7 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
             are mounted. The table is the page's own — `SessionRow` needs props
             the generic div renderer cannot pass — which is why this page takes
             the hook and renders its own `<table>`, the way
-            `web/src/components/QueryTable.tsx:345` does. */}
+            `web/src/components/QueryTable.tsx:349` does. */}
         <div
           className="table-wrap"
           onScroll={onScroll}
@@ -326,6 +354,7 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
                 <SessionRow
                   key={row.pid}
                   row={row}
+                  cursor={kb.cursor === String(row.pid)}
                   columns={columns.visible}
                   chain={chainFor(resp.blockingChains, row.pid)}
                   confirming={confirmPid === row.pid}
@@ -333,6 +362,7 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
                   onConfirm={() => setConfirmPid(row.pid)}
                   onCancel={() => setConfirmPid(null)}
                   onConfirmed={() => terminate(row.pid)}
+                  onOpenFingerprint={openFingerprint}
                 />
               ))}
               {win.padBottom > 0 && (
@@ -347,6 +377,8 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
           </table>
         </div>
       </section>
+
+      {kb.helpOpen && <ShortcutHelp onClose={() => kb.setHelpOpen(false)} />}
     </div>
   );
 }
@@ -356,7 +388,7 @@ export function ActiveQueriesPage(props: ActiveQueriesPageProps): ReactElement {
 /** Breadcrumb, title, the R10.21 stamp, and R10.8's auto-refresh indicator.
  *
  *  No range control: the route takes `namespace`/`cluster` and no time window
- *  (`client.ts:549-552`'s two required params), because `pg_stat_activity`
+ *  (`client.ts:631`'s two required params), because `pg_stat_activity`
  *  answers "what is running now" — a window is R10.15's question about the
  *  query store, not this route's. */
 function PageHeader({ state, resp }: { state: PageProps["state"]; resp: ActiveQueriesResponse }) {
@@ -476,6 +508,8 @@ function SessionRow({
   onConfirm,
   onCancel,
   onConfirmed,
+  onOpenFingerprint,
+  cursor = false,
 }: {
   row: SessionView;
   /** The visible column keys, in order — `useColumnVisibility`'s output, the
@@ -488,13 +522,21 @@ function SessionRow({
   onConfirm: () => void;
   onCancel: () => void;
   onConfirmed: () => void;
+  /** R4.7's link, handed straight to `cell` — the one column that can be one. */
+  onOpenFingerprint?: (fingerprint: string) => void;
+  /** R10.25's keyboard cursor, resolved by the caller to a boolean for this row. */
+  cursor?: boolean;
 }): ReactElement {
   const [open, setOpen] = useState(false);
   const expandable = chain !== null || row.blockingPids.length > 0;
 
   return (
     <>
-      <tr data-pid={row.pid}>
+      <tr
+        data-pid={row.pid}
+        data-shortcut-row={String(row.pid)}
+        aria-selected={cursor || undefined}
+      >
         <td className="expand-col">
           {expandable ? (
             <button
@@ -514,7 +556,7 @@ function SessionRow({
         </td>
         {columns.map((key) => (
           <td key={key} className={numericCol(key) ? "num" : undefined}>
-            {cell(row, key, onConfirm, terminating)}
+            {cell(row, key, onConfirm, terminating, onOpenFingerprint)}
           </td>
         ))}
       </tr>
@@ -630,6 +672,10 @@ function cell(
   onTerminate?: () => void,
   /** Passed through to `ActionCell`; every other column ignores it. */
   terminating?: boolean,
+  /** R4.7's link, threaded to the one column that can be a link and ignored by
+   *  every other one. Optional because a caller that renders cells with no nav
+   *  target gets the plain value — which is all this cell was before R4.7. */
+  onOpenFingerprint?: (fingerprint: string) => void,
 ): ReactElement | string {
   switch (key) {
     case "pid":
@@ -643,7 +689,7 @@ function cell(
     case "queryType":
       return row.queryType;
     case "status":
-      return row.status;
+      return <SessionStatusChip status={row.status} blocked={row.blockingPids.length > 0} />;
     case "sessionDurationSeconds":
       return formatDurationMs(row.sessionDurationSeconds * 1000);
     case "transactionDurationSeconds":
@@ -677,8 +723,26 @@ function cell(
       return row.clientPort;
     case "backendType":
       return row.backendType;
-    case "queryid":
-      return row.queryid ?? NULL_VALUE;
+    case "queryid": {
+      // R4.7's second half: the id is a destination only when the store resolved
+      // a fingerprint for it. The detail route is addressed by the 64-char digest
+      // and not by PG's bigint, so `queryid` on its own is text — and the cell
+      // keeps rendering that text when there is no fingerprint, or no callback
+      // threaded to render the link with it.
+      const fingerprint = row.fingerprint;
+      return fingerprint !== undefined && onOpenFingerprint !== undefined ? (
+        <button
+          type="button"
+          className="query-link queryid-link"
+          data-testid="queryid-link"
+          onClick={() => onOpenFingerprint(fingerprint)}
+        >
+          {row.queryid ?? NULL_VALUE}
+        </button>
+      ) : (
+        row.queryid ?? NULL_VALUE
+      );
+    }
     case "blockingPids":
       return row.blockingPids.length === 0 ? NULL_VALUE : row.blockingPids.join(", ");
     case "action":

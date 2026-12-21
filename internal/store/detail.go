@@ -55,14 +55,13 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api"
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // The compile-time assertion that QueryDetail is api.QueryDetailSource's method and
@@ -85,7 +84,7 @@ var _ api.QueryDetailSource = (*Store)(nil)
 // they are talking about.
 //
 // The JOIN to query is not optional and cannot drop a row: query_source.fingerprint
-// carries REFERENCES query(fingerprint) (schema.go:114, and since A3's S30 the two
+// carries REFERENCES query(fingerprint) (schema.go:117, and since A3's S30 the two
 // plan tables do too), so every source row has its query row. It is what fills
 // QueryView.Query with the stored display_text rather than a re-normalized copy —
 // schema.go documents why the two are not the same string.
@@ -304,13 +303,21 @@ func (s *Store) queryDetail(
 		return dto.QueryDetailView{}, err
 	}
 
+	// The histogram read takes the same pair the plans take, for the same reason:
+	// latencyDurationsSQL's WHERE is the pair's own identity, so the panel cannot
+	// show a header for (db1, appuser) and a histogram sampled on (db2, postgres).
+	durations, err := s.latencyDurations(ctx, namespace, cluster, fingerprint, pair.datname, pair.usename)
+	if err != nil {
+		return dto.QueryDetailView{}, err
+	}
+
 	return dto.QueryDetailView{
 		QueryView: view,
 		// R10.7's header `user`: the pair's role, not the QueryView's — R3.2's
 		// table has no user column, which is why the field exists only here.
 		User:      pair.usename,
 		FirstSeen: timeFromUnix(pair.firstSeen),
-		Latency:   pair.latency(),
+		Latency:   pair.latency(histogramFrom(durations)),
 		// Both lists are built as empty-and-non-nil in their own helpers, because
 		// neither has omitempty and `"plans": null` is what a nil slice marshals
 		// to — the UI's `.length` reads undefined instead of 0.
@@ -319,8 +326,8 @@ func (s *Store) queryDetail(
 	}, nil
 }
 
-// latency is R10.7's latency panel for this pair: the four stats pg_stat_statements
-// has, and nothing it does not.
+// latency is R10.7's latency panel for this pair: the four stats
+// pg_stat_statements has, plus R3.9's sampled histogram, and nothing else.
 //
 // The three percentiles stay nil. dto's doc is explicit that nil is the R3.9
 // fallback's answer ("Present only when a real distribution exists to produce them;
@@ -329,23 +336,44 @@ func (s *Store) queryDetail(
 // percentiles at all — a store that invented p95 from a mean and a stddev would
 // render a number the source never measured.
 //
-// Buckets is empty, not nil, for the same reason it is empty in topn.go's
-// Recommendations: R3.9's eight named buckets are Phase 4's activity collector's
-// (schema.go names the table's absence as deliberate), so Phase 3 has no histogram
-// to serve, and `[]` is the difference between "none" and "the field is missing".
+// The histogram arrives as a parameter rather than being read here because the
+// pair is a value with no store handle: the caller does the read
+// (latencyDurations) and the pure bucketing (histogramFrom) happens here, so the
+// panel's shape is testable without a database. The empty case keeps the shipped
+// rendering — Buckets empty-and-non-nil, Sampled false — because "no samples" and
+// "nine buckets, zero in each" are different answers (R3.14's
+// answer-not-available-vs-zero rule, at field level).
 //
-// Sampled is false because it describes the histogram, and there is none: R3.9's
-// "sampled, biased toward long queries" label belongs to the 60 s
-// pg_stat_activity sample, not to these four stats.
-func (p detailPair) latency() dto.LatencyView {
+// Sampled is true exactly when the histogram has samples, because that is what the
+// field describes: R3.9's "sampled, biased toward long queries" label belongs to
+// the 60 s pg_stat_activity sample and not to the four stats, and dto's doc says
+// the flag exists so the UI knows when to render it.
+//
+// SumMs and Count are R9.13's histogram `_sum`/`_count` pair, and dto's doc pins
+// their meaning to the histogram ("the +Inf bucket and `_count` agree"). With
+// samples they come from it, which is what makes that invariant true. Without any
+// they fall back to the statement counters they carried before the histogram
+// existed — the pair's cumulative total and call count — so a store that has never
+// run the activity collector still answers the panel with real numbers instead of
+// with zeros it did not measure.
+//
+// MeanMs is the statement mean in both cases, so with samples it is not
+// SumMs/Count: the four stats are pg_stat_statements' own set and the histogram's
+// own mean is the biased one R3.9 labels ("an unlabelled histogram overstates
+// p95"), so averaging the samples would replace a measured stat with a derived one
+// and silently move the number the panel has always shown.
+func (p detailPair) latency(h latencyHistogram) dto.LatencyView {
 	v := dto.LatencyView{
 		MinMs:    p.minMs,
 		MaxMs:    p.maxMs,
 		StddevMs: p.stddevMs,
-		Sampled:  false,
-		Buckets:  []dto.HistogramBucket{},
+		Sampled:  h.count > 0,
+		Buckets:  h.buckets,
 		SumMs:    p.totalExecMs,
 		Count:    p.calls,
+	}
+	if h.count > 0 {
+		v.SumMs, v.Count = h.sumMs, h.count
 	}
 	if p.calls > 0 {
 		v.MeanMs = p.totalExecMs / float64(p.calls)
@@ -404,6 +432,12 @@ func (s *Store) detailSources(
 // Its five string parameters are detailPlansSQL's five placeholders in order — the
 // route's three plus the pair's datname and usename — rather than a struct, because
 // the only struct that spells that set is the one the caller already built.
+//
+// The scan and the field mapping are query_plans.go's planSampleRow, which is the
+// same move topn.go's queryListRow made for the list rows (see the header there):
+// this function had the seven columns declared inline and the seven-field literal,
+// and a second copy of a column list drifts with a runtime "no such column" rather
+// than a compile error.
 func (s *Store) detailPlans(ctx context.Context, namespace, cluster, fingerprint, datname, usename string) ([]dto.PlanSampleView, error) {
 	rows, err := s.db.QueryContext(ctx, detailPlansSQL,
 		fingerprint, namespace, cluster, datname, usename, detailHistoryLimit)
@@ -414,30 +448,11 @@ func (s *Store) detailPlans(ctx context.Context, namespace, cluster, fingerprint
 
 	out := []dto.PlanSampleView{}
 	for rows.Next() {
-		var (
-			capturedAt           int64
-			method, availability string
-			sqlText              string
-			planHash, message    string
-			planJSON             []byte
-		)
-		if err := rows.Scan(&capturedAt, &method, &availability, &sqlText, &planJSON, &planHash, &message); err != nil {
+		var r planSampleRow
+		if err := rows.Scan(r.scanArgs()...); err != nil {
 			return nil, fmt.Errorf("store: detail plans scan: %w", err)
 		}
-		// plan_json is the nullable column: an unavailable plan (R3.10's (c),
-		// insufficient table privileges) has a row with no plan bytes, and
-		// json.RawMessage of a nil []byte marshals to nothing under omitempty —
-		// which is exactly dto's rule ("Omitted when there is no plan, which is
-		// R3.10's (c)").
-		out = append(out, dto.PlanSampleView{
-			CapturedAt:   timeFromUnix(capturedAt),
-			Method:       method,
-			Availability: availability,
-			SQL:          sqlText,
-			PlanJSON:     json.RawMessage(planJSON),
-			PlanHash:     planHash,
-			Message:      message,
-		})
+		out = append(out, r.view())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: detail plans rows: %w", err)

@@ -43,8 +43,8 @@ package api
 import (
 	"context"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
-	"github.com/frankellis/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/collector"
 )
 
 // NewProbePresenceSource returns the ExtensionPresenceSource backed by `probes`,

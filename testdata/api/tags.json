@@ -2,6 +2,8 @@
   "data": [
     {
       "tagHash": "76201a9fd0e48236038c7a35c976341e9ef42abd016e9078ab93d98efb912665",
+      "namespace": "",
+      "cluster": "",
       "application": "openwebui",
       "database": "openwebui",
       "user": "openwebui",
@@ -22,6 +24,8 @@
     },
     {
       "tagHash": "3761097502d5b815875d42a7ff8e0a532451400b212d5d42dc862966aa1b4bda",
+      "namespace": "",
+      "cluster": "",
       "application": "gateway",
       "database": "gateway",
       "user": "gateway",
@@ -37,6 +41,8 @@
     },
     {
       "tagHash": "27826ba5182963232f18580e3647e3c52fad072a513af3200addc47d6e02c4da",
+      "namespace": "",
+      "cluster": "",
       "application": "cookbook",
       "database": "cookbook",
       "user": "cookbook",

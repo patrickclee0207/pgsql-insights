@@ -34,9 +34,9 @@
  *                   without its R16.8 `testdata/api/query-series.json`, and when
  *                   A2 add one the test should read the file instead of the
  *                   literal. The PromQL response types (`internal/api/promql.go`)
- *                   are the other package-`api` payloads with no TS side; they
- *                   are not added here because nothing in `web/` consumes the
- *                   PromQL routes yet, whereas the Detail chart does need this one.
+ *                   are the other package-`api` payloads, and they are here too
+ *                   now — the sixth wire block, at the end of this file — because
+ *                   R10.11's and R10.26's pages became their first `web/` consumer.
  *                   The fourth block — `SessionView`, `ScorecardView`,
  *                   `BlockingChainView`, `ActiveQueriesResponse`,
  *                   `TerminateResponse` — mirrors `internal/api/dto/sessions.go`
@@ -53,6 +53,21 @@
  *                   `testdata/api/active-queries.json` and
  *                   `testdata/api/sessions-terminate.json`, imported by
  *                   fixtures.ts.
+ *                   The fifth block — `DatabaseView`, `UserView` and
+ *                   `ClientAddressView` — mirrors
+ *                   `internal/api/dto/dimensions.go` (A1's `82d73e7`, R3.7's
+ *                   by-database, by-user and by-client-address rollups). Its
+ *                   pins are `testdata/api/databases.json`, `users.json` and
+ *                   `client-addresses.json`, imported by fixtures.ts; the three
+ *                   routes are still `api/x-planned-paths.yaml:147-149`, so the
+ *                   types land ahead of the handlers and `client.ts` gains no
+ *                   fetcher until A2 serves them. The `events.go` block —
+ *                   `EventView` — mirrors `internal/api/dto/events.go` (R5.9's
+ *                   timeline row, served by `17abc98`); its pin is
+ *                   `testdata/api/events.json`, imported by fixtures.ts. The
+ *                   `system.go` block above it is the other block this header
+ *                   never numbered — `SystemGroupView` mirrored in `b88034c`,
+ *                   which is the commit R5.3's ruling named as the destination.
  *
  *   presentation  — `FleetRow`, what the Fleet table actually draws: a
  *                   ClusterView plus the fields the UI computes or owns and
@@ -62,7 +77,7 @@
  * `metrics` and `topFinding` on the wire type. None of the three are on the
  * wire: `health` is R1.2's rollup, computed in health.ts from the counts the
  * API does send, and `metrics`/`topFinding` are Phase 5's R9 contract and
- * Phase 6's insight engine — dto/clusters.go says so in as many words ("the
+ * R7.2–R7.6's finding surface (R7.1, post-0.1) — dto/clusters.go says so in as many words ("the
  * R10.4 metric columns and the 'top finding' column are deliberately absent
  * from ClusterView… guessing their shape now would commit Phase 1a to a
  * contract Phase 5 owns"). Claiming them as wire fields meant the type
@@ -532,7 +547,7 @@ export interface QueryView extends LoadColumns {
  *  Reachable from a fetcher as of this commit: `QueryResponse` at `:1002` carries
  *  it as `pgStatStatements` — the ruling being to extend the presentation type and
  *  keep the name, the `FleetResponse` precedent at `:977-980` and the published
- *  `api/openapi.yaml:3596` both saying so. That adoption is what the Go struct's
+ *  `d72e464:api/openapi.yaml:4502` both saying so. That adoption is what the Go struct's
  *  docblock dated, and the reason this type came one step ahead of it. */
 export interface ExtensionPresenceView {
   namespace: string;
@@ -643,8 +658,20 @@ export interface QueryDetailView extends QueryView {
 }
 
 /** One R3.12 tag: the tag's dimensions plus R3.7's load rollup over every query
- *  carrying it. */
+ *  carrying it.
+ *
+ *  `namespace` and `cluster` name the row's own cluster, and both are required:
+ *  R8.4's third amendment — the row-identity rule at `requirements.md:166`, a
+ *  sibling of A3's S398 — puts the pair on a dto row exactly when its route can
+ *  return rows from more than one cluster, and `/insights/tags` takes only
+ *  `ListQuery`, whose namespace and cluster are optional filters, so an
+ *  unfiltered call spans the fleet and every row must name its own cluster. The
+ *  Go fields are non-`omitempty` `string`s, so they are required here — the
+ *  spelling `QueryView` and `SessionView` already carry — not `PoolerView`'s
+ *  optional pair, whose Go side says `omitempty`. */
 export interface TagView extends LoadColumns {
+  namespace: string;
+  cluster: string;
   /** The hash of the tag's dimension set (R3.12's `tag_hash`), and R8.2's path
    *  key for `/insights/tags/{tag_hash}`. 64 lowercase hex, so it is URL-safe
    *  like the fingerprint. */
@@ -816,6 +843,16 @@ export interface SessionView {
   backendType: string;
   /** `queryid`, not `queryId`; omitempty, hence optional here. */
   queryid?: string;
+  /** R4.7's second half: the field that turns the `queryid` cell from text into
+   *  a link. Not a second spelling of `queryid` — R3.4 rules the fingerprint the
+   *  canonical key and the queryid informational, and the detail route is
+   *  addressed by the 64-char digest, so a row holding only a `queryid` has an
+   *  id no client can put in a URL. The server resolves it from the store rather
+   *  than re-normalizing this row's `query` text (sessions.go: PG truncates that
+   *  at track_activity_query_size, so hashing it yields a digest the store may
+   *  never have seen). omitempty, hence optional here; absent means "no link",
+   *  and the cell renders the id as plain text. */
+  fingerprint?: string;
   /** Never null on the wire (no omitempty): a Go nil slice marshals `null`,
    *  and `parseSessionView` rejects that exactly as `parseEnvelope` rejects
    *  `"data": null`. */
@@ -908,6 +945,185 @@ export interface TerminateResponse {
   target: string;
 }
 
+/* ── wire: internal/api/dto/dimensions.go ───────────────────────────────── */
+
+/** One row of `GET /api/v1/insights/databases` — R3.7's by-database rollup, the
+ *  row R10.3's Databases page renders. Mirrors `dto.DatabaseView`.
+ *
+ *  `namespace` and `cluster` name the row's own cluster, and both are required:
+ *  R8.4's third amendment — the row-identity rule at `requirements.md:166`, a
+ *  sibling of A3's S398 — puts the pair on a dto row exactly when its route can
+ *  return rows from more than one cluster, and `/insights/databases` takes only
+ *  `ListQuery`, whose namespace and cluster are optional filters, so an
+ *  unfiltered call spans the fleet and every row must name its own cluster. The
+ *  Go fields are non-`omitempty` `string`s, so they are required here — the
+ *  spelling `QueryView` and `SessionView` already carry, after `database` as
+ *  `QueryView` carries them — not `PoolerView`'s optional pair, whose Go side
+ *  says `omitempty`. */
+export interface DatabaseView extends LoadColumns {
+  /** `datname`. */
+  database: string;
+  namespace: string;
+  cluster: string;
+  /** R3.7's lock wait, sourced at rollup level from `pg_locks` +
+   *  `pg_stat_activity`. The per-query view has no source for this (see
+   *  `LoadColumns`), the rollup does, and that asymmetry is the spec's. */
+  lockWaitMs: number;
+}
+
+/** One row of `GET /api/v1/insights/users` — R3.7's by-user rollup, the row
+ *  R10.3's Users page renders. Mirrors `dto.UserView`.
+ *
+ *  `namespace` and `cluster` name the row's own cluster, and both are required:
+ *  R8.4's third amendment — the row-identity rule at `requirements.md:166`, a
+ *  sibling of A3's S398 — puts the pair on a dto row exactly when its route can
+ *  return rows from more than one cluster, and `/insights/users` takes only
+ *  `ListQuery`, whose namespace and cluster are optional filters, so an
+ *  unfiltered call spans the fleet and every row must name its own cluster. The
+ *  Go fields are non-`omitempty` `string`s, so they are required here — the
+ *  spelling `QueryView` and `SessionView` already carry, after `userName` as
+ *  `QueryView` carries them after `database` — not `PoolerView`'s optional
+ *  pair, whose Go side says `omitempty`. */
+export interface UserView extends LoadColumns {
+  /** `usename`. */
+  userName: string;
+  namespace: string;
+  cluster: string;
+  /** R3.7's lock wait, sourced at rollup level from `pg_locks` +
+   *  `pg_stat_activity`; R3.7 names the database/user level explicitly. */
+  lockWaitMs: number;
+}
+
+/** One row of `GET /api/v1/insights/client-addresses` — R3.7's by-client-address
+ *  rollup, and one of the two surfaces R6.4 names as in scope for its
+ *  pooler-attribution fix ("...and (b) the R3.7 by-client-address rollup, which
+ *  Cloud SQL itself models as a separate dimension"). Mirrors
+ *  `dto.ClientAddressView`.
+ *
+ *  `namespace` and `cluster` name the row's own cluster, and both are required:
+ *  R8.4's third amendment — the row-identity rule at `requirements.md:166`, a
+ *  sibling of A3's S398 — puts the pair on a dto row exactly when its route can
+ *  return rows from more than one cluster, and `/insights/client-addresses`
+ *  takes only `ListQuery`, whose namespace and cluster are optional filters, so
+ *  an unfiltered call spans the fleet and every row must name its own cluster.
+ *  The Go fields are non-`omitempty` `string`s, so they are required here — the
+ *  spelling `QueryView` and `SessionView` already carry, after `clientAddress`
+ *  as `QueryView` carries them after `database` — not `PoolerView`'s optional
+ *  pair, whose Go side says `omitempty`. */
+export interface ClientAddressView extends LoadColumns {
+  /** `client_addr`. Under `--pooler-attribution=cloudsql` this is the literal
+   *  `local` Google renders; under `pgbouncer` it is the real address
+   *  `SHOW CLIENTS` maps the backend to. */
+  clientAddress: string;
+  namespace: string;
+  cluster: string;
+  /** R3.7's lock wait, sourced at rollup level from `pg_locks` +
+   *  `pg_stat_activity`. */
+  lockWaitMs: number;
+}
+
+/* ── wire: internal/api/dto/system.go ───────────────────────────────────── */
+
+/** One row of `GET /api/v1/insights/system` — R8.2's per-metric-family
+ *  aggregate, and one tab's headline number on R10.10's page. Mirrors
+ *  `dto.SystemGroupView` (`internal/api/dto/system.go:170`).
+ *
+ *  This is the destination the two interim copies were told to move to. R5.3's
+ *  ruling (`requirements.md:127`) names `web/src/api/types.ts` as the mirror
+ *  `internal/api/dto/system.go` lands into, and R10.10's ruling
+ *  (`requirements.md:207`) says the component copy is "moved to
+ *  `web/src/api/types.ts` when the Go DTO does" — `b88034c` is that landing, and
+ *  `1e24eb1:web/src/components/StatePanel.tsx:271` is the declaration this
+ *  replaces. The Go struct's three fields are the three the requirements name,
+ *  so the move is a re-export rather than a rewrite.
+ *
+ *  `value` is `number | null`, not `number`: the Go field is `*float64`
+ *  (`internal/api/dto/system.go:157` — a family with no value is `null` on the
+ *  wire, not a sentinel number, because R5.3's degraded-with-a-note state has to
+ *  be representable). It is not optional, because the Go field carries no
+ *  `omitempty`: omitting the key and sending `null` are different statements, and
+ *  the nullable one is the one the requirement asks for. */
+export interface SystemGroupView {
+  /** Which metric family the row answers, one of the fourteen in
+   *  `dto.MetricFamilies` (`internal/api/dto/system.go:100`). R10.10's tabs are
+   *  the groups and R5.1's summary cards join on this value — never the section
+   *  name `os` (R5.3's clause (3)). */
+  group: string;
+  /** The query the number came from. R5.6's chart toolbar builds its external
+   *  link from this string, so the panel needs the query and not only the value. */
+  promql: string;
+  /** The aggregate. `null` means the family has no value. */
+  value: number | null;
+}
+
+/* ── wire: internal/api/dto/events.go ───────────────────────────────────── */
+
+/** One entry of R5.9's events timeline — the row type of `GET /api/v1/events`
+ *  (R8.2), mirroring `dto.EventView` (`internal/api/dto/events.go:78`).
+ *
+ *  Seven fields, none of them optional: the `(namespace, cluster)` pair first,
+ *  then the five in the Go order. The Go struct carries no `omitempty` anywhere
+ *  and its own header gives the reason (`internal/api/dto/events.go:48-57`):
+ *  `subject: ""` means "the cluster itself" and is a different answer from a
+ *  missing key, so every field is present on every row. `envelope.ts`'s
+ *  `parseEventView` follows from that — it requires all seven and has no
+ *  `requireIfPresent` to call.
+ *
+ *  The pair names the row's own cluster: R8.4's third amendment — the
+ *  row-identity rule at `requirements.md:166`, a sibling of A3's S398 — puts it
+ *  on a dto row exactly when its route can return rows from more than one
+ *  cluster, and `/events` takes only `ListQuery`, whose namespace and cluster
+ *  are optional filters, so an unfiltered call spans the fleet. The Go fields
+ *  are non-`omitempty` `string`s, so they are required here — the spelling
+ *  `QueryView` and `SessionView` already carry — not `PoolerView`'s optional
+ *  pair, whose Go side says `omitempty`.
+ *
+ *  `class` is `string`, not a union of the six values. `internal/api/dto/events.go:36-44`
+ *  declines to re-declare the collector's `EventClass` because a second named
+ *  enum over the same six is R16.8's second copy, and the TS mirror declines
+ *  for the same reason: a union here would be that copy in the other language,
+ *  and it would have to be widened the moment the enum gains a member while the
+ *  wire type does not. The six are named in the field's own comment below,
+ *  which is where the OpenAPI document's `enum:` is authored from.
+ *
+ *  `at` is `string`, the rendering every other time field in this file uses
+ *  (`Meta.generatedAt:133`, `ClusterView.createdAt:415`,
+ *  `PlanSampleView.capturedAt:604`): Go's `time.Time` marshals to RFC3339 and
+ *  the mirror keeps the wire spelling rather than inventing a `Date`. */
+export interface EventView {
+  namespace: string;
+  cluster: string;
+  /** Which of R5.9's six signal classes the entry is: `phase-transition` (from
+   *  S1), `k8s-event` (the S11 payload), `fencing` (a change to the
+   *  cnpg.io/fencedInstances annotation), `promotion` (from S4's
+   *  currentPrimaryTimestamp), `backup` (a backup's outcome) or `log-error`
+   *  (R5.10's parsed-line errors). The set is closed and the collector validates it
+   *  (`internal/collector/sink.go:184`'s `ValidEventClass`), so a value outside
+   *  the six cannot reach a response; the string is spelled identically in Go,
+   *  on the wire and in the document's `enum:`. */
+  class: string;
+  /** When the thing happened, not when it was observed. A zero `at` sorts to the
+   *  Unix epoch rather than to "now", so a collector that cannot read a real
+   *  time omits the event instead of stamping it — a response never carries a
+   *  row whose timestamp is a guess. It is also the route's default sort
+   *  (`-at`, newest first). */
+  at: string;
+  /** The machine-readable name, stable enough to filter on: `StartReplica`,
+   *  `Unfence`, `BackupSucceeded`, a Kubernetes event's `.reason`. `detail` is
+   *  the human text; keeping the two apart is what makes one filterable and the
+   *  other readable. */
+  reason: string;
+  /** What the event is about — the pod a fencing change fenced, the new primary
+   *  on a promotion, the database a backup ran for. Empty means the cluster
+   *  itself, which is the right answer for a cluster-level phase transition and
+   *  the wrong one for a per-instance event. */
+  subject: string;
+  /** The human-readable text, rendered and never matched on: the event's
+   *  `.message`, a CR's `phaseReason`, a backup's error. The collector drops
+   *  contentless events, so a row with an empty detail does not exist. */
+  detail: string;
+}
+
 /* ── presentation ────────────────────────────────────────────────────────── */
 
 /** pgsi's own health rollup — the 4-level judgement the Fleet page colours.
@@ -941,7 +1157,7 @@ export interface ClusterMetrics {
   collectedAt: string | null;
 }
 
-/** One insight row (R10.4's "top finding" column). Phase 6's insight engine;
+/** One insight row (R10.4's "top finding" column). R7.2–R7.6's finding surface (R7.1, post-0.1);
  *  presentation-only until then, for the same reason as ClusterMetrics. */
 export interface Finding {
   code: string;
@@ -983,8 +1199,8 @@ export interface FleetResponse {
  *  shared by every list endpoint, R8.2) with `QueryView` rows, plus R3.1's
  *  presence report. Named to match `FleetResponse` so `client.ts` has one naming
  *  pattern per endpoint — `<Noun>Response` for the presentation payload, and for
- *  this route the wire body is `dto.QueriesResponse` (`api/openapi.yaml:3596`,
- *  `required: [data, meta, pgStatStatements]` at `:3618`), not `Envelope<QueryView>`: the
+ *  this route the wire body is `dto.QueriesResponse` (`60cedf8:api/openapi.yaml:5306`,
+ *  `required: [data, meta, pgStatStatements]` at `:4524`), not `Envelope<QueryView>`: the
  *  document retired that alias because "a route with a named struct has a name
  *  already, so keeping both would be two names for one body".
  *
@@ -1012,4 +1228,138 @@ export interface QueryResponse {
  *  Takes the wire type so it works on a ClusterView and on a FleetRow. */
 export function clusterId(c: ClusterView): string {
   return `${c.namespace}/${c.name}`;
+}
+
+/* ── wire: internal/api/promql.go (package api, not dto) ─────────────────── */
+
+/* R8.3's two PromQL routes (`d72e464:api/openapi.yaml:1216` `/api/v1/metrics/query`,
+ * `d72e464:api/openapi.yaml:1306` `/api/v1/metrics/system`) publish their payload as
+ * `components/schemas/PromQLQueryResponse` (`d72e464:api/openapi.yaml:4045`), which is
+ * the second package-`api` type with no dto file — the first being the
+ * `Envelope<T>` shell above. This block is at the end of the file rather than
+ * inside the dto sequence because it is not a dto type; the section markers
+ * above are one per dto file, and there is no dto file to put these in.
+ *
+ * They are here now because R10.11's and R10.26's pages are the first `web/`
+ * consumers: `Poolers.tsx` needs the pgbouncer families the `/metrics/system`
+ * catalogue lists, and `Alerts.tsx` needs a `/metrics/query` answer to decide
+ * whether a rule is firing. The header above used to say these types were
+ * deliberately absent for lack of a consumer; that sentence is now false, and
+ * this is what replaced it. */
+
+/** R8.3's answer object, mirrored from `internal/api/promql.go:98`.
+ *
+ *  Both PromQL endpoints answer with this one type — the Go comment at
+ *  `internal/api/promql.go:94-97` gives the reason ("the MCP's two tools return
+ *  the same field, and a second type with the same fields would be a second
+ *  name for one shape"), and the schema publishes it once at
+ *  `d72e464:api/openapi.yaml:4045` for both routes. */
+export interface PromQLQueryResponse {
+  /** Nullable on purpose, and the Go docblock at `internal/api/promql.go:99-102`
+   *  is unusually explicit about why: an error answer has no result at all (it
+   *  is an `ErrorBody` instead, parsed by `parseErrorBody`), and a *successful*
+   *  query that matched nothing answers with `resultType` plus an empty result
+   *  array — not with a null result. So `null` here means "not an answer", and
+   *  the empty case is `result: []`, which is R10.12's empty state for these
+   *  two routes. */
+  promqlResult: PromQLResult | null;
+}
+
+/** The Prometheus result envelope: a `resultType` plus the body that type
+ *  licenses (`internal/api/promql.go:108`, `d72e464:api/openapi.yaml:4057`). */
+export interface PromQLResult {
+  /** `vector` or `matrix` for everything the catalogue generates. In proxy mode
+   *  it is whatever Prometheus reported, which can also be `scalar` or `string`;
+   *  the Go side keeps it a plain `string` rather than an enum-typed constant
+   *  set precisely so an upstream answer nobody anticipated still round-trips
+   *  (`internal/api/promql.go:109-113`). Mirrored as `string` for the same
+   *  reason — a TS union here would be narrower than the contract. */
+  resultType: string;
+  /** The body `resultType` licenses. Go holds it as `json.RawMessage` so a
+   *  proxied answer keeps the exact bytes Prometheus wrote
+   *  (`internal/api/promql.go:115-119`); there is no marshal step on this side
+   *  to undo that, so the TS side types the union the schema publishes —
+   *  `d72e464:api/openapi.yaml:4081-4086` `oneOf: [array of PromQLSeries, number,
+   *  string]`, which exists because OpenAPI 3.0 cannot tie a property's type to
+   *  a sibling's value. */
+  result: PromQLSeries[] | number | string;
+}
+
+/** One series in a result: a label set plus its sample(s)
+ *  (`internal/api/promql.go:128`, `d72e464:api/openapi.yaml:4088`).
+ *
+ *  Prometheus's vocabulary puts `value` on a vector and `values` on a matrix;
+ *  both are optional here so one type serves both result types, and
+ *  `TestPromQLSeriesMarshalsPerResultType` pins that a vector marshals without
+ *  `values` and a matrix without `value`. */
+export interface PromQLSeries {
+  /** The label set. `map[string]string` on the Go side, so `Record<string,
+   *  string>` here — the catalogue's own labels (`namespace`, `cluster`,
+   *  `datname`, `usename`, `pod`, `instanceRole`, and for the pgbouncer families
+   *  `pooler`, `database`, `user`) all arrive as strings. */
+  metric: Record<string, string>;
+  /** The single sample of a vector result. A pointer in Go so "no value" is
+   *  representable — a plain SamplePair would marshal a missing sample as
+   *  `[0,"0"]`, "a real reading (the epoch, worth zero) rather than the absence
+   *  of one" (`internal/api/promql.go:130-133`). Optional here for the same
+   *  reason, and because the field carries `omitempty`. */
+  value?: SamplePair;
+  /** The samples of a matrix result. */
+  values?: SamplePair[];
+}
+
+/** Prometheus's `[unix_seconds, "value"]` tuple (`internal/api/promql.go:146`,
+ *  `d72e464:api/openapi.yaml:4120`).
+ *
+ *  The Go type is a struct whose `MarshalJSON` emits the two-element array
+ *  (`internal/api/promql.go:151-158`) because neither Prometheus's JSON nor
+ *  OpenAPI 3.0 has a tuple type; the TS side is the tuple itself, since the
+ *  array *is* the wire form and there is no marshal step here to undo the
+ *  struct. The value stays a `string`, not a `number`: Prometheus renders
+ *  sample values as strings and a float on the wire loses the distinction
+ *  between `"1.5"` and `"1.5000000000000002"` that the upstream text keeps
+ *  (`internal/api/promql.go:155-157`). Consumers format it — see
+ *  `parsePromQLQueryResponse` in envelope.ts, which is the R16.8 runtime half
+ *  of this pin the way `parseQuerySeries` is for `series.go`. */
+export type SamplePair = readonly [timestamp: number, value: string];
+
+/* ── wire: internal/api/search.go (package api, not dto) ─────────────────── */
+
+/** R10.17's payload, mirrored from `internal/api/search.go:120` — the third
+ *  package-`api` arrival in this file, after the `Envelope<T>` shell and the
+ *  PromQL pair above.
+ *
+ *  It is not a `SearchResult`. The Go docblock at `internal/api/search.go:18-25`
+ *  gives the argument, and it is the argument R16.8 keeps having to make in the
+ *  other direction: a Go struct copying the palette's `SearchEntry`
+ *  (`web/src/lib/search.ts:108`) would be a second hand-written copy of a
+ *  contract the DTOs already state, because `id`, `target` and `haystack` are all
+ *  derived client-side by `buildIndex` (`web/src/lib/search.ts:350`) from the
+ *  four row shapes. Composing the four envelope types the four routes already
+ *  serve imports those shapes instead of restating them, and `33c8834`'s schema
+ *  says as much at `dfd1d3a:api/openapi.yaml:7108-7122`.
+ *
+ *  Which makes it, in that docblock's words, "the server-side form of the
+ *  client's own `Corpus` type (`web/src/lib/search.ts:187`) minus the two fields
+ *  that are client bookkeeping" — `sources` and `rollupCluster`. The sentence was
+ *  a prediction when A5 wrote it and is now an identity: `Corpus` is
+ *  `SearchResponse` plus those two fields, and the two agree field for field on
+ *  everything else. So this interface is declared in the *presentation* shapes
+ *  the palette consumes, `FleetResponse` and `QueryResponse` rather than the
+ *  wire's `{data, meta}`, the way `QueryResponse` above already is — and
+ *  `parseSearchResponse` in envelope.ts is the step that turns one into the
+ *  other, exactly as `parseEnvelope` and `toFleetResponse` do for the fleet.
+ *
+ *  `query` is the term the request asked for, echoed back trimmed and case-folded
+ *  (`internal/api/search.go:179`), and the schema description at
+ *  `dfd1d3a:api/openapi.yaml:7119-7121` states the use: "a debounced palette can
+ *  tell which keystroke a response answers". It is here, and not only in
+ *  `Corpus`, because the server sends it; the palette compares it against the
+ *  term in the caret to decide whether an answer is still the right one. */
+export interface SearchResponse {
+  query: string;
+  clusters: FleetResponse;
+  databases: Envelope<DatabaseView>;
+  users: Envelope<UserView>;
+  queries: QueryResponse;
 }

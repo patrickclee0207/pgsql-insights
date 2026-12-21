@@ -46,8 +46,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/frankellis/pgsql-insights/internal/api"
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // QuerySeries's signature is asserted against the contract it implements, for the
@@ -76,7 +76,7 @@ var _ api.QuerySeriesSource = (*Store)(nil)
 // while two real per-pod deltas still sum, which is what a per-minute aggregate of
 // two pods means.
 //
-// io_wait_ms gets no CASE because it has no code to protect. schema.go:236 declares it
+// io_wait_ms gets no CASE because it has no code to protect. schema.go:239 declares it
 // REAL NOT NULL with no default — the -1 at :240 belongs to lock_wait_ms alone — and
 // the collector fills it on every row from the major's IO pair, so a 0 there is a real
 // 0 and not "no source" wearing a 0. That is the answer to the question A2 asked twice

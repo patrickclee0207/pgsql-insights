@@ -79,13 +79,13 @@ info:
     the contract, which is why `FleetEnvelope` below spells it out rather than
     reducing the envelope to `{data, meta:{total}}`.
 
-    **Errors.** Every error, at every status code, is `ErrorBody` (R8.5) —
-    modelled on the CNPG instance-manager envelope so the ecosystem's
-    error-reading code transfers unchanged. The `code` enum is the same one
-    `meta.failed[].code` uses; there is no second vocabulary.
+    **Errors.** Every error is `ErrorBody` (R8.5) — modelled on the CNPG
+    instance-manager envelope so the ecosystem's error-reading code transfers
+    unchanged; the `code` enum is the same one `meta.failed[].code` uses, and
+    405 is the one status outside it (`MethodNotAllowed`: `text/plain`).
   contact:
     name: pgsql-insights
-    url: https://github.com/frankellis/pgsql-insights
+    url: https://github.com/syst-m/pgsql-insights
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0
@@ -233,8 +233,8 @@ paths:
         #
         # Two 503 bodies in code, one response key in OpenAPI — the limitation
         # every entry above spells out: the readiness gate answers NotReady and
-        # a read that errors answers Unavailable. NotReady is the one reachable
-        # today, because the default source cannot error.
+        # a read that errors answers Unavailable. Both are reachable now that
+        # `cmd/pgsi/main.go:780` assigns `Config.ActiveQueries`.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -356,9 +356,136 @@ paths:
         '503':
           $ref: '#/components/responses/NotReady'
 
-        # One 503 body in code, as on every other authenticated route: the
-        # readiness gate's NotReady. The default source cannot error, so
-        # Unavailable is unreachable here for the same reason it is elsewhere.
+        # Two 503 bodies in code, one response key in OpenAPI, as on every other
+        # authenticated route: the readiness gate's NotReady and a source error's
+        # Unavailable. `cmd/pgsi/main.go:781` assigns the real source.
+
+  /api/v1/insights/wait-events:
+    get:
+      tags: [insights]
+      operationId: listWaitEvents
+      summary: R4.3's wait-event rollup and the sessions in each bucket
+      description: |
+        R8.2's `/insights/wait-events`: the `wait_event_type` x `wait_event`
+        rollup R4.3 specifies, the per-event drill R10.9 asks for, and the
+        session rows the buckets name -- one response, because the buckets are
+        computed over the same `pg_stat_activity` read that produces the rows
+        and each row belongs to exactly one bucket.
+
+        The body is `WaitEventsResponse` rather than
+        `Envelope[WaitEventBucketView]` for the reason R4.1's route has a named
+        body and not the generic: the generic has exactly two keys (`data`,
+        `meta`) and this page needs two payload sections plus meta. The
+        requirement's own wording is why the rows are a second key rather than
+        nested in the buckets -- `dto/wait_events.go:127-133` gives it: the
+        buckets reference the rows, so nesting them would put every session in
+        the response twice, once as a row and once as somebody's bucket-mate,
+        with nothing guaranteeing the two copies agree.
+
+        A3's ruling on the R4.3 row is why this is a REST route and not a metric
+        family: "R4.3's rollup is not a metric family -- it is the Wait Events
+        page's payload -- and the catalogue's 25 families are the correct
+        count." Exporting the rollup through internal/metrics would count a
+        page as a metric family and move the number the page renders out of the
+        place that renders it.
+
+        `namespace` and `cluster` are required, inline rather than `$ref`s: the
+        shared components say `required: false` and this route requires both,
+        because the rollup is computed over one cluster's read and there is no
+        fleet-wide rollup to fall back to. `web/src/routes.ts:245-253` declares
+        the page `scope: "cluster"` with
+        `path: "/c/:ns/:name/wait-events"`, so the SPA supplies both halves of
+        the pair from the route it is on.
+
+        The other five of R8.4's seven list parameters are absent for the
+        reasons R4.1's entry gives for four of them and one reason of this
+        route's own: `db` is a column of each row, not a scope; `from`/`to` have
+        no window to name (the rollup is the same live snapshot R4.1's list
+        reads); and `limit`/`sort` are fixed by the collector -- the rows are
+        R4.1's top-50 cut (`collector.TopSessions`, activity.go:801) and the
+        buckets are ordered count desc, then type, then event (activity.go:713).
+        The route does not page, so `meta.truncated` is false and
+        `meta.nextCursor` is empty, the three-field agreement `dto.Meta`
+        requires.
+
+        `meta.total` is the one field where the route cannot keep the promise its
+        own DTO makes. `dto/wait_events.go:158-160` says `total` is "the
+        session count the rollup was computed over", and the rollup is computed
+        over every session the collector returned while `sessions` is the
+        top-50 cut of them -- so above 50 backends `len(sessions)` is not that
+        number and the body carries no field that is. ActiveQueriesResponse has
+        `scorecard.total` for exactly this and WaitEventsResponse has no
+        scorecard and no analogue. The handler follows the package convention
+        (`total = len(sessions)`, which is what testdata/api/wait-events.json
+        shows: 4 sessions, `total: 4`) and the divergence is reported to the
+        DTO's owner rather than papered over here, because the fix is a field on
+        their struct and not a rule in this handler.
+
+        The `Action` column on the rows is R12.8's gate, filled by the handler
+        and not by the projection: `cmd/pgsi/activity_source.go:616-623` says so
+        for both projections it writes, and the fixture agrees (every session in
+        testdata/api/wait-events.json carries `"action": "disabled"`).
+        `applyWaitEventActions` (internal/api/wait_events.go:182) is the walk
+        for this body; `actionFor` (actions.go) stays the single rule home, so
+        R16.8's one copy is the rule and these are the per-type walks.
+
+        The path is in `paths` now; `x-planned-paths` listed it under
+        `r8.2-catalogue` as `# R4.3, R10.9 (was: R4, R10.7)` and this commit
+        deletes the entry rather than marking it -- the rule every earlier
+        promotion states and the disjointness R14.7 checks. The generator embeds
+        the manifest's text in this document, so the deletion and this entry are
+        one `make openapi` output and cannot be staged apart.
+      x-status: implemented
+      parameters:
+        - name: namespace
+          in: query
+          description: |
+            The namespace of the cluster whose wait events to roll up.
+            Required: the rollup is computed over one cluster's
+            `pg_stat_activity` read, so the route names a cluster and cannot
+            answer for the fleet.
+          required: true
+          schema:
+            type: string
+        - name: cluster
+          in: query
+          description: |
+            The CloudNativePG Cluster whose wait events to roll up -- the
+            instance whose `pg_stat_activity` was read.
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: |
+            The cluster's wait-event rollup and the session rows its buckets
+            name. Empty `buckets` with empty `sessions` is a valid answer: a
+            cluster where every backend is idle has no wait events, and R10.9's
+            page renders that as an empty chart rather than an error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WaitEventsResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        # No 404, and that is the list-route rule rather than an omission: the
+        # route names a cluster, not a row, and a cluster with nothing waiting
+        # is a cluster that exists. A documented 404 here would be a response
+        # the code cannot produce -- TestWaitEventsDefaultSourceIsAnEmptyList
+        # asserts the empty answer, and TestWaitEventsRouteIsDocumented asserts
+        # the absence of the key.
+        #
+        # Two 503 bodies in code, one response key in OpenAPI, the limitation
+        # every entry above spells out: the readiness gate answers NotReady and
+        # a source that errors answers Unavailable. Both are reachable now that
+        # `cmd/pgsi/main.go:782` assigns Config.WaitEvents; before it the default
+        # source could not error, so NotReady was the only one.
+        '503':
+          $ref: '#/components/responses/NotReady'
   /api/v1/clusters:
     get:
       tags: [clusters]
@@ -1249,18 +1376,18 @@ paths:
   # ---------------------------------------------------------------------------
   /api/v1/metrics/query:
     x-promql-catalogue:
-      - aggregate.cache_hit_ratio
-      - aggregate.execution_time
-      - aggregate.io_time
-      - aggregate.lock_time
-      - aggregate.rows
-      - aggregate.shared_blocks_hit
-      - aggregate.shared_blocks_read
-      - perquery.execution_time
-      - perquery.lock_time
-      - perquery.rows
-      - perquery.shared_blocks_hit
-      - perquery.shared_blocks_read
+      - {name: aggregate.cache_hit_ratio, unit: dimensionless}
+      - {name: aggregate.execution_time, unit: seconds}
+      - {name: aggregate.io_time, unit: seconds}
+      - {name: aggregate.lock_time, unit: seconds}
+      - {name: aggregate.rows, unit: count}
+      - {name: aggregate.shared_blocks_hit, unit: count}
+      - {name: aggregate.shared_blocks_read, unit: count}
+      - {name: perquery.execution_time, unit: seconds}
+      - {name: perquery.lock_time, unit: seconds}
+      - {name: perquery.rows, unit: count}
+      - {name: perquery.shared_blocks_hit, unit: count}
+      - {name: perquery.shared_blocks_read, unit: count}
     get:
       tags: [metrics]
       operationId: getQueryMetrics
@@ -1339,50 +1466,50 @@ paths:
 
   /api/v1/metrics/system:
     x-promql-catalogue:
-      - system.backends_by_application_name
-      - system.backends_by_state
-      - system.blks_hit
-      - system.blks_read
-      - system.checkpoints_requested
-      - system.checkpoints_timed
-      - system.cnpg_pg_is_in_recovery
-      - system.cnpg_pg_replication_lag_seconds
-      - system.cnpg_pg_status
-      - system.database_size_bytes
-      - system.deadlocks
-      - system.mxid_age
-      - system.pgbouncer_pools_cl_waiting
-      - system.pgbouncer_pools_client_server_ratio
-      - system.pgbouncer_pools_saturation
-      - system.pgbouncer_pools_sv_active
-      - system.pgbouncer_stats_avg_bind_count
-      - system.pgbouncer_stats_avg_client_parse_count
-      - system.pgbouncer_stats_avg_query_count
-      - system.pgbouncer_stats_avg_query_time
-      - system.pgbouncer_stats_avg_recv
-      - system.pgbouncer_stats_avg_sent
-      - system.pgbouncer_stats_avg_server_parse_count
-      - system.pgbouncer_stats_avg_wait_time
-      - system.pgbouncer_stats_avg_xact_count
-      - system.pgbouncer_stats_avg_xact_time
-      - system.pgbouncer_stats_total_query_count
-      - system.pgbouncer_stats_total_received
-      - system.pgbouncer_stats_total_sent
-      - system.pgbouncer_stats_total_wait_time
-      - system.pgbouncer_stats_total_xact_count
-      - system.temp_bytes
-      - system.temp_files
-      - system.tps
-      - system.tuples_deleted
-      - system.tuples_fetched
-      - system.tuples_inserted
-      - system.tuples_returned
-      - system.tuples_updated
-      - system.txid_age
-      - system.wal_generated_bytes
-      - system.wal_size_bytes
-      - system.xact_commit
-      - system.xact_rollback
+      - {name: system.backends_by_application_name, unit: count}
+      - {name: system.backends_by_state, unit: count}
+      - {name: system.blks_hit, unit: count}
+      - {name: system.blks_read, unit: count}
+      - {name: system.checkpoints_requested, unit: count}
+      - {name: system.checkpoints_timed, unit: count}
+      - {name: system.cnpg_pg_is_in_recovery, unit: dimensionless}
+      - {name: system.cnpg_pg_replication_lag_seconds, unit: seconds}
+      - {name: system.cnpg_pg_status, unit: dimensionless}
+      - {name: system.database_size_bytes, unit: bytes}
+      - {name: system.deadlocks, unit: count}
+      - {name: system.mxid_age, unit: xid}
+      - {name: system.pgbouncer_pools_cl_waiting, unit: count}
+      - {name: system.pgbouncer_pools_client_server_ratio, unit: dimensionless}
+      - {name: system.pgbouncer_pools_saturation, unit: count}
+      - {name: system.pgbouncer_pools_sv_active, unit: count}
+      - {name: system.pgbouncer_stats_avg_bind_count, unit: count}
+      - {name: system.pgbouncer_stats_avg_client_parse_count, unit: count}
+      - {name: system.pgbouncer_stats_avg_query_count, unit: count}
+      - {name: system.pgbouncer_stats_avg_query_time, unit: microseconds}
+      - {name: system.pgbouncer_stats_avg_recv, unit: bytes}
+      - {name: system.pgbouncer_stats_avg_sent, unit: bytes}
+      - {name: system.pgbouncer_stats_avg_server_parse_count, unit: count}
+      - {name: system.pgbouncer_stats_avg_wait_time, unit: microseconds}
+      - {name: system.pgbouncer_stats_avg_xact_count, unit: count}
+      - {name: system.pgbouncer_stats_avg_xact_time, unit: microseconds}
+      - {name: system.pgbouncer_stats_total_query_count, unit: count}
+      - {name: system.pgbouncer_stats_total_received, unit: bytes}
+      - {name: system.pgbouncer_stats_total_sent, unit: bytes}
+      - {name: system.pgbouncer_stats_total_wait_time, unit: microseconds}
+      - {name: system.pgbouncer_stats_total_xact_count, unit: count}
+      - {name: system.temp_bytes, unit: bytes}
+      - {name: system.temp_files, unit: count}
+      - {name: system.tps, unit: tx/s}
+      - {name: system.tuples_deleted, unit: count}
+      - {name: system.tuples_fetched, unit: count}
+      - {name: system.tuples_inserted, unit: count}
+      - {name: system.tuples_returned, unit: count}
+      - {name: system.tuples_updated, unit: count}
+      - {name: system.txid_age, unit: txn}
+      - {name: system.wal_generated_bytes, unit: bytes}
+      - {name: system.wal_size_bytes, unit: bytes}
+      - {name: system.xact_commit, unit: count}
+      - {name: system.xact_rollback, unit: count}
     get:
       tags: [metrics]
       operationId: getSystemMetrics
@@ -1475,11 +1602,11 @@ paths:
         (R16.8), so this entry describes a projection that already exists rather
         than authoring a third spelling of it.
 
-        Served today by an empty source — the interface-plus-empty-default shape
-        the series entry below documents, for the same reason: R3.2's rows come
-        from the Phase 3 query store and R14.7 forbids a documented route that
-        404s. The store replaces the default by assigning `Config.Queries`; the
-        handler, the path, the DTO and this entry do not change when it does.
+        Served by the Phase 3 query store, now assigned at
+        `cmd/pgsi/main.go:889`; before that the empty source the series entry
+        below documents stood in, for the reason R14.7 gives — a documented route
+        that 404s is a defect. The store replaced the default by assigning
+        `Config.Queries`, and the handler, path, DTO and this entry did not move.
 
         Sort keys are the eight column names plus `fingerprint`, `query`,
         `database`, `namespace`, `cluster` and `pgMajor` — every one of them a
@@ -1577,8 +1704,8 @@ paths:
         # Two 503 bodies in code, one response key in OpenAPI, exactly the
         # limitation the series entry below spells out: the readiness gate
         # answers NotReady and a store read that errors answers Unavailable, and
-        # a path item maps a status code to exactly one response. NotReady is the
-        # one reachable today, because the default source cannot error.
+        # a path item maps a status code to exactly one response. Both are
+        # reachable now that `cmd/pgsi/main.go:889` assigns the store.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -1610,13 +1737,13 @@ paths:
         route uses them as half of the key — one fact, two requirements, and a
         shared component could only carry one of the two.
 
-        Served today by a not-found source — the interface-plus-default shape the
-        entries above document, with the answer this route's shape allows: a list
-        with no store behind it can answer 200 with an empty page, an object
-        cannot, so every fingerprint answers 404 `NotFound` until Phase 3's store
-        is assigned to `Config.QueryDetail`. A 200 with a zero-value body would
-        render a page for a query that does not exist, and a 503 would claim the
-        store is unreadable when it is only empty.
+        Served by the Phase 3 store now assigned to `Config.QueryDetail` at
+        `cmd/pgsi/main.go:891`. Before it, the not-found source the entries above
+        document answered here: a list with no store behind it can answer 200
+        with an empty page, an object cannot, so every fingerprint answered 404
+        `NotFound`. A 200 with a zero-value body would render a page for a query
+        that does not exist, and a 503 would claim the store is unreadable when
+        it is only empty.
       x-status: implemented
       parameters:
         - name: fingerprint
@@ -1797,10 +1924,10 @@ paths:
         # Two 503 bodies in code, one response key in OpenAPI (a path item maps
         # a status code to exactly one response): the readiness gate, which
         # answers NotReady, and a series read that errors, which answers
-        # Unavailable. The ref names NotReady because that is the one reachable
-        # today — the default source cannot error — and Unavailable becomes the
-        # honest answer when Phase 3's store replaces it. R8.5 keeps the two
-        # codes apart precisely so "I have no answer yet" and "I asked and the
+        # Unavailable. The ref names NotReady — the reachable one while the empty
+        # default was the only source — and since `cmd/pgsi/main.go:890` assigned
+        # the Phase 3 store, Unavailable is reachable too. R8.5 keeps the two
+        # codes apart precisely so "I have no answer yet" and "I asked and the"
         # answer did not come" stay distinguishable; collapsing them here is
         # OpenAPI's limit, not the API's.
         '503':
@@ -1848,13 +1975,13 @@ paths:
         inline rather than `$ref`s because the shared Namespace and Cluster
         components say `required: false` and this route requires both.
 
-        Served today by a not-found source — the interface-plus-default shape
-        the entries above document — because R3.10's capture is Phase 6b's: every
-        fingerprint answers 404 `NotFound` until a store is assigned to
-        `Config.QueryPlans`. An empty `data` would be the honest answer for a
-        query row with no samples captured yet, and the default cannot tell that
-        row from one that does not exist; a real source can, and the two answers
-        are documented on `emptyQueryPlansSource`.
+        Served by the store now assigned to `Config.QueryPlans` at
+        `cmd/pgsi/main.go:913` — the capture R3.10 specifies has landed (A5's
+        `74c0cd7`). Before it the not-found source the entries above document
+        answered here. An empty `data` is the honest answer for a query row with
+        no samples captured yet, and the default could not tell that row from one
+        that does not exist; a real source can, and the two answers are
+        documented on `emptyQueryPlansSource`.
       x-status: implemented
       parameters:
         - name: fingerprint
@@ -1903,8 +2030,138 @@ paths:
         # Two 503 bodies in code, one response key in OpenAPI, exactly the
         # limitation the queries, series and detail entries above spell out:
         # the readiness gate answers NotReady and a store read that errors
-        # answers Unavailable. NotReady is the one reachable today, because the
-        # default source cannot error — its only answer is the 404 above.
+        # answers Unavailable. Both are reachable now that the store at
+        # `cmd/pgsi/main.go:913` replaced the default that could only 404.
+        '503':
+          $ref: '#/components/responses/NotReady'
+
+  /api/v1/explain:
+    get:
+      tags: [insights]
+      operationId: getExplain
+      summary: R3.10's requested EXPLAIN for one query
+      description: |
+        R8.2's explain route: the plan the caller asks for, as distinct from the
+        plans R3.10 captured, served as a bare `PlanSampleView`.
+
+        The route above serves the samples the collector captured; this one
+        serves the plan the user asks for now, and the two are R3.10's pair. The
+        `Config` fields that serve them are documented together at
+        `internal/api/server.go:233` for that reason — "that field serves the
+        plans the collector captured, this one serves the plan the user asks
+        for" — and R8.2 counts the routes separately the same way it counts the
+        plans route separately from the detail route: the two questions cost
+        different amounts on the server, so one is a field and one is a request.
+
+        The body is `PlanSampleView` and not an envelope. R8.4's envelope is
+        `data` plus `meta`, and over a single plan all three meta fields are
+        derived from the fact that there is one: total 1, truncated false, no
+        cursor. Wrapping it under the name `QueryPlansEnvelope` would also
+        borrow a type that belongs to the route above. The precedent for a
+        non-envelope body is the one the search entry names for its own route —
+        `VersionResponse`, `TerminateResponse`, `QueryDetailView`: a body
+        declared in the dto and served by the route that names it. Here the
+        declaration already exists, so the handler adds no type and this entry
+        `$ref`s the schema the generator renders from it (R16.8).
+
+        `analyze` is R3.10's explicit-user-request half. EXPLAIN ANALYZE
+        executes the statement, so it is never run automatically and runs only
+        when the caller writes the word down; absent means false. The other half
+        is the process's, `--allow-analyze-write`, and the rule the two together
+        form is the decision table on `internal/api/explain.go`: a plain EXPLAIN
+        always answers, an ANALYZE answers when the statement is a SELECT or when
+        the flag permits writes, and a write asked for while the flag is false
+        answers 403 Unsupported naming the flag. The route is not gated by
+        R12.8's `--allow-actions` list — a plain EXPLAIN is not a mutation, and
+        R3.10 gave this one its own flag rather than routing it through the
+        action set.
+
+        `fingerprint`, `namespace` and `cluster` are all query parameters and not
+        one path parameter, because R8.2 spells the route `/explain` with no
+        parameters at all: the query is named by its hash rather than by a
+        segment. All three are required, for R3.4's reason — a fingerprint is
+        canonical within a cluster, so the pair plus the hash is the row — and
+        they are inline rather than `$ref`s because the shared Namespace and
+        Cluster components say `required: false` and this route requires both.
+
+        Served by `Config.Explain`, which A1's `2b8cf35` added and which no
+        collector populates yet. The default answers 503 Unavailable naming the
+        missing source, which is the answer `internal/api/server.go:246` rules
+        for this field and the reason the route is not a 404: a process with no
+        connection cannot tell a query with no plan from a query whose plan it
+        cannot read, so it may not report the first when it means the second.
+      x-status: implemented
+      parameters:
+        - name: fingerprint
+          in: query
+          description: |
+            The query whose plan to explain (R3.10). R3.4's normalisation hash —
+            the same value the list's rows carry as `fingerprint` and the plans
+            route above addresses. A query parameter and not a path segment
+            because R8.2 spells this route `/explain` with no parameters at all.
+          required: true
+          schema:
+            type: string
+        - name: namespace
+          in: query
+          description: |
+            The namespace of the cluster the statement ran in. Required, for
+            R3.4's reason: the fingerprint is canonical within one cluster, so
+            this and `cluster` together resolve `fingerprint` to a row.
+          required: true
+          schema:
+            type: string
+        - name: cluster
+          in: query
+          description: |
+            The CloudNativePG Cluster the statement ran on.
+          required: true
+          schema:
+            type: string
+        - name: analyze
+          in: query
+          description: |
+            Ask for EXPLAIN ANALYZE instead of EXPLAIN. R3.10: ANALYZE executes
+            the statement, so it is never run automatically and runs only on
+            explicit request — which is what writing this parameter down is.
+            Absent means false. Parsed as a boolean, so a value ParseBool
+            rejects is R8.5's InvalidRequest rather than a silent false: unlike
+            R4.5's `confirm`, where any value other than `true` is a refusal to
+            confirm, every spelling ParseBool accepts means the same boolean
+            here. Whether the request is permitted is the other half of R3.10 —
+            `--allow-analyze-write` — and with it false only a SELECT may be
+            analysed; a write asked for anyway answers 403 Unsupported.
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: |
+            The requested plan. With `analyze` absent or false this is a plain
+            EXPLAIN of the statement the fingerprint normalises; with
+            `analyze=true` it is an EXPLAIN ANALYZE, which executes the statement
+            and reports `method: analyze`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanSampleView'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        # No 404 on this route, which is the disagreement with the two keyed
+        # query routes above: their empty source answers 404 because a store can
+        # answer "is there a row", and this route's cannot. Every failure to
+        # produce a plan is a 503 here, and the 403 is the config gate, not a
+        # missing resource.
+        #
+        # Two 503 bodies in code, one response key in OpenAPI, the limitation
+        # the queries, series and detail entries above spell out: the readiness
+        # gate answers NotReady and an unwired or erroring source answers
+        # Unavailable.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -1944,12 +2201,12 @@ paths:
         rollup answers "which X accounts for the most load", so a
         cheapest-first first page answers it backwards.
 
-        Served by an empty source until cmd/pgsi assigns `Config.Tags`, the
+        `cmd/pgsi/main.go:892` assigns `Config.Tags` from the store, ending the
         interim the queries and active-queries entries document for the same
         reason (R14.7 forbids a documented route that 404s). The store's read
-        side already exists — internal/store/rollups.go's `Tags` — and now
-        asserts `api.TagsSource` at compile time, which is the one-line
-        assertion its own header pre-authorised for this commit.
+        side is internal/store/rollups.go's `Tags`, which asserts
+        `api.TagsSource` at compile time -- the one-line assertion its own header
+        pre-authorised for the commit that added it.
       x-status: implemented
       parameters:
         - $ref: '#/components/parameters/Namespace'
@@ -2038,8 +2295,1109 @@ paths:
           $ref: '#/components/responses/Forbidden'
         # Two 503 bodies in code, one response key in OpenAPI, the limitation
         # every list entry above spells out: the readiness gate answers
-        # NotReady and a store read that errors answers Unavailable. NotReady
-        # is the one reachable today, because the empty source cannot error.
+        # NotReady and a store read that errors answers Unavailable.
+        # reachable now that `cmd/pgsi/main.go:892` assigns the field.
+        '503':
+          $ref: '#/components/responses/NotReady'
+
+  /api/v1/insights/databases:
+    get:
+      tags: [insights]
+      operationId: listDatabases
+      summary: R3.7's by-database rollup over HTTP
+      description: |
+        R8.2's databases route and R10.3's Databases tab: the by-database
+        rollup R3.7 defines, paged. The path string is not authored here
+        either — it is `api.DatabasesPath`, which is what server.go
+        registers, what web/src/routes.ts carries as the Databases page's
+        endpoint, and what this file's r8.2-catalogue listed at :147 until
+        this commit moved the entry up to `paths` (the delete-rather-than-mark
+        rule every earlier promotion states, and the disjointness R14.7 checks).
+
+        The row is `dto.DatabaseView` (dto/dimensions.go:69): the database
+        name, the eight embedded LoadColumns and `lockWaitMs`, and nothing
+        else. The handler adds no field to it — R3.7's question is "which
+        database accounts for the most load", and the DTO answers it with
+        R3.2's columns, so the route's job is R8.4's envelope around rows the
+        DTO already shapes.
+
+        Sort keys are all ten of the DTO's json tags — `database`, the eight
+        load columns and `lockWaitMs` — which is exhaustive for the reason the
+        tags entry gives for its own route: a key the parser accepts but the
+        route's sort-key function has no case for does not error, it sorts on
+        the row identity alone and returns a page ordered by name. Default is
+        `-loadByTotalTime` for the reason R3.7 gives — a rollup answers
+        "which X accounts for the most load", so a cheapest-first first page
+        answers it backwards.
+
+        `cmd/pgsi/main.go:902` assigns `Config.Databases` from the store,
+        ending the interim the queries and active-queries entries document for
+        the same reason (R14.7 forbids a documented route that 404s). The store
+        method is internal/store/rollups.go:726, and the api-side interface is
+        what let cmd/pgsi wire it without a handler change.
+      x-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/Cluster'
+        - $ref: '#/components/parameters/DB'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of database rows, plus the envelope metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabasesEnvelope'
+              example:
+                # All six of testdata/api/databases.json's rows, verbatim, with the
+                # fixture's own meta: six rows and total 6, so the page is
+                # whole — truncated false and no nextCursor (dto.Meta's
+                # invariant). DatabasesEnvelope is the generated alias over
+                # dto.Envelope[dto.DatabaseView], so this example and the schema it
+                # $refs cannot be two spellings of the row (R16.8).
+                data:
+                  - database: "openwebui"
+                    loadByTotalTime: "41.2"
+                    pctLoadByQueries: "41.2"
+                    avgExecTimeMs: "43.9"
+                    totalExecTimeMs: "189244.6"
+                    avgRowsReturned: "1"
+                    timesCalled: "4311"
+                    loadByCPUMs: "174622.5"
+                    loadByIOWaitMs: "14622.1"
+                    lockWaitMs: "3120.4"
+                  - database: "gateway"
+                    loadByTotalTime: "27.9"
+                    pctLoadByQueries: "27.9"
+                    avgExecTimeMs: "8.1"
+                    totalExecTimeMs: "112110.5"
+                    avgRowsReturned: "14"
+                    timesCalled: "13914"
+                    loadByCPUMs: "104485.5"
+                    loadByIOWaitMs: "7625"
+                    lockWaitMs: "198.2"
+                  - database: "freeidp"
+                    loadByTotalTime: "12.8"
+                    pctLoadByQueries: "12.8"
+                    avgExecTimeMs: "4.8"
+                    totalExecTimeMs: "94331.2"
+                    avgRowsReturned: "3.1"
+                    timesCalled: "19652"
+                    loadByCPUMs: "88120.4"
+                    loadByIOWaitMs: "6210.8"
+                    lockWaitMs: "612.4"
+                  - database: "orders"
+                    loadByTotalTime: "6.9"
+                    pctLoadByQueries: "6.9"
+                    avgExecTimeMs: "4.8"
+                    totalExecTimeMs: "47411.5"
+                    avgRowsReturned: "2.6"
+                    timesCalled: "9880"
+                    loadByCPUMs: "44120.9"
+                    loadByIOWaitMs: "3290.6"
+                    lockWaitMs: "288.1"
+                  - database: "billing"
+                    loadByTotalTime: "6.3"
+                    pctLoadByQueries: "6.3"
+                    avgExecTimeMs: "12.5"
+                    totalExecTimeMs: "251204.5"
+                    avgRowsReturned: "18.4"
+                    timesCalled: "20096"
+                    loadByCPUMs: "214800.1"
+                    loadByIOWaitMs: "36404.4"
+                    lockWaitMs: "2810.7"
+                  - database: "cookbook"
+                    loadByTotalTime: "4.9"
+                    pctLoadByQueries: "4.9"
+                    avgExecTimeMs: "323.2"
+                    totalExecTimeMs: "305120.8"
+                    avgRowsReturned: "1.4"
+                    timesCalled: "944"
+                    loadByCPUMs: "16420.7"
+                    loadByIOWaitMs: "288700.1"
+                    lockWaitMs: "4410.9"
+                meta:
+                  total: 6
+                  truncated: false
+                  generatedAt: "2026-11-20T09:12:00Z"
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        # Two 503 bodies in code, one response key in OpenAPI, the limitation
+        # every list entry above spells out: the readiness gate answers
+        # NotReady and a store read that errors answers Unavailable.
+        # reachable now that `cmd/pgsi/main.go:902` assigns the field.
+        '503':
+          $ref: '#/components/responses/NotReady'
+
+  /api/v1/insights/users:
+    get:
+      tags: [insights]
+      operationId: listUsers
+      summary: R3.7's by-user rollup over HTTP
+      description: |
+        R8.2's users route and R10.3's Users tab: the by-user rollup R3.7
+        defines, paged. The path string is not authored here either — it is
+        `api.UsersPath`, which is what server.go registers, what
+        web/src/routes.ts carries as the Users page's endpoint, and what this
+        file's r8.2-catalogue listed at :148 until this commit moved the entry
+        up to `paths` (the delete-rather-than-mark rule every earlier promotion
+        states, and the disjointness R14.7 checks).
+
+        The row is `dto.UserView` (dto/dimensions.go:117), and its dimension key
+        is spelled `userName`, not `user`. requirements.md:314's ruling assigns
+        a field's spelling by what the field names, and this one names the
+        `pg_roles`/`pg_stat_activity` role column — the column-derived
+        vocabulary, which is how dto/sessions.go:103 spells the same value on a
+        session row. TagView's `user` is the other vocabulary's spelling of the
+        same idea (R3.12's (a) dimension) and keeps it: two strings answering
+        two questions, so no single const can serve both routes and this one
+        declares `SortUserName = "userName"` beside its route.
+
+        Sort keys are all ten of the DTO's json tags — `userName`, the eight
+        load columns and `lockWaitMs` — for the reason the tags entry gives for
+        exhaustiveness on its own route. Default is `-loadByTotalTime`.
+
+        `cmd/pgsi/main.go:903` assigns `Config.Users` from the store, ending
+        the interim the queries and active-queries entries document for the same
+        reason (R14.7 forbids a documented route that 404s). The store method is
+        internal/store/rollups.go:745, as that sentence predicted.
+      x-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/Cluster'
+        - $ref: '#/components/parameters/DB'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of user rows, plus the envelope metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsersEnvelope'
+              example:
+                # All five of testdata/api/users.json's rows, verbatim, with the
+                # fixture's own meta: five rows and total 5, so the page is
+                # whole — truncated false and no nextCursor (dto.Meta's
+                # invariant). UsersEnvelope is the generated alias over
+                # dto.Envelope[dto.UserView], so this example and the schema it
+                # $refs cannot be two spellings of the row (R16.8).
+                data:
+                  - userName: "app_rw"
+                    loadByTotalTime: "46.5"
+                    pctLoadByQueries: "46.5"
+                    avgExecTimeMs: "9.7"
+                    totalExecTimeMs: "429326.4"
+                    avgRowsReturned: "8.9"
+                    timesCalled: "44120"
+                    loadByCPUMs: "388120.6"
+                    loadByIOWaitMs: "41205.8"
+                    lockWaitMs: "3921.6"
+                  - userName: "openwebui"
+                    loadByTotalTime: "20.5"
+                    pctLoadByQueries: "20.5"
+                    avgExecTimeMs: "43.9"
+                    totalExecTimeMs: "189244.6"
+                    avgRowsReturned: "1"
+                    timesCalled: "4311"
+                    loadByCPUMs: "174622.5"
+                    loadByIOWaitMs: "14622.1"
+                    lockWaitMs: "3120.4"
+                  - userName: "gateway"
+                    loadByTotalTime: "14.2"
+                    pctLoadByQueries: "14.2"
+                    avgExecTimeMs: "8.1"
+                    totalExecTimeMs: "112110.5"
+                    avgRowsReturned: "14"
+                    timesCalled: "13914"
+                    loadByCPUMs: "104485.5"
+                    loadByIOWaitMs: "7625"
+                    lockWaitMs: "198.2"
+                  - userName: "frank"
+                    loadByTotalTime: "12.1"
+                    pctLoadByQueries: "12.1"
+                    avgExecTimeMs: "323.2"
+                    totalExecTimeMs: "305120.8"
+                    avgRowsReturned: "1.4"
+                    timesCalled: "944"
+                    loadByCPUMs: "16420.7"
+                    loadByIOWaitMs: "288700.1"
+                    lockWaitMs: "4410.9"
+                  - userName: "cookbook"
+                    loadByTotalTime: "6.7"
+                    pctLoadByQueries: "6.7"
+                    avgExecTimeMs: "12.5"
+                    totalExecTimeMs: "251204.5"
+                    avgRowsReturned: "18.4"
+                    timesCalled: "20096"
+                    loadByCPUMs: "214800.1"
+                    loadByIOWaitMs: "36404.4"
+                    lockWaitMs: "2810.7"
+                meta:
+                  total: 5
+                  truncated: false
+                  generatedAt: "2026-11-20T09:12:00Z"
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        # Two 503 bodies in code, one response key in OpenAPI, the limitation
+        # every list entry above spells out: the readiness gate answers
+        # NotReady and a store read that errors answers Unavailable.
+        # reachable now that `cmd/pgsi/main.go:903` assigns the field.
+        '503':
+          $ref: '#/components/responses/NotReady'
+
+  /api/v1/insights/client-addresses:
+    get:
+      tags: [insights]
+      operationId: listClientAddresses
+      summary: R3.7's by-client-address rollup over HTTP
+      description: |
+        R8.2's client-addresses route and R10.3's Client Addresses tab: the
+        by-client-address rollup R3.7 defines, paged. The path string is not
+        authored here either — it is `api.ClientAddressPath`, which is what
+        server.go registers, what web/src/routes.ts carries as the Client
+        Addresses page's endpoint, and what this file's r8.2-catalogue listed
+        at :149 until this commit moved the entry up to `paths` (the
+        delete-rather-than-mark rule every earlier promotion states, and the
+        disjointness R14.7 checks).
+
+        The row is `dto.ClientAddressView` (dto/dimensions.go:168). R6.4 is the
+        row that scopes this dimension's correctness: requirements.md:359
+        letters the two places attribution applies to — (a) the R4.1
+        active-session list via `SHOW CLIENTS`, and (b) "the **R3.7
+        by-client-address rollup**, which Cloud SQL itself models as a separate
+        dimension" — and declines per-query attribution under transaction
+        pooling, where a `pg_stat_statements` row has no session at all. This
+        route is (b). Whether a row's address is a real IP, the literal `local`,
+        or absent is decided by `--pooler-attribution` when the rows are
+        produced; a handler that re-derived it would be a second implementation
+        of R6.4 with no access to the config that governs it.
+
+        Sort keys are all ten of the DTO's json tags — `clientAddress`, the
+        eight load columns and `lockWaitMs` — for the reason the tags entry
+        gives for exhaustiveness on its own route. Default is `-loadByTotalTime`.
+
+        `cmd/pgsi/main.go:904` assigns `Config.ClientAddresses` from the store,
+        ending the interim the queries and active-queries entries document for
+        the same reason (R14.7 forbids a documented route that 404s). The store
+        method is internal/store/rollups.go:767, as that line predicted.
+      x-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/Cluster'
+        - $ref: '#/components/parameters/DB'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of client address rows, plus the envelope metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientAddressesEnvelope'
+              example:
+                # All three of testdata/api/client-addresses.json's rows, verbatim, with the
+                # fixture's own meta: three rows and total 3, so the page is
+                # whole — truncated false and no nextCursor (dto.Meta's
+                # invariant). ClientAddressesEnvelope is the generated alias over
+                # dto.Envelope[dto.ClientAddressView], so this example and the schema it
+                # $refs cannot be two spellings of the row (R16.8).
+                data:
+                  - clientAddress: "10.44.1.19"
+                    loadByTotalTime: "54.8"
+                    pctLoadByQueries: "54.8"
+                    avgExecTimeMs: "9.4"
+                    totalExecTimeMs: "188402.6"
+                    avgRowsReturned: "12.8"
+                    timesCalled: "20042"
+                    loadByCPUMs: "165200.3"
+                    loadByIOWaitMs: "23202.3"
+                    lockWaitMs: "1980.4"
+                  - clientAddress: "10.44.2.7"
+                    loadByTotalTime: "33.6"
+                    pctLoadByQueries: "33.6"
+                    avgExecTimeMs: "4.8"
+                    totalExecTimeMs: "115300.9"
+                    avgRowsReturned: "3.1"
+                    timesCalled: "24021"
+                    loadByCPUMs: "107400.2"
+                    loadByIOWaitMs: "7900.7"
+                    lockWaitMs: "640.2"
+                  - clientAddress: "10.44.0.51"
+                    loadByTotalTime: "11.6"
+                    pctLoadByQueries: "11.6"
+                    avgExecTimeMs: "27.5"
+                    totalExecTimeMs: "44118.4"
+                    avgRowsReturned: "6.2"
+                    timesCalled: "1604"
+                    loadByCPUMs: "39800.9"
+                    loadByIOWaitMs: "4317.5"
+                    lockWaitMs: "302.8"
+                meta:
+                  total: 3
+                  truncated: false
+                  generatedAt: "2026-11-20T09:12:00Z"
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        # Two 503 bodies in code, one response key in OpenAPI, the limitation
+        # every list entry above spells out: the readiness gate answers
+        # NotReady and a store read that errors answers Unavailable.
+        # reachable now that `cmd/pgsi/main.go:904` assigns the field.
+        '503':
+          $ref: '#/components/responses/NotReady'
+
+  /api/v1/search:
+    get:
+      tags: [insights]
+      operationId: search
+      summary: R8.2's search over clusters, databases, users and queries
+      description: |
+        R8.2's search route and R10.17's global search / ⌘K palette: one `?q=`
+        over the four classes the palette indexes -- clusters, databases, users
+        and query fingerprints. The path string is not authored here either -- it
+        is `api.SearchPath`, which is what server.go registers and what this
+        file's r8.2-catalogue listed until this commit moved the entry up to
+        `paths` (the delete-rather-than-mark rule every earlier promotion states,
+        and the disjointness R14.7 checks).
+
+        The body is not an envelope over a search-specific row. It is the four
+        envelope types the four routes already serve, plus the term the request
+        asked for -- `api.SearchResponse`, whose Go docblock gives the argument
+        for composing them instead of flattening them into a `{kind, id, title,
+        subtitle}` row mirroring web/src/lib/search.ts:108's `SearchEntry` (that
+        type's `id`, `target` and `haystack` are client presentation derived from
+        these same DTOs by `buildIndex`, and a Go struct copying them would be
+        R16.8's second copy). Serving four pages from one request also means four
+        `meta.nextCursor` values behind one `?cursor=` parameter: the cursor
+        advances the class that minted it and cuts the other three at the same
+        key, and a client that wants to walk one class forward uses that class's
+        own route. The palette does not page -- web/src/lib/search.ts:438 caps at
+        8 per kind and 32 total, and `collectCorpus` fetches bounded pages and
+        ranks them in memory.
+
+        Matching is case-insensitive substring, per class, over the fields that
+        identify a row: a cluster's name and namespace, a database's name, a
+        user's name, and a query's fingerprint, normalised text, database and
+        cluster -- the same fields web/src/lib/search.ts:422's `haystackOf` joins.
+        An empty `q` matches everything, which is the browse-all list the palette
+        shows before the user types rather than a special case. The palette's
+        four-tier relevance ranking (web/src/lib/search.ts:451) stays client-side
+        because it ranks a *merged* list and this response has four separate
+        pages.
+
+        `sort` accepts exactly one key, `name` -- the one key every class's
+        sort-key function resolves to that class's own name or identity. The
+        union of the four routes' vocabularies would make three quarters of the
+        combinations silent no-ops, the failure paging.go:145's `QuerySpec`
+        docblock names; one key the handler can honour in all four is the honest
+        answer.
+      x-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/Cluster'
+        - $ref: '#/components/parameters/DB'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Cursor'
+        # R8.2's `?q=` is this route's own parameter, so it is inlined here
+        # rather than added to components/parameters: that block is R8.4's
+        # shared set, which the other list routes use verbatim and this one
+        # extends.
+        - name: q
+          in: query
+          required: false
+          description: |
+            R8.2's search term. Optional: an absent or empty `q` is the
+            browse-all list the palette shows before the user types, not a
+            missing parameter. Matched case-insensitively as a substring of
+            each row's identifying fields, per class -- the same fields
+            web/src/lib/search.ts:422 joins into the client's own haystack.
+          schema:
+            type: string
+          example: gateway
+      responses:
+        '200':
+          description: The four paged sections one search over the four classes returns.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+              example:
+                query: gateway
+                clusters:
+                  data:
+                  - namespace: ai-api-gateway
+                    name: rev-proxy-pg
+                    phase: Cluster in healthy state
+                    instances: 2
+                    readyInstances: 2
+                    servingInstances: 2
+                    currentPrimary: rev-proxy-pg-2
+                    pgMajor: 17
+                    pgImage: ghcr.io/cloudnative-pg/postgresql:17
+                    pgVersionDetail: "17.11"
+                    instanceList:
+                    - name: rev-proxy-pg-1
+                      role: replica
+                      node: dmaf5-2
+                      ready: true
+                      serving: true
+                      phase: Running
+                      containerStatus: running
+                      restartCount: 1
+                      podIP: 10.42.3.96
+                      startedAt: 2026-11-15T07:54:04Z
+                      endpoints:
+                        postgres: 10.42.3.96:5432
+                        metrics: http://10.42.3.96:9187
+                        status: https://10.42.3.96:8000
+                    - name: rev-proxy-pg-2
+                      role: primary
+                      node: um760-1
+                      ready: true
+                      serving: true
+                      phase: Running
+                      containerStatus: running
+                      restartCount: 0
+                      podIP: 10.42.2.39
+                      startedAt: 2026-11-15T07:55:45Z
+                      endpoints:
+                        postgres: 10.42.2.39:5432
+                        metrics: http://10.42.2.39:9187
+                        status: https://10.42.2.39:8000
+                    conditions:
+                    - type: Initialized
+                      status: "True"
+                      reason: BootstrapCompleted
+                      message: Cluster has been bootstrapped
+                      lastTransitionTime: 2026-09-23T08:44:51Z
+                    - type: ConsistentSystemID
+                      status: "True"
+                      reason: Unique
+                      message: A single, unique system ID was found across reporting instances.
+                      lastTransitionTime: 2026-11-15T07:54:19Z
+                    - type: Ready
+                      status: "True"
+                      reason: ClusterIsReady
+                      message: Cluster is Ready
+                      lastTransitionTime: 2026-11-17T11:39:42Z
+                    - type: ContinuousArchiving
+                      status: "True"
+                      reason: ContinuousArchivingSuccess
+                      message: Continuous archiving is working
+                      lastTransitionTime: 2026-11-17T11:40:43Z
+                    certificates:
+                      clientCA: rev-proxy-pg-ca
+                      serverTLSSecret: rev-proxy-pg-server
+                      replicationTLSSecret: rev-proxy-pg-replication
+                      expirations:
+                        rev-proxy-pg-ca: 2026-12-22T08:39:48Z
+                        rev-proxy-pg-replication: 2026-12-22T08:39:48Z
+                        rev-proxy-pg-server: 2026-12-22T08:39:48Z
+                    pvcs:
+                    - name: rev-proxy-pg-1
+                      instance: rev-proxy-pg-1
+                      size: 10Gi
+                      storageClass: iscsi-ext4
+                      accessModes:
+                      - ReadWriteOnce
+                      phase: Bound
+                    - name: rev-proxy-pg-2
+                      instance: rev-proxy-pg-2
+                      size: 10Gi
+                      storageClass: iscsi-ext4
+                      accessModes:
+                      - ReadWriteOnce
+                      phase: Bound
+                    services:
+                    - name: rev-proxy-pg-pooler
+                      type: ClusterIP
+                      role: pooler
+                      ports:
+                      - name: pgbouncer
+                        protocol: TCP
+                        port: 5432
+                        targetPort: pgbouncer
+                      clusterIP: 10.43.3.42
+                    - name: rev-proxy-pg-r
+                      type: ClusterIP
+                      role: r
+                      ports:
+                      - name: postgres
+                        protocol: TCP
+                        port: 5432
+                        targetPort: "5432"
+                      clusterIP: 10.43.171.218
+                    - name: rev-proxy-pg-ro
+                      type: ClusterIP
+                      role: ro
+                      ports:
+                      - name: postgres
+                        protocol: TCP
+                        port: 5432
+                        targetPort: "5432"
+                      clusterIP: 10.43.142.130
+                    - name: rev-proxy-pg-rw
+                      type: ClusterIP
+                      role: rw
+                      ports:
+                      - name: postgres
+                        protocol: TCP
+                        port: 5432
+                        targetPort: "5432"
+                      clusterIP: 10.43.142.86
+                    poolers:
+                    - name: rev-proxy-pg-pooler
+                      namespace: ai-api-gateway
+                      cluster: rev-proxy-pg
+                      type: rw
+                      poolMode: transaction
+                      instances: 2
+                      readyInstances: 2
+                      phase: active
+                      image: ghcr.io/cloudnative-pg/pgbouncer:1.25.1
+                      service: rev-proxy-pg-pooler
+                      parameters:
+                        default_pool_size: "20"
+                        max_client_conn: "400"
+                        min_pool_size: "4"
+                      pods:
+                      - name: rev-proxy-pg-pooler-86b4bdd84d-n9vlv
+                        node: dmaf5-1
+                        phase: Running
+                        ready: true
+                        ip: 10.42.1.222
+                      - name: rev-proxy-pg-pooler-86b4bdd84d-xg6sg
+                        node: k8s-wrk-1
+                        phase: Running
+                        ready: true
+                        ip: 10.42.4.92
+                      metricsURL: http://10.42.1.222:9127
+                    credentialSource: secret-cluster
+                    createdAt: 2026-09-23T08:44:48Z
+                  meta:
+                    total: 1
+                    truncated: false
+                    generatedAt: 2026-11-20T09:12:00Z
+                databases:
+                  data:
+                  - database: gateway
+                    loadByTotalTime: 27.9
+                    pctLoadByQueries: 27.9
+                    avgExecTimeMs: 8.1
+                    totalExecTimeMs: 112110.5
+                    avgRowsReturned: 14
+                    timesCalled: 13914
+                    loadByCPUMs: 104485.5
+                    loadByIOWaitMs: 7625
+                    lockWaitMs: 198.2
+                  meta:
+                    total: 1
+                    truncated: false
+                    generatedAt: 2026-11-20T09:12:00Z
+                users:
+                  data:
+                  - userName: gateway
+                    loadByTotalTime: 14.2
+                    pctLoadByQueries: 14.2
+                    avgExecTimeMs: 8.1
+                    totalExecTimeMs: 112110.5
+                    avgRowsReturned: 14
+                    timesCalled: 13914
+                    loadByCPUMs: 104485.5
+                    loadByIOWaitMs: 7625
+                    lockWaitMs: 198.2
+                  meta:
+                    total: 1
+                    truncated: false
+                    generatedAt: 2026-11-20T09:12:00Z
+                queries:
+                  data:
+                  - fingerprint: 0c8a03bf7e53aef8eb8aaa09b0a74c9571d55fb9421cdb09c6c220ecd504662c
+                    queryid: "7712003847561029384"
+                    query: SELECT id FROM routes WHERE service_id IN ($1, $2, $3)
+                    truncated: false
+                    database: gateway
+                    namespace: ai-api-gateway
+                    cluster: rev-proxy-pg
+                    pgMajor: 17
+                    recommendations: []
+                    loadByTotalTime: 17.3
+                    pctLoadByQueries: 17.3
+                    avgExecTimeMs: 4
+                    totalExecTimeMs: 21877.4
+                    avgRowsReturned: 3
+                    timesCalled: 5502
+                    loadByCPUMs: 20373.2
+                    loadByIOWaitMs: 1504.2
+                  - fingerprint: a615c7e522e65cc4e994046cca1ce5e82abcdc940b2ba35d54f644bb98e0fc66
+                    queryid: "2337850198475623110"
+                    query: SELECT * FROM pg_catalog.pg_stat_activity x
+                    truncated: false
+                    database: gateway
+                    namespace: ai-api-gateway
+                    cluster: rev-proxy-pg
+                    pgMajor: 17
+                    recommendations: []
+                    loadByTotalTime: 71.4
+                    pctLoadByQueries: 71.4
+                    avgExecTimeMs: 10.7
+                    totalExecTimeMs: 90233.1
+                    avgRowsReturned: 14
+                    timesCalled: 8412
+                    loadByCPUMs: 84112.3
+                    loadByIOWaitMs: 6120.8
+                  meta:
+                    total: 2
+                    truncated: false
+                    generatedAt: 2026-11-20T09:12:00Z
+                  pgStatStatements:
+                  - namespace: open-webui
+                    cluster: open-webui-pg
+                    database: openwebui
+                    installed: true
+                  - namespace: ai-api-gateway
+                    cluster: rev-proxy-pg
+                    database: gateway
+                    installed: true
+                  - namespace: cookbook
+                    cluster: cookbook-pg
+                    database: cookbook
+                    installed: false
+                  - namespace: freeidp
+                    cluster: freeidp-pg
+                    database: freeidp
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        # Two 503 bodies in code, one response key in OpenAPI, the limitation
+        # every list entry above spells out: the readiness gate answers
+        # NotReady and a source read that errors answers Unavailable.
+        '503':
+          $ref: '#/components/responses/NotReady'
+
+  /api/v1/insights/system:
+    get:
+      tags: [insights]
+      operationId: listSystem
+      summary: R5.3's family aggregate over HTTP
+      description: |
+        R8.2's system route and R10.10's System Insights aggregate: one row
+        per metric family, paged. The path string is authored once as
+        `api.SystemPath` (internal/api/system.go:83), which is what server.go
+        registers and what this file's `r8.2-catalogue` listed until this commit
+        moved the entry up to `paths` (the delete-rather-than-mark rule every
+        earlier promotion states, and the disjointness R14.7 checks).
+
+        R10.10's ruling is what picks this route over R8.3's
+        `/api/v1/metrics/system` for the page: "the page renders from
+        `/api/v1/insights/system` for the group aggregate and
+        `/api/v1/insights/system/{metric}` for each tab's series — R8.2's two
+        routes — and not from R8.3's `/api/v1/metrics/system`". Both halves are
+        registered now: the `{metric}` sibling has its own entry below this one,
+        and the per-metric series DTO its ruling demanded before a shape could be
+        invented there — "the class of bug R16.8 mints rows from" — is
+        internal/api/dto/system_series.go, which this commit adds. The two routes
+        read two different sources, which is why they could land in two commits:
+        the pooler note that "a list route and its detail route that share one
+        source cannot be staged apart" does not carry here
+        (internal/api/system.go:31-45).
+
+        The row is `dto.SystemGroupView` (dto/system.go:170). Which families
+        have readings is R5.3's sourcing rule — S7 when Prometheus is
+        configured, `metrics.k8s.io` when only that exists,
+        degraded-with-a-note when neither does, "Never render a blank chart
+        without saying why" — and that is the source's contract, not this
+        handler's (internal/api/system.go:17-24 gives the division).
+        `cmd/pgsi/main.go:620` now assigns `Config.System` with the sourced
+        system reader, ending the interim every earlier list entry documents
+        (R14.7 forbids a documented route that 404s).
+
+        Sort keys are all three of the DTO's json tags — `group`, `promql`,
+        `value` (dto/system.go:171-173) — and the default is `group` ASCENDING,
+        the first list route in this document that defaults ascending: the
+        rollup routes default descending because their rows are a ranking, and
+        this one's are a catalogue, so the order the page's tab strip reads is
+        the natural one (internal/api/system.go:99-106). `value` descending is
+        the ranking R5.1's summary cards draw from.
+      x-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/Cluster'
+        - $ref: '#/components/parameters/DB'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of metric-family rows, plus the envelope metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemEnvelope'
+              example:
+                # All fourteen of testdata/api/system.json's rows, verbatim, with
+                # the fixture's own meta: fourteen rows and total 14, so the page is
+                # whole — truncated false and no nextCursor (dto.Meta's
+                # invariant). SystemEnvelope is the generated alias over
+                # dto.Envelope[dto.SystemGroupView], so this example and the schema it
+                # $refs cannot be two spellings of the row (R16.8).
+                data:
+                  - group: "age"
+                    promql: "max(pgsi_db_txid_age)"
+                    value: 1240000
+                  - group: "backends"
+                    promql: "sum by (state) (pgsi_db_backends_by_state)"
+                    value: 42
+                  - group: "blocks"
+                    promql: "100 * sum(pgsi_db_blks_hit_total) / (sum(pgsi_db_blks_hit_total) + sum(pgsi_db_blks_read_total))"
+                    value: 99.4
+                  - group: "checkpoints"
+                    promql: "sum(rate(pgsi_checkpoints_timed_total[5m])) * 60"
+                    value: 3.2
+                  - group: "cpu"
+                    promql: "sum(rate(node_cpu_seconds_total{mode!=\"idle\"}[5m])) * 100"
+                    value: 41.3
+                  - group: "deadlocks"
+                    promql: "sum(rate(pgsi_db_deadlocks_total[5m])) * 60"
+                    value: 0.2
+                  - group: "disk"
+                    promql: "100 * sum(node_filesystem_size_bytes{mountpoint=\"/data\"} - node_filesystem_avail_bytes{mountpoint=\"/data\"}) / sum(node_filesystem_size_bytes{mountpoint=\"/data\"})"
+                    value: 62.8
+                  - group: "memory"
+                    promql: "sum(container_memory_working_set_bytes)"
+                    value: 1845.3
+                  - group: "network"
+                    promql: "sum(rate(node_network_transmit_bytes_total[5m])) + sum(rate(node_network_receive_bytes_total[5m]))"
+                    value: null
+                  - group: "sizes"
+                    promql: "sum(pgsi_db_size_bytes)"
+                    value: 8412672
+                  - group: "temp"
+                    promql: "sum(rate(pgsi_db_temp_bytes_total[5m]))"
+                    value: 12288.5
+                  - group: "transactions"
+                    promql: "sum(rate(pgsi_db_xact_commit_total[5m])) + sum(rate(pgsi_db_xact_rollback_total[5m]))"
+                    value: 128.6
+                  - group: "tuples"
+                    promql: "sum(rate(pgsi_db_tuples_fetched_total[5m])) + sum(rate(pgsi_db_tuples_returned_total[5m]))"
+                    value: 40210.5
+                  - group: "wal"
+                    promql: "sum(rate(pgsi_wal_generated_bytes_total[5m]))"
+                    value: 2048.9
+                meta:
+                  total: 14
+                  truncated: false
+                  generatedAt: "2026-11-20T09:12:00Z"
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        # Two 503 bodies in code, one response key in OpenAPI, the limitation
+        # every list entry above spells out: the readiness gate answers
+        # NotReady and a store read that errors answers Unavailable.
+        # reachable now that `cmd/pgsi/main.go:620` assigns `Config.System`.
+        '503':
+          $ref: '#/components/responses/NotReady'
+
+  /api/v1/insights/system/{metric}:
+    get:
+      tags: [insights]
+      operationId: getSystemMetric
+      summary: R10.10's per-tab series for one metric family
+      description: |
+        R8.2's `{metric}` route and the second half of R10.10's page contract:
+        one metric family's series, one entry per instance of the cluster. The
+        path string is authored once as `api.SystemMetricPath
+        (internal/api/system_metric.go:79)`, which is what server.go registers
+        and what `api/x-planned-paths.yaml` listed until this commit moved the
+        entry up to `paths` (the delete-rather-than-mark rule every earlier
+        promotion states, and the disjointness R14.7 checks).
+
+        The aggregate route above answers "what does this family read" for a
+        whole cluster; this one answers "what is this family's series, per
+        instance". That is the same family read by a different query — a
+        per-instance one, not the cluster-wide one the aggregate publishes —
+        and the two answers have no shared type, which is why
+        internal/api/system.go:31-45 registered one route and not two and named
+        the missing per-metric DTO as the reason. This commit adds that DTO
+        (internal/api/dto/system_series.go) and the handler that serves it
+        (internal/api/system_metric.go).
+
+        `namespace` and `cluster` are required here and optional on the
+        aggregate, which is why both are inline rather than `$ref`s: R9.3 makes
+        (namespace, cluster, pod) the instance identity every series here is
+        labelled with, so a server that has not been told which cluster to
+        answer for cannot fill in a label it is about to publish. The aggregate
+        uses the pair as a scope filter and this route uses it as half of the
+        key — one fact, two requirements, and a shared component could carry
+        only one of the two (the argument the query detail entry above makes for
+        its own pair). R5.7's compare-up-to-5 is the requirement that needs the
+        identity, and it is a chart rule, not a parameter: R8.2's signature names
+        no `pods=` list here, so the route returns every instance the source has
+        and the page picks the five it draws.
+
+        A family that is not one of the fourteen answers 404 `NotFound`, not
+        400: the vocabulary is the route's set of valid resource names, and
+        asking for a family that is not one of them is asking about something
+        that does not exist — R8.3's rule, quoted at
+        internal/api/dto/system.go:131-133, that "an unanswerable question says
+        so instead of answering it with nothing". A known family with no
+        readings answers 200 and `data: []`. The check runs before the readiness
+        gate because the vocabulary is a static table, so the answer is
+        available pre-sync (internal/api/system_metric.go:38-49).
+
+        The body is `dto.Envelope[dto.SystemMetricSeries]`, named
+        `SystemMetricEnvelope`. `meta.total` is `len(data)` and
+        `meta.truncated` is false on every response — the two values
+        `dto.Meta`'s invariant (`truncated` ⟺ `len(data) < total`) produce
+        when the request names its own result set and there is no page to cut —
+        and `meta.nextCursor` stays empty for the reason the batch route's does:
+        R8.10's paging rules govern list routes, and this is not one
+        (internal/api/system_metric.go:228-235).
+
+        `cmd/pgsi/main.go:620` assigns `Config.SystemMetric` as well, so the
+        emptySystemMetricSource at internal/api/system_metric.go:159 is no
+        longer what answers here. R5.3's S7 -> `metrics.k8s.io` ->
+        degraded-with-a-note chain is that side's work, and the interface is
+        deliberately the read and not the strategy, so the handler cannot tell.
+      x-status: implemented
+      parameters:
+        - name: metric
+          in: path
+          description: |
+            The metric family whose series to return — one of the fourteen R5.2
+            and R5.3 define (the vocabulary is `dto.MetricFamilies`,
+            internal/api/dto/system.go:100). Anything else is 404, not 400:
+            see the description above.
+          required: true
+          schema:
+            type: string
+        - name: namespace
+          in: query
+          description: |
+            The namespace of the cluster whose instances to chart. Required here,
+            optional on `/api/v1/insights/system` — the two routes use the pair
+            for two different things and the shared component carries only the
+            optional one.
+          required: true
+          schema:
+            type: string
+        - name: cluster
+          in: query
+          description: |
+            The CloudNativePG Cluster whose instances to chart (R9.3: this and
+            `namespace`, per instance, are the identity every returned series
+            carries).
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Range'
+      responses:
+        '200':
+          description: |
+            One series per instance of the named family, plus the envelope
+            metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemMetricEnvelope'
+              example:
+                # testdata/api/system-metric.json, verbatim: three instances of the
+                # `cpu` family on one cluster — two with two minutes each and one
+                # with `points: []`, the never-seen shape — beside the fixture's own
+                # meta (total 3, truncated false). The pairing test in
+                # internal/api/dto/system_series_test.go decodes this block and the
+                # fixture and requires them equal, so the two cannot drift apart.
+                data:
+                  - metric: "cpu"
+                    promql: "sum by (pod) (rate(node_cpu_seconds_total{mode!=\"idle\"}[5m])) * 100"
+                    namespace: open-webui
+                    cluster: open-webui-pg
+                    pod: open-webui-pg-1
+                    instanceRole: primary
+                    points:
+                      - timestamp: "2026-11-21T09:11:00Z"
+                        value: 41.3
+                      - timestamp: "2026-11-21T09:12:00Z"
+                        value: 39.8
+                  - metric: "cpu"
+                    promql: "sum by (pod) (rate(node_cpu_seconds_total{mode!=\"idle\"}[5m])) * 100"
+                    namespace: open-webui
+                    cluster: open-webui-pg
+                    pod: open-webui-pg-2
+                    instanceRole: replica
+                    points:
+                      - timestamp: "2026-11-21T09:11:00Z"
+                        value: 38.7
+                      - timestamp: "2026-11-21T09:12:00Z"
+                        value: 40.2
+                  - metric: "cpu"
+                    promql: "sum by (pod) (rate(node_cpu_seconds_total{mode!=\"idle\"}[5m])) * 100"
+                    namespace: open-webui
+                    cluster: open-webui-pg
+                    pod: open-webui-pg-3
+                    instanceRole: replica
+                    points: []
+                meta:
+                  total: 3
+                  truncated: false
+                  generatedAt: "2026-11-21T09:12:03Z"
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        # Two 503 bodies in code, one response key in OpenAPI, the limitation
+        # every list entry above spells out: the readiness gate answers
+        # NotReady and a read that errors answers Unavailable. Both are
+        # reachable now that `cmd/pgsi/main.go:620` assigns the field.
+        '503':
+          $ref: '#/components/responses/NotReady'
+
+  /api/v1/events:
+    get:
+      tags: [insights]
+      operationId: listEvents
+      summary: R5.9's events timeline over HTTP
+      description: |
+        R8.2's events route: the timeline R5.9 defines -- phase transitions from
+        S1, Kubernetes events (S11, the watch A1 landed this phase), fencing
+        changes, promotions and backup outcomes, merged into one stream and paged.
+        The path string is not authored here either: it is `api.EventsPath`, which
+        is what server.go registers and what this file's r8.2-catalogue listed
+        until this commit moved the entry up to `paths` (the delete-rather-than-mark
+        rule every earlier promotion states, and the disjointness R14.7 checks).
+
+        The row is `dto.EventView`, transcribed from the collector's own Event at
+        `internal/collector/sink.go:210` -- five fields, in that order, none of them
+        omitempty. There is no `id`, and no `namespace`/`cluster` pair either: the
+        route scopes by query parameter like every R8.2 list route, and the row's
+        own `subject` is what keeps a per-instance event distinguishable from a
+        cluster-level one. `class` is a plain string with the six values in its
+        `enum:` rather than a re-declared `dto.EventClass` -- the collector owns the
+        enum (`internal/collector/sink.go:158`, validated by `ValidEventClass` at
+        `internal/collector/sink.go:184`) and a second named type over the same six
+        values is the second copy R16.8 forbids. The pairing test that keeps the
+        transcription honest is internal/api/events_test.go's
+        TestEventViewMirrorsCollectorEvent; it cannot live in the dto package,
+        because internal/collector/plans.go imports dto.
+
+        Sort keys are all five of EventView's json tags, exhaustive for the reason
+        the tags entry above gives: a key the parser accepts but the route's
+        sort-key function has no case for does not error, it sorts on the row
+        identity alone and returns a page ordered by something the caller did not
+        ask for. Default is `-at`, newest first, because R5.9 asks for a timeline and
+        a timeline whose first page is the oldest events answers "what just
+        happened" backwards. The identity tiebreaker is the whole row here, and
+        events.go's header gives the reason (no id on the type) and what that costs.
+
+        `cmd/pgsi/main.go:908` assigns `Config.Events`, ending the interim
+        every query-store route documents (R14.7 forbids a documented route
+        that 404s). The store method is 987e8cc's
+        `func (s *Store) Events` (internal/store/events.go:195, asserted at
+        internal/store/events.go:97) -- and the api-side interface is what let
+        cmd/pgsi wire it without a handler change. The producer side exists: the
+        S11 watch and EventPublisher at `internal/collector/collector.go:495-496`.
+      x-status: implemented
+      parameters:
+        - $ref: '#/components/parameters/Namespace'
+        - $ref: '#/components/parameters/Cluster'
+        - $ref: '#/components/parameters/DB'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of event rows, plus the envelope metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventsEnvelope'
+              example:
+                # All five of testdata/api/events.json's rows, verbatim, with the
+                # fixture's own meta: five rows and total 5, so the page is whole --
+                # truncated false and no nextCursor (dto.Meta's invariant).
+                # EventsEnvelope is the generated alias over
+                # dto.Envelope[dto.EventView], so this example and the schema it
+                # $refs cannot be two spellings of the row (R16.8).
+                data:
+                  - class: "backup"
+                    at: "2026-11-20T09:11:42Z"
+                    reason: "BackupSucceeded"
+                    subject: "pgs-db"
+                    detail: "Backup of pgs-db completed in 41s; WAL segment 000000010000A1B3 archived, S4 lastFailedWAL cleared"
+                  - class: "fencing"
+                    at: "2026-11-20T09:08:03Z"
+                    reason: "Unfence"
+                    subject: "pgs-db-3"
+                    detail: "cnpg.io/fencedInstances changed from [\"pgs-db-2\",\"pgs-db-3\"] to [\"pgs-db-2\"]"
+                  - class: "k8s-event"
+                    at: "2026-11-20T09:04:11Z"
+                    reason: "StartReplica"
+                    subject: "pgs-db-2"
+                    detail: "Starting replica pgs-db-2: bootstrap method is online, joining the cluster as a standby"
+                  - class: "promotion"
+                    at: "2026-11-20T09:02:58Z"
+                    reason: "RoleChanged"
+                    subject: "pgs-db-2"
+                    detail: "pgs-db-2 is now the primary; instancesReportedState.currentPrimaryTimestamp set to 2026-11-20T09:02:58Z"
+                  - class: "phase-transition"
+                    at: "2026-11-20T08:57:20Z"
+                    reason: "ClusterHealthy"
+                    subject: ""
+                    detail: "Cluster pgs-db moved to phase \"Cluster in healthy state\" from \"Cluster is starting up\" (phaseReason: InstancesAreUp)"
+                meta:
+                  total: 5
+                  truncated: false
+                  generatedAt: "2026-11-20T09:12:00Z"
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        # Two 503 bodies in code, one response key in OpenAPI, the limitation
+        # every list entry above spells out: the readiness gate answers NotReady
+        # and a store read that errors answers Unavailable. Both are reachable here
+        # now that `cmd/pgsi/main.go:908` assigns `Config.Events`; before it the
+        # empty source could not error, so NotReady was the only one.
         '503':
           $ref: '#/components/responses/NotReady'
 
@@ -2333,7 +3691,7 @@ paths:
 # one that enumerates the route, with the other named in the entry's own comment.
 # Two keys exist today, `x-planned-paths:` at :56 and `r8.2-catalogue:` at :145 — one
 # container and one requirement — and the four requirement keys that used to be here
-# are retirement notes, not keys: r4.5-actions (:156), r8.3-promql-pair (:178), and
+# are retirement notes, not keys: r4.5-actions (:150), r8.3-promql-pair (:172), and
 # r8.11-batched-series and r8.7-debug at the foot of the file. That closes the
 # spelling: `planned_r8_2:`, `R8.2:` and a bare `catalogue:` are all unavailable,
 # because a key named for a page rather than a requirement is how one route ends up
@@ -2344,7 +3702,7 @@ paths:
 # `GET /api/v1/poolers` is a failure rather than a style choice (measured on a copy
 # of the generated document: adding that one line under r8.2-catalogue exits 1 with
 # `'GET /api/v1/poolers' is not a route path`). Set membership is the whole claim; a
-# status field is what rots, so the ten entries carry their requirement ids in
+# status field is what rots, so the four entries carry their requirement ids in
 # trailing comments and nothing that can disagree with the code.
 #
 # The assertion, and what enforces it. Per requirement key: that key's entries plus
@@ -2437,7 +3795,7 @@ x-planned-paths:
   # deletes the entry rather than marking it, same rule as the five above. The
   # handler is the last piece of the route set that already existed: dto.TagView and
   # dto.TagDigest (dto/queries.go), testdata/api/tags.json (which
-  # web/src/api/fixtures.ts:115 has imported as Envelope<TagView> since the fixture
+  # web/src/api/fixtures.ts:117 has imported as Envelope<TagView> since the fixture
   # landed), and internal/store/rollups.go's Tags — whose header predicted this
   # route's signature and whose `var _ api.TagsSource = (*Store)(nil)` assertion
   # lands in the same commit as the interface it names, for the reason that header
@@ -2456,17 +3814,62 @@ x-planned-paths:
   # discovery inventory and dto.PoolerView already existed for R8.2's reuse: the
   # handler half was the only thing missing, and a list route and its detail route
   # that share one source cannot be staged apart.
+  #
+  # /api/v1/insights/wait-events (R4.3, R10.9) is the next entry on this list to be
+  # written: internal/api/wait_events.go implements it and server.go registers it, so
+  # this commit deletes the entry rather than marking it, same rule as the notes above.
+  # The count moves with it — the four entries that were here are now three,
+  # recommendations, explain and search — which is the tags note's "twelve entries
+  # remained" chain continued: twelve at the tags commit, ten after the poolers pair,
+  # four at the commit before this one (the six between those two — databases, users,
+  # client-addresses, /insights/system, /api/v1/insights/system/{metric} and events —
+  # had their entries deleted by their promotion commits without notes of their own),
+  # and three now.
+  #
+  # The route's own argument is on internal/api/wait_events.go and on its entry in
+  # openapi_annotations.go: A3's ruling on the R4.3 row that the rollup is not a
+  # metric family, so it is a REST route and not an internal/metrics export; and the
+  # `meta.total` divergence the DTO's field comment promises and R4.1's top-50 cut
+  # makes unkeepable above 50 backends, which the handler documents rather than
+  # papers over. The generator embeds this file's text in api/openapi.yaml, so the
+  # deletion and the new `paths` entry are one `make openapi` output — one more reason
+  # the handler, the server.go registration and the annotation entry are one commit.
+  #
+  # /api/v1/search (R8.2's `?q=`, and R10.17's global search / ⌘K palette) is the
+  # next entry on this list to be written: internal/api/search.go implements it and
+  # server.go registers it, so this commit deletes the entry rather than marking it,
+  # same rule as the notes above. The count moves from three to two —
+  # recommendations and explain — and search was the first of those three that could
+  # be written now: recommendations is gated on R7.1 (a Post-0.1 requirement),
+  # explain on an ExplainSource plus the `--allow-analyze-write` gate, and search's
+  # only blocker was A4's R10.17 palette, which landed at 0f1beed and defines the
+  # query contract this handler now serves over HTTP. The route's own argument — why
+  # the body is the four existing envelope types rather than a `SearchResult` row,
+  # and why there is no `SearchSource` interface — is on internal/api/search.go and
+  # on its entry in openapi_annotations.go.
+  #
+  # /api/v1/explain (R8.2's catalogue entry, R3.10's requirement) is the next entry on
+  # this list to be written: internal/api/explain.go implements it and server.go
+  # registers it, so this commit deletes the entry rather than marking it, same rule as
+  # the notes above. The count moves from two to one — recommendations remains, and it
+  # is now the only entry left, because it is the only one still gated on R7.1, a
+  # Post-0.1 requirement. explain was the second of the three the search note above
+  # named as blocked: its blocker was an ExplainSource plus the
+  # `--allow-analyze-write` gate, and both landed in A1's `2b8cf35` — the Config field
+  # at internal/api/server.go:233 and the flag at internal/api/server.go:130 — which is
+  # what made the route writable without inventing a source on the way past it.
+  # The route's own argument is on internal/api/explain.go and on its entry in
+  # openapi_annotations.go: why an unwired source answers 503 here and 404 on the two
+  # keyed query routes, why `analyze` is a query parameter rather than a second path,
+  # and why the SELECT half of R3.10's rule is the source's answer mapped by the
+  # handler rather than a fact the handler can read off the URL.
+  #
+  # The generator embeds this file's text in api/openapi.yaml, so the deletion and the
+  # new `paths` entry are one `make openapi` output — the same reason the search note
+  # gives for keeping the handler, the server.go registration and the annotation entry
+  # in one commit, and the reason this deletion is not a follow-up.
   r8.2-catalogue:
-    - /api/v1/insights/wait-events          # R4.3, R10.9 (was: R4, R10.7)
-    - /api/v1/insights/databases            # R3.7, R10.3 (was: R10.8)
-    - /api/v1/insights/users                # R3.7, R10.3 (was: R10.9)
-    - /api/v1/insights/client-addresses     # R3.7, R6.4, R10.3 (was: R6, R10.12)
-    - /api/v1/insights/system               # R5, R10.10 (was: R5, R10.13)
-    - /api/v1/insights/system/{metric}      # R8.2, R10.10 (was: R8.2, R10.13)
     - /api/v1/insights/recommendations      # R8.2
-    - /api/v1/events                        # R8.2
-    - /api/v1/explain                       # R8.2
-    - /api/v1/search                        # R8.2 (?q=)
   # r4.5-actions was the second live key, and it existed because R8.2's catalogue is
   # not the whole route set: R4.5 (requirements.md:330) names
   # `POST /api/v1/sessions/{pid}/terminate` — `pg_terminate_backend(pid)`, behind
@@ -2743,16 +4146,16 @@ components:
               code: InvalidRequest
               message: 'invalid limit: 5000 exceeds the maximum of 500 (R8.10)'
               details: []
-    # R8.5's enum has ten codes and this block has eight. `NotFound` was the
-    # seventh, added with the route that emits it; `Unsupported` is the eighth,
-    # added with R4.5's terminate route, which emits it twice (the gate off and
-    # a replica) and is the reason the entry exists now rather than earlier. The
-    # remaining two are deliberately absent rather than pending:
-    # `MethodNotAllowed` is a status ServeMux itself returns (every registered
-    # pattern answers 405 for the other methods, which server_test.go asserts)
-    # and carries no body worth documenting; `Internal` has no emitting route
-    # yet, and documenting a response no path references is the prose kind of
-    # contract that goes stale silently.
+    # R8.5's enum has ten codes and this block has ten entries, one per code:
+    # an enum value with no entry here is a code the document names but cannot
+    # describe, which is what the eight-entry version left open. Eight landed one
+    # at a time, each with the route that emits it -- `NotFound` with the detail
+    # routes, `Unsupported` with R4.5's terminate route, which emits it twice (the
+    # gate off and a replica) and is the reason that entry exists at all. The last
+    # two are written from their emitters rather than from the enum:
+    # `MethodNotAllowed` is constructed by net/http's ServeMux and has no
+    # handler-side call site, and `Internal` is constructed by auth.go and
+    # promql.go in four error branches, none of them a route's intended answer.
     NotFound:
       description: |
         The object does not exist (R8.5 `NotFound`). On a detail route this is
@@ -2812,6 +4215,34 @@ components:
               code: Forbidden
               message: namespace "finance" is not visible to this identity (R12)
               details: []
+    MethodNotAllowed:
+      description: |
+        The path is registered and the verb is not (R8.5 `MethodNotAllowed`).
+        Two things about this entry are unlike the others, and both follow from
+        who emits it: net/http's ServeMux, not a handler. Every registered pattern
+        answers 405 for the methods it does not name -- server_test.go,
+        promql_test.go and series_test.go each assert exactly that for their own
+        route -- and what the mux returns is not an ErrorBody. It answers
+        `Content-Type: text/plain; charset=utf-8` with the body
+        `Method Not Allowed` and a trailing newline, which makes 405 the API's one
+        error status outside R8.5's envelope. `dto.ErrMethodNotAllowed` is the
+        code a handler would put in an ErrorBody if one ever answered 405 itself;
+        it has no call site outside dto, so documenting the JSON form here would
+        describe a body nothing serves.
+      headers:
+        Allow:
+          description: |
+            The methods the pattern accepts, comma-separated. ServeMux derives it
+            from the registrations, so it is exact: `POST /api/v1/explain` answers
+            `Allow: GET, HEAD` because that is the pair server.go registers.
+          schema:
+            type: string
+            example: "GET, HEAD"
+      content:
+        text/plain:
+          schema:
+            type: string
+            example: Method Not Allowed
     NotReady:
       description: |
         Discovery has not produced an inventory sync yet (R8.5 `NotReady`,
@@ -2881,6 +4312,28 @@ components:
             error:
               code: Unsupported
               message: 'actions are disabled: --allow-actions does not name terminate (R12.8)'
+              details: []
+    Internal:
+      description: |
+        Anything else (R8.5 `Internal`). Four sites construct it and all four are
+        branches a correct build never takes: auth.go's `unreachable auth mode`
+        fall-through, returned by an Authenticator whose mode has no case in the
+        switch above it; auth.go's middleware wrapper, which re-tags any error
+        from Authenticate that is not an *AuthError, so a future return type
+        cannot reach a client as a bare Go error string; and promql.go's two
+        proxy-mode failures -- url.Parse rejecting the configured
+        --prometheus-url value, and http.NewRequestWithContext refusing the
+        request built from it. Neither is the caller's fault, which is why the
+        status is 500 and the code the enum's catch-all rather than
+        `InvalidRequest` with the internal error echoed as the message.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+          example:
+            error:
+              code: Internal
+              message: unreachable auth mode
               details: []
 
   schemas:
@@ -3115,10 +4568,10 @@ components:
         field set is R1.5's list, verbatim and in order.
 
         The R10.4 metric columns (TPS, p95 latency, connections %, disk %) and
-        the "top finding" column are deliberately absent: they are Phase 5's
-        R9 contract and Phase 6's insight engine, and the UI derives both the
-        metric values and the healthy/degraded/down rollup from the counts
-        below rather than reading a server-side judgement.
+        the "top finding" column are deliberately absent: they are Phase 5's R9
+        contract and R7.2–R7.6's finding surface (R7.1, post-0.1), and the UI
+        derives both the metric values and the healthy/degraded/down rollup
+        from the counts above rather than reading a server-side judgement.
       required:
         - namespace
         - name
@@ -4275,7 +5728,7 @@ components:
           description: |
             R9.13's `_sum` — the summed duration behind the buckets, counted
             alongside them ("50 fingerprints × (8 buckets + `_sum` + `_count`) =
-            450 series per cluster").
+            500 series per cluster").
         count:
           type: integer
           description: |
@@ -4671,6 +6124,35 @@ components:
             codebase already puts a query id on the wire: QueryView:169 and
             QuerySeries both use `queryid`, and a second spelling of the same
             concept in a second file is the second copy R16.8 exists to prevent.
+        fingerprint:
+          type: string
+          description: |
+            Fingerprint is the second half of R4.7 — "link it to the R3 query
+            detail when the id is known" — and it is a separate field from
+            QueryID because the two are not two spellings of one value. R3.4
+            rules the fingerprint the canonical key and the queryid
+            informational, and the detail route (`internal/api/dto/queries.go:156`'s Fingerprint,
+            served at `GET /api/v1/insights/queries/{fingerprint}`) is addressed
+            by the 64-char hex digest, so a caller holding only `queryid` has an
+            id it cannot use: no client-side formatting turns a bigint into a
+            digest of a statement it never received. The field is what turns the
+            id column from text into a link.
+
+            Resolved by the store rather than by re-normalizing this row's own
+            `query` text: pg_stat_activity truncates that text at
+            track_activity_query_size, and `internal/store/schema.go:88-90`
+            records that hashing the truncated form yields a different
+            fingerprint from hashing the whole template — so a long query
+            would get a digest the store has never heard of and the link would
+            404. The store's query_source table holds both halves on one row,
+            which is the join R4.7's sentence is actually asking for.
+
+            Empty means "no link", which is what makes R4.7's "when the id is
+            known" an answer instead of a dead route: PG13 has no query_id
+            column at all, and a PG14+ session can run a statement
+            pg_stat_statements has not sampled yet. Hence omitempty, and hence
+            the UI renders the cell as plain text rather than a link — the
+            same no-destination shape QueryID:126 already gives on PG13.
         blockingPids:
           type: array
           description: |
@@ -4820,6 +6302,143 @@ components:
           description: |
             The `<namespace>/<cluster>` pair whose instance ran the backend.
 
+    # ---- Wait events (R4.3, R10.9) ---------------------------------------------
+
+    WaitEventsResponse:
+      type: object
+      description: |
+        WaitEventsResponse is the body of GET /api/v1/insights/wait-events:
+        R4.3's rollup, the session rows its cells name, and R8.4's envelope
+        metadata.
+
+        The three keys are the three things R10.9's page shows — the bars, the
+        rows behind them, and the partial-render state — and the reason they
+        are three keys rather than one nested tree is on WaitEventBucketView:
+        the buckets reference the rows, so the rows appear once.
+
+        The source returns this type with `meta` left zero and the handler fills
+        it in, which is the division sessions.go:231 documents for the
+        active-queries route: `generatedAt` is a property of the response, not
+        of the round that produced the rows, and a source that stamped it would
+        be answering "when was this page served" from inside the data.
+      required: [buckets, sessions, meta, preCutSessions]
+      properties:
+        buckets:
+          type: array
+          description: |
+            Buckets is R4.3's rollup in the order the collector produces it:
+            count desc, then type, then event (activity.go:713). Never null —
+            an empty rollup marshals to [], which is the answer for a cluster
+            where every backend is idle and is not the same answer as a missing
+            key.
+          items:
+            $ref: '#/components/schemas/WaitEventBucketView'
+        sessions:
+          type: array
+          description: |
+            Sessions is the rows the buckets' pids name, projected from the same
+            session set the rollup was computed over — so a cell's pid always
+            resolves here unless R4.1's top-50 cut removed the row, which is the
+            asymmetry Count documents.
+
+            It is the same SessionView the active-queries route serves
+            (sessions.go:50), not a wait-events-shaped row: R10.9's drill shows
+            sessions, and a second projection of the same session in the same
+            package is the mistake this package's docblock exists to stop.
+          items:
+            $ref: '#/components/schemas/SessionView'
+        meta:
+          $ref: '#/components/schemas/Meta'
+        preCutSessions:
+          type: integer
+          description: |
+            PreCutSessions is the session count the rollup in `buckets` was
+            computed over. R4.1's top-50 cut caps `sessions` at 50 rows while the
+            buckets count every backend, so above 50 backends `meta.total` is not
+            that number and this is; the analogue on ActiveQueriesResponse is
+            `scorecard.total`.
+
+    # ---- Wait events (R4.3, R10.9) ---------------------------------------------
+
+    WaitEventBucketView:
+      type: object
+      description: |
+        WaitEventBucketView is one cell of R4.3's `wait_event_type` ×
+        `wait_event` rollup — one bar of R10.9's chart, and the row its "Wait
+        events" tab lists.
+
+        It is the API projection of collector.WaitEventCount (activity.go:624),
+        field for field, with one addition and one change of spelling:
+
+        - the addition is `sessionPids`, because R10.9's third clause ("the
+        sessions currently in each") is a property of the cell, not of the page:
+        the drill belongs to the event, so the event names its sessions. - the
+        spelling is `unknownWaitEvent`, not the collector's `Unknown`/`Unknown`.
+        The concept already has a wire spelling in this package —
+        `SessionView.UnknownWaitEvent`, sessions.go:95 — and a second spelling
+        of one concept in a second file is the second copy R16.8 exists to
+        prevent, the same way sessions.go:122 spells a query id `queryid` to
+        match QueryView rather than `queryId` to match Go's usual camelCase.
+      required: [waitEventType, waitEvent, count, unknownWaitEvent, sessionPids]
+      properties:
+        waitEventType:
+          type: string
+          description: |
+            WaitEventType is pg_stat_activity.wait_event_type — the first half
+            of the pair R4.3 groups on, spelled as sessions.go:86 spells it on a
+            session row.
+        waitEvent:
+          type: string
+          description: |
+            WaitEvent is pg_stat_activity.wait_event, the second half of the
+            pair.
+        count:
+          type: integer
+          description: |
+            Count is the number of backends in this cell — R4.3's "counts",
+            and the value the bar's length and the tab's count column both
+            render.
+
+            It is carried rather than computed by the UI from `sessionPids` for
+            the reason R4.1 carries ScorecardView.Total (sessions.go:162) beside
+            its own list: the collector counts over the whole session set while
+            the list is capped at collector.MaxSessions (activity.go:111, R4.1's
+            top-50), so a cell can legitimately report 12 and name 9 of them. A
+            count the UI derived from the rows it happened to receive would
+            change when the list was truncated, which is the contradiction
+            activity.go:599 records.
+        unknownWaitEvent:
+          type: boolean
+          description: |
+            UnknownWaitEvent is R4.3's validation verdict for this cell: the
+            pair is absent from the `pg_wait_events` catalogue the collector
+            validated it against. Its meaning is "absent from a catalogue that
+            exists", so it is false on PG13–PG16 by construction — the
+            collector's field doc at activity.go:200 is the argument, and the
+            cell carries it rather than dropping it because a rollup that labels
+            event names has to say which of its labels it could not verify.
+        sessionPids:
+          type: array
+          description: |
+            SessionPids are the backends in this cell, by the same integer
+            `SessionView.Pid` (sessions.go:54) carries and R4.5's terminate
+            route addresses.
+
+            Pids rather than nested SessionViews, for the reason sessions.go:202
+            gives for BlockingChainView's shape in the opposite direction: a
+            session appears in exactly one cell (a backend has one wait event at
+            a time), so nesting the rows inside the cell would put each row in
+            the response twice — once as a row and once as somebody's
+            bucket-mate — with nothing guaranteeing the two copies agree. The
+            rows live once in `WaitEventsResponse.Sessions` and the cells point
+            at them, which is what makes the fixture's arithmetic test
+            (wait_events_test.go's TestWaitEventBucketArithmeticMatchesRows) a
+            check rather than a formality.
+
+            Empty array, never null, for the usual dto reason.
+          items:
+            type: integer
+
     # ---- Tags (R3.12, R10.3) ----------------------------------------------
 
     TagsEnvelope:
@@ -4856,12 +6475,15 @@ components:
         of it — and `dto/queries_test.go`'s TestTagViewCarriesR312sDimensions is
         what keeps the field list against R3.12's own wording.
 
-        The row carries no `namespace` or `cluster` field: the route scopes by
-        query parameter instead of repeating the scope on every row (the store
-        groups by `(dim_hash, namespace, cluster)`, so the same tag in two
-        clusters is two rows the query told it apart, not the row).
+        The row now carries `namespace` and `cluster` (R8.4's third amendment):
+        the route takes only ListQuery, whose filters are optional, so an
+        unfiltered call spans the fleet, and the store groups by
+        `(kind, namespace, cluster, dim_hash, bucket_kind, bucket)` — one tag in
+        two clusters is two rows, and the pair is what tells them apart.
       required:
         - tagHash
+        - namespace
+        - cluster
         - loadByTotalTime
         - pctLoadByQueries
         - avgExecTimeMs
@@ -4880,6 +6502,13 @@ components:
             (`dto.TagDigest`), hex-encoded. Sorting the keys and dropping the
             empty ones is what makes `/* pgsi:route=/x,action=y */` and
             `/* pgsi:action=y,route=/x */` one tag.
+        namespace:
+          type: string
+          description: |
+            Namespace and Cluster name the cluster this tag was measured in.
+            Neither carries omitempty: a dimension_rollup row always has both.
+        cluster:
+          type: string
         application:
           type: string
           description: |
@@ -4975,3 +6604,747 @@ components:
             R3.7 sources `Load by lock wait` at database/user level from
             `pg_locks` + `pg_stat_activity` and says so in the same sentence
             that withholds it per query.
+
+    # ---- Databases, Users, Client Addresses (R3.7, R10.3) -----
+
+    DatabasesEnvelope:
+      type: object
+      description: |
+        `dto.Envelope[dto.DatabaseView]` — the projection of the Go generic
+        `Envelope[T any]` for this route, named the way `FleetEnvelope` names
+        the clusters one, `TagsEnvelope` the tags one and `PoolerEnvelope` the
+        poolers one. Declared in Go as a type *alias*
+        (`type DatabasesEnvelope = dto.Envelope[dto.DatabaseView]`), not as a struct
+        with the same fields: R8.4's envelope has exactly one definition in
+        this codebase and an alias creates no second type for the two names to
+        disagree about. The name exists so this document has something to
+        `$ref`.
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          description: |
+            The page of database rows. `[]`, never null, when there are
+            none — the house rule `FleetEnvelope.data` states for its own
+            array.
+          items:
+            $ref: '#/components/schemas/DatabaseView'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    DatabaseView:
+      type: object
+      description: |
+        One row of R3.7's database rollup: the dimension key, the
+        load columns R3.7 requires of every rollup, and `lockWaitMs`.
+        `testdata/api/databases.json` is the authority for the shape and
+        `web/src/api/types.ts` imports it (R16.8), so this entry describes
+        a projection that already exists rather than authoring a second
+        spelling of it.
+
+        The row now carries `namespace` and `cluster` (R8.4's third amendment):
+        the route takes only ListQuery, whose namespace and cluster are optional
+        filters, so an unfiltered call spans the fleet, and the stored row it
+        projects — `dimension_rollup`, keyed `(kind, namespace, cluster,
+        dim_hash, bucket_kind, bucket)` — has exactly one cluster to name.
+      required:
+        - database
+        - namespace
+        - cluster
+        - loadByTotalTime
+        - pctLoadByQueries
+        - avgExecTimeMs
+        - totalExecTimeMs
+        - avgRowsReturned
+        - timesCalled
+        - loadByCPUMs
+        - loadByIOWaitMs
+        - lockWaitMs
+      properties:
+        database:
+          type: string
+          description: |
+            R3.7's by-database dimension: `pg_database.datname`, camelCased.
+            The one dimension name both of requirements.md:314's vocabularies
+            print identically, which is why queries.go's `SortDatabase` serves
+            this route and R3.12's tag routes both.
+        namespace:
+          type: string
+          description: |
+            Namespace and Cluster name the cluster this row's dimension was
+            measured in. Neither carries omitempty: a dimension_rollup row
+            always has both, and an omitted key would be a different answer from
+            an empty one.
+        cluster:
+          type: string
+        loadByTotalTime:
+          type: number
+          description: |
+            R3.2's load columns, embedded as on QueryView (an embedded struct is
+            flat on the wire).
+        pctLoadByQueries:
+          type: number
+          description: |
+            PctLoadByQueries is R3.2's `% load by Queries`: the same numerator
+            as LoadByTotalTime expressed against the Queries category rather
+            than against total load.
+
+            Flagged for A3: R3.2 names both columns and gives a formula for
+            neither. Cloud SQL's load model attributes load to categories
+            (queries, locks, …) and this is the percentage attributed to the
+            queries category, which for a per-query row is the same measurement
+            as LoadByTotalTime restated. The two are separate fields because
+            R3.2 lists them as separate columns; the wording that distinguishes
+            them is the spec's to supply, not ours to invent. Until it does,
+            both carry the R3.2 value and the UI renders both.
+        avgExecTimeMs:
+          type: number
+          description: |
+            AvgExecTimeMs is R3.2's `Avg execution time (ms)`: the window's
+            mean, which is pg_stat_statements' `mean_exec_time` for the window
+            — an R3.3 delta, not the view's cumulative mean (see the window
+            note on QueryView).
+        totalExecTimeMs:
+          type: number
+          description: |
+            TotalExecTimeMs is R3.2's `Total execution time (ms)`: the window's
+            `total_exec_time` delta. It is the numerator of every load column
+            here.
+        avgRowsReturned:
+          type: number
+          description: |
+            AvgRowsReturned is R3.2's `Avg rows returned`. A float64 because it
+            is a mean over a delta (R3.3), not a count: 12.5 rows per call is a
+            real answer and an int would round it to 12.
+        timesCalled:
+          type: integer
+          description: |
+            TimesCalled is R3.2's `Times called`: executions in the window, from
+            the `calls` delta. Integral, because a call count is integral even
+            when the rates derived from it are not.
+        loadByCPUMs:
+          type: number
+          description: |
+            LoadByCPUMs is R3.2's `Load by CPU`, derived per R3.2 as
+            `total_exec_time` minus block I/O time. See the struct doc for the
+            per-major derivation and PGMajor for which one applies to this row.
+        loadByIOWaitMs:
+          type: number
+          description: |
+            LoadByIOWaitMs is R3.2's `Load by IO wait`, derived per R3.2 from
+            `blk_read_time`/`blk_write_time` on PG 15–16 and
+            `shared_blk_read_time`/`shared_blk_write_time` on PG 17+.
+        lockWaitMs:
+          type: number
+          description: |
+            The column R3.2 denies to a per-query row but grants at this level:
+            R3.7 sources `Load by lock wait` at database/user level from
+            `pg_locks` + `pg_stat_activity` and says so in the same sentence
+            that withholds it per query.
+
+    UsersEnvelope:
+      type: object
+      description: |
+        `dto.Envelope[dto.UserView]` — the projection of the Go generic
+        `Envelope[T any]` for this route, named the way `FleetEnvelope` names
+        the clusters one, `TagsEnvelope` the tags one and `PoolerEnvelope` the
+        poolers one. Declared in Go as a type *alias*
+        (`type UsersEnvelope = dto.Envelope[dto.UserView]`), not as a struct
+        with the same fields: R8.4's envelope has exactly one definition in
+        this codebase and an alias creates no second type for the two names to
+        disagree about. The name exists so this document has something to
+        `$ref`.
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          description: |
+            The page of user rows. `[]`, never null, when there are
+            none — the house rule `FleetEnvelope.data` states for its own
+            array.
+          items:
+            $ref: '#/components/schemas/UserView'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    UserView:
+      type: object
+      description: |
+        One row of R3.7's user rollup: the dimension key, the
+        load columns R3.7 requires of every rollup, and `lockWaitMs`.
+        `testdata/api/users.json` is the authority for the shape and
+        `web/src/api/types.ts` imports it (R16.8), so this entry describes
+        a projection that already exists rather than authoring a second
+        spelling of it.
+
+        The row now carries `namespace` and `cluster` (R8.4's third amendment):
+        the route takes only ListQuery, whose filters are optional, so an
+        unfiltered call spans the fleet, and the stored row it projects —
+        `dimension_rollup`, keyed `(kind, namespace, cluster, dim_hash,
+        bucket_kind, bucket)` — has exactly one cluster to name.
+      required:
+        - userName
+        - namespace
+        - cluster
+        - loadByTotalTime
+        - pctLoadByQueries
+        - avgExecTimeMs
+        - totalExecTimeMs
+        - avgRowsReturned
+        - timesCalled
+        - loadByCPUMs
+        - loadByIOWaitMs
+        - lockWaitMs
+      properties:
+        userName:
+          type: string
+          description: |
+            R3.7's by-user dimension, spelled `userName`: the
+            `pg_roles`/`pg_stat_activity` role column, camelCased.
+            requirements.md:314's ruling gives this spelling to a field naming
+            the column and `user` to the R3.12 tag dimension, so the two
+            spellings coexist and this one belongs to this route.
+        namespace:
+          type: string
+          description: |
+            Namespace and Cluster name the cluster this row's role was measured
+            in. Neither carries omitempty: a dimension_rollup row always has
+            both, and an omitted key would be a different answer from an empty
+            one.
+        cluster:
+          type: string
+        loadByTotalTime:
+          type: number
+          description: |
+            R3.2's load columns, embedded as on QueryView (an embedded struct is
+            flat on the wire).
+        pctLoadByQueries:
+          type: number
+          description: |
+            PctLoadByQueries is R3.2's `% load by Queries`: the same numerator
+            as LoadByTotalTime expressed against the Queries category rather
+            than against total load.
+
+            Flagged for A3: R3.2 names both columns and gives a formula for
+            neither. Cloud SQL's load model attributes load to categories
+            (queries, locks, …) and this is the percentage attributed to the
+            queries category, which for a per-query row is the same measurement
+            as LoadByTotalTime restated. The two are separate fields because
+            R3.2 lists them as separate columns; the wording that distinguishes
+            them is the spec's to supply, not ours to invent. Until it does,
+            both carry the R3.2 value and the UI renders both.
+        avgExecTimeMs:
+          type: number
+          description: |
+            AvgExecTimeMs is R3.2's `Avg execution time (ms)`: the window's
+            mean, which is pg_stat_statements' `mean_exec_time` for the window
+            — an R3.3 delta, not the view's cumulative mean (see the window
+            note on QueryView).
+        totalExecTimeMs:
+          type: number
+          description: |
+            TotalExecTimeMs is R3.2's `Total execution time (ms)`: the window's
+            `total_exec_time` delta. It is the numerator of every load column
+            here.
+        avgRowsReturned:
+          type: number
+          description: |
+            AvgRowsReturned is R3.2's `Avg rows returned`. A float64 because it
+            is a mean over a delta (R3.3), not a count: 12.5 rows per call is a
+            real answer and an int would round it to 12.
+        timesCalled:
+          type: integer
+          description: |
+            TimesCalled is R3.2's `Times called`: executions in the window, from
+            the `calls` delta. Integral, because a call count is integral even
+            when the rates derived from it are not.
+        loadByCPUMs:
+          type: number
+          description: |
+            LoadByCPUMs is R3.2's `Load by CPU`, derived per R3.2 as
+            `total_exec_time` minus block I/O time. See the struct doc for the
+            per-major derivation and PGMajor for which one applies to this row.
+        loadByIOWaitMs:
+          type: number
+          description: |
+            LoadByIOWaitMs is R3.2's `Load by IO wait`, derived per R3.2 from
+            `blk_read_time`/`blk_write_time` on PG 15–16 and
+            `shared_blk_read_time`/`shared_blk_write_time` on PG 17+.
+        lockWaitMs:
+          type: number
+          description: |
+            The column R3.2 denies to a per-query row but grants at this level:
+            R3.7 sources `Load by lock wait` at database/user level from
+            `pg_locks` + `pg_stat_activity` and says so in the same sentence
+            that withholds it per query.
+
+    ClientAddressesEnvelope:
+      type: object
+      description: |
+        `dto.Envelope[dto.ClientAddressView]` — the projection of the Go generic
+        `Envelope[T any]` for this route, named the way `FleetEnvelope` names
+        the clusters one, `TagsEnvelope` the tags one and `PoolerEnvelope` the
+        poolers one. Declared in Go as a type *alias*
+        (`type ClientAddressesEnvelope = dto.Envelope[dto.ClientAddressView]`), not as a struct
+        with the same fields: R8.4's envelope has exactly one definition in
+        this codebase and an alias creates no second type for the two names to
+        disagree about. The name exists so this document has something to
+        `$ref`.
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          description: |
+            The page of client address rows. `[]`, never null, when there are
+            none — the house rule `FleetEnvelope.data` states for its own
+            array.
+          items:
+            $ref: '#/components/schemas/ClientAddressView'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    ClientAddressView:
+      type: object
+      description: |
+        One row of R3.7's client address rollup: the dimension key, the
+        load columns R3.7 requires of every rollup, and `lockWaitMs`.
+        `testdata/api/client-addresses.json` is the authority for the shape and
+        `web/src/api/types.ts` imports it (R16.8), so this entry describes
+        a projection that already exists rather than authoring a second
+        spelling of it.
+
+        The row now carries `namespace` and `cluster` (R8.4's third amendment):
+        the route takes only ListQuery, whose filters are optional, so an
+        unfiltered call spans the fleet, and the stored row it projects — one
+        client address seen through two clusters is two rows — and
+        `dimension_rollup`, keyed `(kind, namespace, cluster, dim_hash,
+        bucket_kind, bucket)`, names the one cluster each of them came from.
+      required:
+        - clientAddress
+        - namespace
+        - cluster
+        - loadByTotalTime
+        - pctLoadByQueries
+        - avgExecTimeMs
+        - totalExecTimeMs
+        - avgRowsReturned
+        - timesCalled
+        - loadByCPUMs
+        - loadByIOWaitMs
+        - lockWaitMs
+      properties:
+        clientAddress:
+          type: string
+          description: |
+            R3.7's by-client-address dimension: the
+            `pg_stat_activity.client_addr`, camelCased. R6.4 decides what the
+            value is (a real IP, the literal `local`, or absent) when the row
+            is produced; this route only serves it.
+        namespace:
+          type: string
+          description: |
+            Namespace and Cluster name the cluster this address was seen in.
+            Neither carries omitempty: a dimension_rollup row always has both,
+            and an omitted key would be a different answer from an empty one.
+        cluster:
+          type: string
+        loadByTotalTime:
+          type: number
+          description: |
+            R3.2's load columns, embedded as on QueryView (an embedded struct is
+            flat on the wire).
+        pctLoadByQueries:
+          type: number
+          description: |
+            PctLoadByQueries is R3.2's `% load by Queries`: the same numerator
+            as LoadByTotalTime expressed against the Queries category rather
+            than against total load.
+
+            Flagged for A3: R3.2 names both columns and gives a formula for
+            neither. Cloud SQL's load model attributes load to categories
+            (queries, locks, …) and this is the percentage attributed to the
+            queries category, which for a per-query row is the same measurement
+            as LoadByTotalTime restated. The two are separate fields because
+            R3.2 lists them as separate columns; the wording that distinguishes
+            them is the spec's to supply, not ours to invent. Until it does,
+            both carry the R3.2 value and the UI renders both.
+        avgExecTimeMs:
+          type: number
+          description: |
+            AvgExecTimeMs is R3.2's `Avg execution time (ms)`: the window's
+            mean, which is pg_stat_statements' `mean_exec_time` for the window
+            — an R3.3 delta, not the view's cumulative mean (see the window
+            note on QueryView).
+        totalExecTimeMs:
+          type: number
+          description: |
+            TotalExecTimeMs is R3.2's `Total execution time (ms)`: the window's
+            `total_exec_time` delta. It is the numerator of every load column
+            here.
+        avgRowsReturned:
+          type: number
+          description: |
+            AvgRowsReturned is R3.2's `Avg rows returned`. A float64 because it
+            is a mean over a delta (R3.3), not a count: 12.5 rows per call is a
+            real answer and an int would round it to 12.
+        timesCalled:
+          type: integer
+          description: |
+            TimesCalled is R3.2's `Times called`: executions in the window, from
+            the `calls` delta. Integral, because a call count is integral even
+            when the rates derived from it are not.
+        loadByCPUMs:
+          type: number
+          description: |
+            LoadByCPUMs is R3.2's `Load by CPU`, derived per R3.2 as
+            `total_exec_time` minus block I/O time. See the struct doc for the
+            per-major derivation and PGMajor for which one applies to this row.
+        loadByIOWaitMs:
+          type: number
+          description: |
+            LoadByIOWaitMs is R3.2's `Load by IO wait`, derived per R3.2 from
+            `blk_read_time`/`blk_write_time` on PG 15–16 and
+            `shared_blk_read_time`/`shared_blk_write_time` on PG 17+.
+        lockWaitMs:
+          type: number
+          description: |
+            The column R3.2 denies to a per-query row but grants at this level:
+            R3.7 sources `Load by lock wait` at database/user level from
+            `pg_locks` + `pg_stat_activity` and says so in the same sentence
+            that withholds it per query.
+
+    SystemEnvelope:
+      type: object
+      description: |
+        `dto.Envelope[dto.SystemGroupView]` — the projection of the Go generic
+        `Envelope[T any]` for this route, named the way `FleetEnvelope` names
+        the clusters one, `TagsEnvelope` the tags one and
+        `ClientAddressesEnvelope` the client-addresses one. Declared in Go as a
+        type *alias* (`type SystemEnvelope = dto.Envelope[dto.SystemGroupView]`,
+        internal/api/system.go:88), not as a struct with the same fields: R8.4's
+        envelope has exactly one definition in this codebase and an alias creates
+        no second type for the two names to disagree about. The name exists so
+        this document has something to `$ref`.
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          description: |
+            The page of family rows. `[]`, never null, when there are
+            none — the house rule `FleetEnvelope.data` states for its own
+            array.
+          items:
+            $ref: '#/components/schemas/SystemGroupView'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    SystemGroupView:
+      type: object
+      description: |
+        One metric family's aggregate — one row of
+        `GET /api/v1/insights/system` and one tab's headline number on
+        R10.10's System Insights page. The `group` value is one of the
+        fourteen family names R5.3's ruling pins (its own four OS families
+        plus the ten R5.2's ruling settles for the DB side); the page's
+        navigation type is a separate, eleven-member vocabulary and is not
+        this field's domain, which is why R5.1's CPU and Disk cards join on
+        `cpu` and `disk` and never on `os`.
+      required: [group, promql, value]
+      properties:
+        group:
+          type: string
+          description: |
+            Which family this row answers — one of the fourteen. R10.10's
+            metric-group tabs render from it and it is the join key for
+            R5.1's five summary cards.
+        promql:
+          type: string
+          description: |
+            The query the value came from. R5.6's chart toolbar offers an
+            external link "built from the panel's PromQL", so the panel
+            needs the string itself, not only the number — without it the
+            only way to build that link is to re-derive a query the server
+            already had.
+        value:
+          type: number
+          format: double
+          nullable: true
+          description: |
+            The family's aggregate. Nullable because a family can have no
+            value: R5.3's degraded-with-a-note state has to be
+            representable, and the house rule (R8.3's ruling, the one that
+            makes `QuerySeriesPoint.lockTimeSeconds` nullable too) is that
+            the wire says "no value" with `null`, not with a sentinel.
+            No `omitempty`: omitting the key and sending `null` are
+            different statements, and the nullable one is the one the
+            requirement asks for.
+
+    SystemMetricEnvelope:
+      type: object
+      description: |
+        `dto.Envelope[dto.SystemMetricSeries]` — the projection of the Go
+        generic `Envelope[T any]` for R8.2's `{metric}` route, named the way
+        `SystemEnvelope` names the aggregate one and `QuerySeriesEnvelope`
+        names the batched-query one. Declared in Go as a type *alias*
+        (`type SystemMetricEnvelope = dto.Envelope[dto.SystemMetricSeries]`),
+        not a struct with the same fields: R8.4's envelope has exactly one
+        definition in this codebase, and the alias gives the document a name
+        to `$ref` without inventing fields.
+
+        `meta.total` is `len(data)` and `meta.truncated` is false on every
+        response — the two values dto.Meta's own invariant produces when the
+        request names its result set and there is no page to cut
+        (internal/api/system_metric.go:228-235). `meta.nextCursor` stays
+        empty for the reason QuerySeriesEnvelope's does: R8.10's paging rules
+        govern list routes, and this is not one.
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SystemMetricSeries'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    SystemMetricSeries:
+      type: object
+      description: |
+        One instance's series for one metric family — one entry of
+        GET /api/v1/insights/system/{metric}'s `data`, and one line on
+        R10.10's per-tab chart. The field order mirrors both siblings at
+        once: `metric` then `promql`, the way SystemGroupView orders its own
+        identity, then R9.3's base label set in R9.3's order (namespace,
+        cluster, pod, instance_role), then the points, the way QuerySeries
+        ends with its own.
+
+        R9.3's pooler/database/user additions (`pooler`, `datname`,
+        `usename`) are not here: its ruling maps each one to the family kind
+        that needs it, and the system family is scoped by (namespace,
+        cluster, pod), not by database or user.
+      required: [metric, promql, namespace, cluster, points]
+      properties:
+        metric:
+          type: string
+          description: |
+            The metric family — one of the fourteen R5.2 and R5.3 define
+            (`dto.MetricFamilies`, internal/api/dto/system.go:100). Every
+            entry in one response carries the same value, because the path
+            parameter names one family; it is on the row for the same reason
+            QuerySeries.Fingerprint is on its row, so the `data` array has a
+            key to join against (R10.10 joins a tab's chart to the family it
+            is a tab of).
+        promql:
+          type: string
+          description: |
+            The query this series answers — and not a copy of the aggregate
+            row's `promql`. That one is cluster-wide, this one is grouped by
+            pod, so the same family has two genuine queries and R16.8's rule
+            forbids a second copy of a string, not the second of two
+            different ones. R5.6's chart toolbar builds its Prometheus/Grafana
+            link from the panel's PromQL, and this route's answer is the panel
+            R10.10 renders per tab.
+        namespace:
+          type: string
+          description: The namespace of the instance (R9.3's base set).
+        cluster:
+          type: string
+          description: |
+            The CloudNativePG Cluster the instance belongs to (R9.3's base
+            set, and the second member of the identity triple R5.7 needs).
+        pod:
+          type: string
+          description: |
+            The instance the series came from (R9.3's base set, the third
+            member of that triple). `omitempty` following QuerySeries:101-102
+            — and on this route always populated in practice, because a
+            per-instance series without its instance is not an answer.
+        instanceRole:
+          type: string
+          description: |
+            The pod's role in the cluster (R9.3's base set). Same omitempty
+            and same enum as QuerySeries.instanceRole.
+          enum: [primary, replica]
+        points:
+          type: array
+          description: |
+            The per-minute series, in time order. `[]`, never null, for an
+            instance the source has no minutes for — the house rule both
+            siblings state (dto/series.go:92-95, and FleetEnvelope's array
+            before it).
+          items:
+            $ref: '#/components/schemas/SystemSeriesPoint'
+      example:
+        # The fixture's first entry, verbatim: the two-point primary.
+        metric: "cpu"
+        promql: "sum by (pod) (rate(node_cpu_seconds_total{mode!=\"idle\"}[5m])) * 100"
+        namespace: open-webui
+        cluster: open-webui-pg
+        pod: open-webui-pg-1
+        instanceRole: primary
+        points:
+          - timestamp: "2026-11-21T09:11:00Z"
+            value: 41.3
+          - timestamp: "2026-11-21T09:12:00Z"
+            value: 39.8
+
+    SystemSeriesPoint:
+      type: object
+      description: |
+        One minute of one instance's metric-family series. Two fields,
+        because a Prometheus sample is a timestamp and a value and the third
+        thing a sample can carry (the labels) live on the series —
+        internal/api/dto/system_series.go's header gives the argument and
+        R9.3's wording is what closes it.
+
+        `value` is a plain number here and a `*float64` in both sibling point
+        types. R8.3's ruling (recited at dto/series.go:53-64) makes a value a
+        pointer when its *source* can be absent; a minute with no reading
+        produces no point rather than a point with no value, and a family with
+        no readings at all produces no series at all (the route answers
+        `data: []`), so the one value a point has is always present.
+      required: [timestamp, value]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: |
+            Start of the minute, RFC 3339 UTC (R10.21: every timestamp the API
+            emits is RFC 3339 UTC, and `meta.generatedAt` is the same type for
+            the same reason). The bucket is one minute because R5.8's retention
+            contract sets it ("30 days of system metrics … with a 1-minute
+            auto-refresh") — the same bucket R8.11 fixes for the query series,
+            so the two routes' points are comparable on one chart.
+        value:
+          type: number
+          description: |
+            The family's reading for that minute. `float64` in Go: a
+            per-minute rate derived from a counter is not integral even when
+            the underlying count is (R9.3's sample value).
+      example:
+        timestamp: "2026-11-21T09:11:00Z"
+        value: 41.3
+
+    # ---- Search (R8.2, R10.17) ----------------------------------------------
+
+    SearchResponse:
+      type: object
+      description: |
+        Body of `GET /api/v1/search` (R8.2, R10.17). Declared in Go as
+        `api.SearchResponse` beside its handler, the way `api.VersionResponse` is:
+        the dto package holds one type per *resource* and this type is one
+        *response*, so it composes the four envelope types the four routes already
+        serve rather than restating their rows. The alternative -- a flat
+        `{kind, id, title, subtitle}` row mirroring web/src/lib/search.ts:108's
+        `SearchEntry` -- is rejected for R16.8's reason: that type's `id`, `target`
+        and `haystack` are client presentation derived from these same four DTOs by
+        `buildIndex`, and a Go struct copying them would be a second copy of a
+        contract the DTOs state once. `query` echoes the term the request asked for,
+        so a debounced palette can tell which keystroke a response answers; an empty
+        `q` is a real answer (the browse-all list) rather than an absent one.
+      required: [query, clusters, databases, users, queries]
+      properties:
+        query:
+          type: string
+          example: gateway
+        clusters:
+          $ref: '#/components/schemas/FleetEnvelope'
+        databases:
+          $ref: '#/components/schemas/DatabasesEnvelope'
+        users:
+          $ref: '#/components/schemas/UsersEnvelope'
+        queries:
+          $ref: '#/components/schemas/QueriesResponse'
+
+    # ---- Events (R5.9, R8.2) ----------------------------------------------
+
+    EventsEnvelope:
+      type: object
+      description: |
+        `dto.Envelope[EventView]` -- another projection of the Go generic
+        `Envelope[T any]`, named the way `FleetEnvelope` names the clusters one,
+        `TagsEnvelope` the tags one and `SystemEnvelope` the system-metric one.
+        Declared in Go as a type *alias*
+        (`type EventsEnvelope = dto.Envelope[dto.EventView]`), not as a struct with
+        the same fields: R8.4's envelope has exactly one definition in this
+        codebase and an alias creates no second type for the two names to disagree
+        about. The name exists so this document has something to `$ref`.
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          description: |
+            The page of event rows. `[]`, never null, when there are none -- the
+            house rule `FleetEnvelope.data` states for its own array.
+          items:
+            $ref: '#/components/schemas/EventView'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    EventView:
+      type: object
+      description: |
+        One entry of R5.9's events timeline: which of the six signal classes it
+        is, when it happened, the machine-readable reason, what it is about, and
+        the human-readable text. `testdata/api/events.json` is the authority for
+        the shape and `web/src/api/types.ts` imports it (R16.8), so this entry
+        describes a projection that already exists rather than authoring a second
+        spelling of it.
+
+        The row is a transcription of the collector's Event
+        (`internal/collector/sink.go:210`) -- the field list, in that order, with
+        nothing added and nothing dropped. internal/api/events_test.go's
+        TestEventViewMirrorsCollectorEvent is what keeps the two structs agreeing:
+        a dto-side test cannot check it, because internal/collector/plans.go
+        imports this package. The row now carries `namespace` and `cluster` as
+        well (R8.4's third amendment), the one part of the struct that is not a
+        transcription: the route takes ListQuery, whose filters are optional,
+        so an unfiltered call spans the fleet and every row must name the
+        cluster it came from.
+      required: [namespace, cluster, class, at, reason, subject, detail]
+      properties:
+        namespace:
+          type: string
+          description: |
+            Namespace and Cluster name the cluster the event came from. The pair
+            sits ahead of the transcribed five because it is the stored row's
+            key and the other five are its payload. Neither carries omitempty.
+        cluster:
+          type: string
+        class:
+          type: string
+          description: |
+            Which of R5.9's six signal classes the event is. The six values are
+            the collector's own set (`internal/collector/sink.go:158`, validated by
+            `ValidEventClass` at `internal/collector/sink.go:184`); this entry
+            renders them as a plain string with an `enum:` rather than declaring a
+            second named type over them (dto/events.go's header gives the R16.8
+            argument, and the emitter cannot render a named non-struct type anyway).
+          enum: [phase-transition, k8s-event, fencing, promotion, backup, log-error]
+        at:
+          type: string
+          format: date-time
+          description: |
+            When the event happened, RFC 3339. The collector's field is a time.Time,
+            so the wire form is the canonical UTC rendering (`2026-11-20T09:11:42Z`,
+            trailing zeros in the fractional seconds dropped) -- which is why the
+            pager sorts on a padded UnixNano integer rather than on this string
+            (internal/api/events.go's eventTimeKey).
+        reason:
+          type: string
+          description: |
+            Machine-readable cause, the Kubernetes Event `reason` vocabulary for the
+            k8s-event class (`StartReplica`, `Unfence`) and the equivalent token for
+            the other four. Never the human text: that is `detail`.
+        subject:
+          type: string
+          description: |
+            What the event is about -- the instance for a fencing or promotion
+            event, the backup name for a backup event, empty for a cluster-level
+            phase transition. Not omitempty: `subject: ""` is the answer "the
+            cluster, not one of its instances", and omitting the key would erase it.
+        detail:
+          type: string
+          description: |
+            The human-readable one-liner the timeline renders. Free text from the
+            source, not a template this codebase owns, so it carries no format
+            contract beyond being a string.

@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 #
 # Multi-stage build for the single pgsi binary (R11.1).
 #
@@ -26,7 +26,7 @@ COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 # `api/` is a Go package, not only a spec file: api/embed.go embeds openapi.yaml
 # and x-planned-paths.yaml, and internal/api/openapi_gen.go:62 has imported it as
-# `openapipkg "github.com/frankellis/pgsql-insights/api"` since A2's fc8dd45. A
+# `openapipkg "github.com/syst-m/pgsql-insights/api"` since A2's fc8dd45. A
 # host `go build ./...` cannot catch its absence — the host tree always has api/ —
 # so this COPY line is the only place the dependency can be broken, and building an
 # image is the only check that finds it (ci.yml's image job runs on pushes to main
@@ -43,7 +43,7 @@ COPY web/ ./web/
 # OCI labels below. cgo off (§3.4) — the binary must stay static.
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath \
-      -ldflags "-s -w -X github.com/frankellis/pgsql-insights/internal/version.Version=${VERSION} -X github.com/frankellis/pgsql-insights/internal/version.Commit=${COMMIT}" \
+      -ldflags "-s -w -X github.com/syst-m/pgsql-insights/internal/version.Version=${VERSION} -X github.com/syst-m/pgsql-insights/internal/version.Commit=${COMMIT}" \
       -o /out/pgsi ./cmd/pgsi
 
 FROM gcr.io/distroless/static:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
@@ -51,7 +51,7 @@ FROM gcr.io/distroless/static:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782
 ARG TARGETARCH
 LABEL org.opencontainers.image.title="pgsi" \
       org.opencontainers.image.description="Postgres insights for Kubernetes clusters (see requirements.md)" \
-      org.opencontainers.image.source="https://github.com/frankellis/pgsql-insights" \
+      org.opencontainers.image.source="https://github.com/syst-m/pgsql-insights" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.licenses="Apache-2.0"

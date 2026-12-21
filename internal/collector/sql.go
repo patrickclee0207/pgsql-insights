@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // DefaultStatementTimeout is R2.7's statement_timeout default (5 s).
@@ -434,48 +434,48 @@ func knownSchema(schema string) bool {
 //
 // Membership rule: a word is in the set when Postgres treats it as syntax with no
 // callable pg_catalog counterpart. That is the discriminator the finding names.
-// COALESCE and NULLIF are SQL-standard conditional expressions — there is no
-// pg_catalog.coalesce to qualify them with (bloat.go:120), so they are in. GREATEST
-// and LEAST are real pg_catalog functions — bloat.go:201's pg_catalog.greatest(...)
-// passes the check — so they are out, and a bare greatest(a, b) is still reported.
-// The same rule keeps substring, trim, overlay, position and extract out despite
-// being keywords: each has a pg_catalog implementation, which is exactly what makes
-// the bare form shadowable and therefore worth reporting.
-//
-// The set is Postgres's reserved words (both reserved columns of Appendix C) plus
-// coalesce and nullif. It is not a grammar and never needs to be: the scan consults
+// COALESCE, NULLIF, GREATEST and LEAST are SQL-standard expressions the grammar
+// handles inline rather than as a callee, so all four are in: there is no
+// pg_catalog.coalesce to qualify them with (bloat.go:120), and no
+// pg_catalog.greatest either. bloat.go:201 said otherwise — its
+// pg_catalog.greatest(...) passed this check and failed at runtime with SQLSTATE
+// 42883 undefined_function, while bare greatest(1, 2) answers 2. Substring, trim,
+// overlay, position and extract stay out: each has a pg_catalog implementation, so
+// the bare form is shadowable and worth reporting. The set itself is Postgres's
+// reserved words (both reserved columns of Appendix C) plus those four grammar
+// productions. It is not a grammar and never needs to be: the scan consults
 // it only for an identifier it has already found before a "(", so listing a word
 // that never appears in that position costs nothing, while listing a word that IS a
 // function costs a false negative. That asymmetry is why the list is grouped by
 // category here rather than pasted as one flat word list.
 //
-// It is a map where knownSchemas is a slice because it has 94 members instead of
-// two; the loop in knownSchema is fine for two and noise for 94.
+// It is a map where knownSchemas is a slice because it has 96 members instead of
+// two; the loop in knownSchema is fine for two and noise for 96.
 var sqlKeywords = map[string]struct{}{
 	// Postgres's reserved words (Appendix C, "reserved").
-	"all": struct{}{}, "analyse": struct{}{}, "analyze": struct{}{}, "and": struct{}{}, "any": struct{}{},
-	"array": struct{}{}, "as": struct{}{}, "asc": struct{}{}, "asymmetric": struct{}{}, "authorization": struct{}{},
-	"binary": struct{}{}, "both": struct{}{}, "case": struct{}{}, "cast": struct{}{}, "check": struct{}{},
-	"collate": struct{}{}, "collation": struct{}{}, "column": struct{}{}, "concurrently": struct{}{}, "constraint": struct{}{},
-	"create": struct{}{}, "cross": struct{}{}, "current_catalog": struct{}{}, "current_date": struct{}{}, "current_role": struct{}{},
-	"current_schema": struct{}{}, "current_time": struct{}{}, "current_timestamp": struct{}{}, "current_user": struct{}{}, "default": struct{}{},
-	"deferrable": struct{}{}, "desc": struct{}{}, "distinct": struct{}{}, "do": struct{}{}, "else": struct{}{},
-	"end": struct{}{}, "except": struct{}{}, "false": struct{}{}, "fetch": struct{}{}, "for": struct{}{},
-	"foreign": struct{}{}, "from": struct{}{}, "grant": struct{}{}, "group": struct{}{}, "having": struct{}{},
-	"in": struct{}{}, "initially": struct{}{}, "intersect": struct{}{}, "into": struct{}{}, "lateral": struct{}{},
-	"leading": struct{}{}, "limit": struct{}{}, "localtime": struct{}{}, "localtimestamp": struct{}{}, "not": struct{}{},
-	"null": struct{}{}, "offset": struct{}{}, "on": struct{}{}, "only": struct{}{}, "or": struct{}{},
-	"order": struct{}{}, "overlaps": struct{}{}, "returning": struct{}{}, "select": struct{}{}, "session_user": struct{}{},
-	"show": struct{}{}, "similar": struct{}{}, "table": struct{}{}, "then": struct{}{}, "to": struct{}{},
-	"true": struct{}{}, "union": struct{}{}, "unique": struct{}{}, "user": struct{}{}, "using": struct{}{},
-	"variadic": struct{}{}, "when": struct{}{}, "where": struct{}{}, "window": struct{}{}, "with": struct{}{},
+	"all": {}, "analyse": {}, "analyze": {}, "and": {}, "any": {},
+	"array": {}, "as": {}, "asc": {}, "asymmetric": {}, "authorization": {},
+	"binary": {}, "both": {}, "case": {}, "cast": {}, "check": {},
+	"collate": {}, "collation": {}, "column": {}, "concurrently": {}, "constraint": {},
+	"create": {}, "cross": {}, "current_catalog": {}, "current_date": {}, "current_role": {},
+	"current_schema": {}, "current_time": {}, "current_timestamp": {}, "current_user": {}, "default": {},
+	"deferrable": {}, "desc": {}, "distinct": {}, "do": {}, "else": {},
+	"end": {}, "except": {}, "false": {}, "fetch": {}, "for": {},
+	"foreign": {}, "from": {}, "grant": {}, "group": {}, "having": {},
+	"in": {}, "initially": {}, "intersect": {}, "into": {}, "lateral": {},
+	"leading": {}, "limit": {}, "localtime": {}, "localtimestamp": {}, "not": {},
+	"null": {}, "offset": {}, "on": {}, "only": {}, "or": {},
+	"order": {}, "overlaps": {}, "returning": {}, "select": {}, "session_user": {},
+	"show": {}, "similar": {}, "table": {}, "then": {}, "to": {},
+	"true": {}, "union": {}, "unique": {}, "user": {}, "using": {},
+	"variadic": {}, "when": {}, "where": {}, "window": {}, "with": {},
 	// Appendix C, "reserved (can be function or type name)", minus the members
 	// that name a pg_catalog function and so stay reportable.
-	"freeze": struct{}{}, "ilike": struct{}{}, "is": struct{}{}, "isnull": struct{}{}, "join": struct{}{},
-	"notnull": struct{}{}, "tablesample": struct{}{}, "verbose": struct{}{}, "over": struct{}{}, "partition": struct{}{},
-	"within": struct{}{}, "require": struct{}{},
+	"freeze": {}, "ilike": {}, "is": {}, "isnull": {}, "join": {},
+	"notnull": {}, "tablesample": {}, "verbose": {}, "over": {}, "partition": {},
+	"within": {}, "require": {},
 	// Non-reserved, cannot be a function or type name, and syntax not a callee.
-	"coalesce": struct{}{}, "nullif": struct{}{},
+	"coalesce": {}, "greatest": {}, "least": {}, "nullif": {},
 }
 
 // isSQLKeyword reports whether name is in sqlKeywords. The comparison folds case
@@ -620,4 +620,19 @@ func ValidateProjection(p Projection) error {
 		return fmt.Errorf("collector: WHERE clause %q in projection %q calls %s without a schema (R2.5: schema-qualify every catalog reference)", p.Where, p.Query, bad)
 	}
 	return nil
+}
+
+// quoteSQLLiteral single-quotes s for embedding in a SQL string, doubling every
+// embedded quote — Postgres's own escape for one inside a single-quoted literal.
+//
+// It exists because R2.8's exclusion clauses take a value: the application_name
+// to exclude in activity.go, the role name to exclude in statements.go. Both
+// come from SQLConfig, which is operator-supplied through R1.8's credential
+// precedence and R11.8's flag chain, and a spec's Where is checked by
+// ValidateProjection but never quoted by it — so a role named o'brien would
+// otherwise reach a query as `pg_get_userbyid(userid) <> 'o'brien'` and fail at
+// parse time. The quoting lives here rather than in each collector because both
+// callers build their WHERE through this file's QuerySpec.
+func quoteSQLLiteral(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }

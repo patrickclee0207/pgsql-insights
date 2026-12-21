@@ -303,8 +303,24 @@ func tokenize(sql string) []token {
 		}
 
 		// Single-quoted string literal → placeholder.
+		//
+		// S191: `E'…'` is one literal token in PG's lexer, prefix included, so the
+		// `E` the word rule just emitted is folded into the placeholder instead of
+		// being left beside it, and the scanner is told to accept `\'` as well as
+		// `''`. Both halves are decided here because this is the only place that can
+		// see the prefix: scanSingleQuoted starts at the quote, and teaching it
+		// `\'` unconditionally would break the plain case, which is already right —
+		// `SELECT 'it\'s'` → `SELECT $1s$2` is PG's extent with
+		// standard_conforming_strings=on (the literal is `it\`, and PG then errors
+		// on `s'`).
 		if c == '\'' {
-			j, _ := scanSingleQuoted(sql, i)
+			esc := eStringPrefix(sql, i, toks)
+			if esc {
+				// Drop the `E` word and carry its whitespace flag onto the
+				// placeholder, so `SELECT E'x'` joins to `SELECT $1`.
+				space, toks = toks[len(toks)-1].spaced, toks[:len(toks)-1]
+			}
+			j, _ := scanSingleQuoted(sql, i, esc)
 			params++
 			emit(token{kind: tokParam, text: placeholder(params)})
 			i = j
@@ -390,7 +406,7 @@ func tokenize(sql string) []token {
 
 		// Anything else (a stray byte we cannot classify) is copied verbatim
 		// rather than dropped: losing a byte the normalizer did not understand
-		// is how a template stops being a faithful rendering of the statement.
+		// is how a template stops being a faithful rendering of the statement (A3's S81).
 		_, size := utf8.DecodeRuneInString(sql[i:])
 		emit(token{kind: tokPunct, text: sql[i : i+size]})
 		i += size
@@ -502,11 +518,46 @@ var keywords = map[string]struct{}{
 	// is left alone: uppercasing it would rename the extension.
 }
 
+// eStringPrefix reports whether the single quote at i opens an E-string — the
+// `E'…'` spelling S191 rules on — by looking back one byte for the `E` and
+// confirming that byte is a token of its own.
+//
+// The second check is what keeps `XE'x'` out. PG's identifier scan is greedy, so
+// `XE` is the name and `'x'` a plain literal, and that `E` is a letter inside a
+// word rather than a prefix. Requiring the last emitted token to be exactly that
+// byte says so without rescanning backwards, and it is why the caller answers
+// this — it has the token stream — rather than scanSingleQuoted, which only
+// ever sees from the quote on.
+func eStringPrefix(sql string, i int, toks []token) bool {
+	if i == 0 || len(toks) == 0 {
+		return false
+	}
+	if c := sql[i-1]; c != 'E' && c != 'e' {
+		return false
+	}
+	last := toks[len(toks)-1]
+	return last.kind == tokWord && last.text == sql[i-1:i]
+}
+
 // scanSingleQuoted returns the index just past the closing quote of the
 // single-quoted literal starting at i, and whether it terminated. `”` inside
 // the literal is an escaped quote (PG's spelling), not the end.
-func scanSingleQuoted(s string, i int) (int, bool) {
+//
+// escapes is PG's E-string mode (S191): in `E'…'` the backslash escapes are live
+// too, so `\'` is an escaped quote and `\\` an escaped backslash, and neither one
+// closes the literal. It must stay false for a plain literal — with
+// standard_conforming_strings=on the literal in `'it\'s'` ends at its second
+// quote and its value is `it\`, so swallowing the backslash there would turn a
+// statement PG rejects into a longer literal with a fingerprint of its own.
+func scanSingleQuoted(s string, i int, escapes bool) (int, bool) {
 	for j := i + 1; j < len(s); {
+		if escapes && s[j] == '\\' {
+			if j+1 >= len(s) {
+				return len(s), false // a trailing backslash has nothing to escape
+			}
+			j += 2 // `\'`, `\\`, `\n`: the escape consumes the next byte
+			continue
+		}
 		if s[j] != '\'' {
 			j++
 			continue
@@ -684,7 +735,7 @@ var operators = []string{
 	"~~", "!~~",
 }
 
-// longestOperator returns the operator at i, preferring the longest match.
+// longestOperator returns the operator at i, preferring the longest match (A3's S60).
 func longestOperator(s string, i int) string {
 	for _, op := range operators {
 		if strings.HasPrefix(s[i:], op) {

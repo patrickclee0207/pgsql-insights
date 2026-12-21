@@ -59,7 +59,7 @@ import (
 	"strconv"
 	"strings"
 
-	openapipkg "github.com/frankellis/pgsql-insights/api"
+	openapipkg "github.com/syst-m/pgsql-insights/api"
 )
 
 // CommittedDocumentRelPath is the generated document's path relative to this
@@ -173,22 +173,22 @@ func GenerateOpenAPI() (string, error) {
 }
 
 // pathLines returns an entry's Lines, with one substitution for an entry marked
-// Catalogue: the `x-promql-catalogue:` block is generated from
-// Catalogue.For(p.Path) rather than copied by hand (S138).
+// Catalogue: the `x-promql-catalogue:` block is generated from Catalogue.For(p.Path)
+// rather than copied by hand (A3's S138). Each item is one flow-style line,
+// `{name: <name>, unit: <unit>}` -- the unit derived by MetricUnit, or authored in
+// derivedUnits for the three entries with no metric (A3's S409) -- so the client
+// reads the unit off the entry instead of parsing the metric name.
 //
 // The two R8.3 routes used to carry their name lists as literals in
 // openapi_annotations.go, so a promql_catalogue.go-only edit left
 // api/openapi.yaml byte-identical and `make openapi` reporting ok -- the
-// generator never read the file that changed, and
-// TestCatalogueMatchesOpenAPIDocument was the only thing that spoke. Emitting
-// the block from the same table the handlers answer from removes the copy, so
-// the comparison test becomes the backstop instead of the only instrument.
+// generator never read the file that changed. Emitting the block from the same
+// table the handlers answer from removes the copy, so the comparison test
+// becomes the backstop instead of the only instrument.
 //
-// The insertion point is the entry's own `  /path:` key line, which is the line
-// the committed document puts the block under. An entry marked Catalogue with no
-// such line, or with an empty catalogue behind it, is an error rather than a
-// silent no-op: a silent no-op turns a deleted block into a missing section and
-// still writes a document.
+// The insertion point is the entry's own `  /path:` key line. An entry marked
+// Catalogue with no such line, or with an empty catalogue behind it, is an error
+// rather than a silent no-op: a silent no-op still writes a document.
 func pathLines(p openAPIPath) ([]string, error) {
 	if !p.Catalogue {
 		return p.Lines, nil
@@ -211,7 +211,7 @@ func pathLines(p openAPIPath) ([]string, error) {
 	block := make([]string, 0, len(entries)+1)
 	block = append(block, "    x-promql-catalogue:")
 	for _, e := range entries {
-		block = append(block, "      - "+e.Name)
+		block = append(block, "      - {name: "+e.Name+", unit: "+e.Unit+"}")
 	}
 	out := make([]string, 0, len(p.Lines)+len(block))
 	out = append(out, p.Lines[:i+1]...)

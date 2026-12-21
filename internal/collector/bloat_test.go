@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // The compile-time half of the contract: the bloat collector is a Collector, checked
@@ -240,7 +240,7 @@ func TestBloatDeadRatioGuard(t *testing.T) {
 	if e.Alias != "dead_ratio" {
 		t.Fatalf("second pg_stat_user_tables Extra alias = %q, want dead_ratio", e.Alias)
 	}
-	if !strings.Contains(e.Expr, "pg_catalog.greatest(n_live_tup + n_dead_tup, 1)") {
+	if !strings.Contains(e.Expr, "greatest(n_live_tup + n_dead_tup, 1)") {
 		t.Errorf("dead_ratio expression %q has no greatest(..., 1) denominator guard", e.Expr)
 	}
 	if !strings.Contains(e.Expr, "n_dead_tup::float8") {
@@ -256,7 +256,7 @@ func TestBloatDeadRatioGuard(t *testing.T) {
 // fail and so documents nothing.
 //
 //   - next_autovacuum must resolve naptime inside the expression. The ruled formula
-//     (`requirements.md:369`) writes the bare word autovacuum_naptime, which is not a
+//     (`19eb117:requirements.md:369`) writes the bare word autovacuum_naptime, which is not a
 //     column of pg_stat_user_tables; replacing the subquery with a literal interval, or
 //     reading the value from the settings collector (option (b), rejected on schedule),
 //     both still produce a number and both are wrong.

@@ -45,7 +45,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/collector"
 )
 
 // HTTPMetricBase is the family's base name: R9.8's name minus R9.2's prefix,
@@ -59,7 +59,7 @@ const HTTPMetricBase = "http_request_duration_seconds"
 // Seven finite boundaries, so the render emits eight `_bucket` lines with the
 // `+Inf` that collector.Histogram.Render always appends, plus `_sum` and
 // `_count`: ten series per label set. That is R9.13's arithmetic for the sampled
-// histogram ("50 x (8 buckets + `_sum` + `_count`) = 450"), which is the spec's
+// histogram ("50 x (8 buckets + `_sum` + `_count`) = 500"), which is the spec's
 // only stated bucket count and the one number worth reusing rather than inventing
 // a second shape.
 //

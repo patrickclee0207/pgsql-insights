@@ -68,7 +68,7 @@ spec:
               changed. Until this clears, every other pgsi alert is silent
               because there is no data to evaluate — which is why it is critical
               rather than an availability warning.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-not-scraped.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-not-scraped.md
 
         - alert: PGSIClusterUnreachable
           # R9.12's pgsi_up, carrying R9.3's full label contract
@@ -87,7 +87,7 @@ spec:
               cluster with R8.4's meta.failed[] entry (R10.22's partial-render
               contract), so the UI says "this namespace failed" rather than
               showing a plausible-looking short list.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-cluster-unreachable.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-cluster-unreachable.md
 
         - alert: PGSIPrimaryUnreachable
           # The instance_role label (R9.3) is what makes this separable from the
@@ -105,7 +105,7 @@ spec:
               in 5m. CNPG normally promotes a replica within
               .spec.switchoverDelay; if this persists past that window the
               cluster has no writable primary and the failover itself is stuck.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-primary-unreachable.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-primary-unreachable.md
 
         - alert: PGSIStoreAtCapacity
           # R13.5 requires an enforced ceiling (--max-store-bytes) with
@@ -125,7 +125,7 @@ spec:
               collected data — the API keeps answering, but from a shrinking
               window, and R13.3's cached-endpoint latency degrades as eviction
               races the writers.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-store-capacity.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-store-capacity.md
 
         - alert: PGSIAPILatencyCritical
           # R13.3 budgets p95 < 400 ms; 1.5 s is R10.14's first-paint budget, so
@@ -144,7 +144,7 @@ spec:
               first-paint ceiling. The Fleet page cannot render inside its
               budget at this latency, so this is user-visible, not a metric
               drift.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency.md
 
     # ------------------------------------------------------------------
     # warning — degraded, slow, or about to become a critical alert
@@ -169,7 +169,7 @@ spec:
               whole is still serving. Read together with the cluster's
               readyInstances/servingInstances split (R1.2): a pod can be
               Running with postgres in CrashLoopBackOff and still be counted.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-instance-unreachable.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-instance-unreachable.md
 
         - alert: PGSICollectorErrors
           # R9.8's pgsi_collector_errors_total. Any nonzero rate is a collector
@@ -187,7 +187,7 @@ spec:
               R1.8's contract is that one failing collector degrades the view
               rather than failing it, so the API is probably still rendering —
               but the family that collector feeds is now stale.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-collector-errors.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-collector-errors.md
 
         - alert: PGSICollectionRoundSlow
           # R13.1 is explicit: one cluster's full 60 s round completes in < 3 s
@@ -205,7 +205,7 @@ spec:
               delays the ones scheduled behind it (R2.1's per-cluster cap and
               R2.9's global budget exist to bound exactly this), so the cost
               shows up as staleness on other clusters first.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-collection-round-slow.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-collection-round-slow.md
 
         - alert: PGSIScrapeTargetDown
           # R9.8's pgsi_scrape_target_up{cluster,pod}: whether the HTTP scrape
@@ -226,7 +226,7 @@ spec:
               transport table says 9187 is HTTP unless
               spec.monitoring.tls.enabled, while 8000 is always HTTPS — probing
               the wrong scheme is the usual cause, not a firewall.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-scrape-target-down.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-scrape-target-down.md
 
         - alert: PGSISchedulerShedding
           # R2.9's shed policy "marks the shed cluster stale rather than
@@ -245,7 +245,7 @@ spec:
               commonly 100; a shed means the fan-out exceeded
               --max-concurrent-sql/--max-concurrent-http-scrapes and a cluster
               was marked stale instead of sampled.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-shedding.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-shedding.md
 
         - alert: PGSISchedulerQueueSaturated
           # Half of R2.9's --scheduler-queue-depth default (512). Queue depth
@@ -262,7 +262,7 @@ spec:
               --scheduler-queue-depth default of 512. Depth grows before sheds
               do, so this fires while there is still headroom to raise the
               concurrency caps or drop a collector's interval.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-queue-saturated.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-scheduler-queue-saturated.md
 
         - alert: PGSIAPILatencyHigh
           # R13.3's actual budget (p50 < 100 ms, p95 < 400 ms). The critical twin
@@ -279,7 +279,7 @@ spec:
               p95 < 400 ms for cached endpoints. If the answer is coming from
               the store this is a store problem (see PGSIStoreNearCapacity); if
               it is a cache miss, R8.4's endpoints are being served live.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency.md
 
         - alert: PGSIStoreNearCapacity
           expr: (pgsi_store_size_bytes / 536870912) > 0.9
@@ -294,7 +294,7 @@ spec:
               536870912). R13.5's contract is size-based eviction, so the first
               symptom is a shorter queryable history, not an error — which is
               why this is a warning well before PGSIStoreAtCapacity.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-store-capacity.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-store-capacity.md
 
         # --- The two rules whose metric names are ours, not the spec's. ---
         # R9.4 names the aggregate family (execution time, rows, shared block
@@ -314,7 +314,7 @@ spec:
               working set has outgrown shared_buffers and queries are reading
               from the OS cache or disk; this is the number behind the System
               Insights "cache" card (R5.1).
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-cache-hit-ratio.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-cache-hit-ratio.md
 
         - alert: PGSILockWaitDominant
           expr: sum(rate(pgsi_query_lock_time_seconds_total[15m])) / clamp_min(sum(rate(pgsi_query_execution_time_seconds_total[15m])), 1) > 0.25
@@ -330,7 +330,7 @@ spec:
               reporting symptoms: the expensive query is usually the one holding
               the lock, not the one in the table. Cross-check the blocking chain
               (R4.3) before optimising the top row.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-lock-wait.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-lock-wait.md
 
         - alert: PGSIVersionSkew
           # pgsi_build_info{version,commit} (R9.8) is the only place a fleet's
@@ -350,7 +350,7 @@ spec:
               not a rolling update in flight — and the two versions' metric sets
               are what dashboards and this rule set are silently disagreeing
               about.
-            runbook_url: https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-version-skew.md
+            runbook_url: https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-version-skew.md
     {{- with .Values.metrics.prometheusRule.groups }}
     # Extra groups from values (metrics.prometheusRule.groups). The rule set
     # above is inlined rather than read from values so the chart's default alert

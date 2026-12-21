@@ -1,0 +1,336 @@
+{
+  "query": "gateway",
+  "clusters": {
+    "data": [
+      {
+        "namespace": "ai-api-gateway",
+        "name": "rev-proxy-pg",
+        "phase": "Cluster in healthy state",
+        "instances": 2,
+        "readyInstances": 2,
+        "servingInstances": 2,
+        "currentPrimary": "rev-proxy-pg-2",
+        "pgMajor": 17,
+        "pgImage": "ghcr.io/cloudnative-pg/postgresql:17",
+        "pgVersionDetail": "17.11",
+        "instanceList": [
+          {
+            "name": "rev-proxy-pg-1",
+            "role": "replica",
+            "node": "dmaf5-2",
+            "ready": true,
+            "serving": true,
+            "phase": "Running",
+            "containerStatus": "running",
+            "restartCount": 1,
+            "podIP": "10.42.3.96",
+            "startedAt": "2026-11-15T07:54:04Z",
+            "endpoints": {
+              "postgres": "10.42.3.96:5432",
+              "metrics": "http://10.42.3.96:9187",
+              "status": "https://10.42.3.96:8000"
+            }
+          },
+          {
+            "name": "rev-proxy-pg-2",
+            "role": "primary",
+            "node": "um760-1",
+            "ready": true,
+            "serving": true,
+            "phase": "Running",
+            "containerStatus": "running",
+            "restartCount": 0,
+            "podIP": "10.42.2.39",
+            "startedAt": "2026-11-15T07:55:45Z",
+            "endpoints": {
+              "postgres": "10.42.2.39:5432",
+              "metrics": "http://10.42.2.39:9187",
+              "status": "https://10.42.2.39:8000"
+            }
+          }
+        ],
+        "conditions": [
+          {
+            "type": "Initialized",
+            "status": "True",
+            "reason": "BootstrapCompleted",
+            "message": "Cluster has been bootstrapped",
+            "lastTransitionTime": "2026-09-23T08:44:51Z"
+          },
+          {
+            "type": "ConsistentSystemID",
+            "status": "True",
+            "reason": "Unique",
+            "message": "A single, unique system ID was found across reporting instances.",
+            "lastTransitionTime": "2026-11-15T07:54:19Z"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "ClusterIsReady",
+            "message": "Cluster is Ready",
+            "lastTransitionTime": "2026-11-17T11:39:42Z"
+          },
+          {
+            "type": "ContinuousArchiving",
+            "status": "True",
+            "reason": "ContinuousArchivingSuccess",
+            "message": "Continuous archiving is working",
+            "lastTransitionTime": "2026-11-17T11:40:43Z"
+          }
+        ],
+        "certificates": {
+          "clientCA": "rev-proxy-pg-ca",
+          "serverTLSSecret": "rev-proxy-pg-server",
+          "replicationTLSSecret": "rev-proxy-pg-replication",
+          "expirations": {
+            "rev-proxy-pg-ca": "2026-12-22T08:39:48Z",
+            "rev-proxy-pg-replication": "2026-12-22T08:39:48Z",
+            "rev-proxy-pg-server": "2026-12-22T08:39:48Z"
+          }
+        },
+        "pvcs": [
+          {
+            "name": "rev-proxy-pg-1",
+            "instance": "rev-proxy-pg-1",
+            "size": "10Gi",
+            "storageClass": "iscsi-ext4",
+            "accessModes": [
+              "ReadWriteOnce"
+            ],
+            "phase": "Bound"
+          },
+          {
+            "name": "rev-proxy-pg-2",
+            "instance": "rev-proxy-pg-2",
+            "size": "10Gi",
+            "storageClass": "iscsi-ext4",
+            "accessModes": [
+              "ReadWriteOnce"
+            ],
+            "phase": "Bound"
+          }
+        ],
+        "services": [
+          {
+            "name": "rev-proxy-pg-pooler",
+            "type": "ClusterIP",
+            "role": "pooler",
+            "ports": [
+              {
+                "name": "pgbouncer",
+                "protocol": "TCP",
+                "port": 5432,
+                "targetPort": "pgbouncer"
+              }
+            ],
+            "clusterIP": "10.43.3.42"
+          },
+          {
+            "name": "rev-proxy-pg-r",
+            "type": "ClusterIP",
+            "role": "r",
+            "ports": [
+              {
+                "name": "postgres",
+                "protocol": "TCP",
+                "port": 5432,
+                "targetPort": "5432"
+              }
+            ],
+            "clusterIP": "10.43.171.218"
+          },
+          {
+            "name": "rev-proxy-pg-ro",
+            "type": "ClusterIP",
+            "role": "ro",
+            "ports": [
+              {
+                "name": "postgres",
+                "protocol": "TCP",
+                "port": 5432,
+                "targetPort": "5432"
+              }
+            ],
+            "clusterIP": "10.43.142.130"
+          },
+          {
+            "name": "rev-proxy-pg-rw",
+            "type": "ClusterIP",
+            "role": "rw",
+            "ports": [
+              {
+                "name": "postgres",
+                "protocol": "TCP",
+                "port": 5432,
+                "targetPort": "5432"
+              }
+            ],
+            "clusterIP": "10.43.142.86"
+          }
+        ],
+        "poolers": [
+          {
+            "name": "rev-proxy-pg-pooler",
+            "namespace": "ai-api-gateway",
+            "cluster": "rev-proxy-pg",
+            "type": "rw",
+            "poolMode": "transaction",
+            "instances": 2,
+            "readyInstances": 2,
+            "phase": "active",
+            "image": "ghcr.io/cloudnative-pg/pgbouncer:1.25.1",
+            "service": "rev-proxy-pg-pooler",
+            "parameters": {
+              "default_pool_size": "20",
+              "max_client_conn": "400",
+              "min_pool_size": "4"
+            },
+            "pods": [
+              {
+                "name": "rev-proxy-pg-pooler-86b4bdd84d-n9vlv",
+                "node": "dmaf5-1",
+                "phase": "Running",
+                "ready": true,
+                "ip": "10.42.1.222"
+              },
+              {
+                "name": "rev-proxy-pg-pooler-86b4bdd84d-xg6sg",
+                "node": "k8s-wrk-1",
+                "phase": "Running",
+                "ready": true,
+                "ip": "10.42.4.92"
+              }
+            ],
+            "metricsURL": "http://10.42.1.222:9127"
+          }
+        ],
+        "credentialSource": "secret-cluster",
+        "createdAt": "2026-09-23T08:44:48Z"
+      }
+    ],
+    "meta": {
+      "total": 1,
+      "truncated": false,
+      "generatedAt": "2026-11-20T09:12:00Z"
+    }
+  },
+  "databases": {
+    "data": [
+      {
+        "database": "gateway",
+        "namespace": "",
+        "cluster": "",
+        "loadByTotalTime": 27.9,
+        "pctLoadByQueries": 27.9,
+        "avgExecTimeMs": 8.1,
+        "totalExecTimeMs": 112110.5,
+        "avgRowsReturned": 14,
+        "timesCalled": 13914,
+        "loadByCPUMs": 104485.5,
+        "loadByIOWaitMs": 7625,
+        "lockWaitMs": 198.2
+      }
+    ],
+    "meta": {
+      "total": 1,
+      "truncated": false,
+      "generatedAt": "2026-11-20T09:12:00Z"
+    }
+  },
+  "users": {
+    "data": [
+      {
+        "userName": "gateway",
+        "namespace": "",
+        "cluster": "",
+        "loadByTotalTime": 14.2,
+        "pctLoadByQueries": 14.2,
+        "avgExecTimeMs": 8.1,
+        "totalExecTimeMs": 112110.5,
+        "avgRowsReturned": 14,
+        "timesCalled": 13914,
+        "loadByCPUMs": 104485.5,
+        "loadByIOWaitMs": 7625,
+        "lockWaitMs": 198.2
+      }
+    ],
+    "meta": {
+      "total": 1,
+      "truncated": false,
+      "generatedAt": "2026-11-20T09:12:00Z"
+    }
+  },
+  "queries": {
+    "data": [
+      {
+        "fingerprint": "0c8a03bf7e53aef8eb8aaa09b0a74c9571d55fb9421cdb09c6c220ecd504662c",
+        "queryid": "7712003847561029384",
+        "query": "SELECT id FROM routes WHERE service_id IN ($1, $2, $3)",
+        "truncated": false,
+        "database": "gateway",
+        "namespace": "ai-api-gateway",
+        "cluster": "rev-proxy-pg",
+        "pgMajor": 17,
+        "recommendations": [],
+        "loadByTotalTime": 17.3,
+        "pctLoadByQueries": 17.3,
+        "avgExecTimeMs": 4,
+        "totalExecTimeMs": 21877.4,
+        "avgRowsReturned": 3,
+        "timesCalled": 5502,
+        "loadByCPUMs": 20373.2,
+        "loadByIOWaitMs": 1504.2
+      },
+      {
+        "fingerprint": "a615c7e522e65cc4e994046cca1ce5e82abcdc940b2ba35d54f644bb98e0fc66",
+        "queryid": "2337850198475623110",
+        "query": "SELECT * FROM pg_catalog.pg_stat_activity x",
+        "truncated": false,
+        "database": "gateway",
+        "namespace": "ai-api-gateway",
+        "cluster": "rev-proxy-pg",
+        "pgMajor": 17,
+        "recommendations": [],
+        "loadByTotalTime": 71.4,
+        "pctLoadByQueries": 71.4,
+        "avgExecTimeMs": 10.7,
+        "totalExecTimeMs": 90233.1,
+        "avgRowsReturned": 14,
+        "timesCalled": 8412,
+        "loadByCPUMs": 84112.3,
+        "loadByIOWaitMs": 6120.8
+      }
+    ],
+    "meta": {
+      "total": 2,
+      "truncated": false,
+      "generatedAt": "2026-11-20T09:12:00Z"
+    },
+    "pgStatStatements": [
+      {
+        "namespace": "open-webui",
+        "cluster": "open-webui-pg",
+        "database": "openwebui",
+        "installed": true
+      },
+      {
+        "namespace": "ai-api-gateway",
+        "cluster": "rev-proxy-pg",
+        "database": "gateway",
+        "installed": true
+      },
+      {
+        "namespace": "cookbook",
+        "cluster": "cookbook-pg",
+        "database": "cookbook",
+        "installed": false
+      },
+      {
+        "namespace": "freeidp",
+        "cluster": "freeidp-pg",
+        "database": "freeidp"
+      }
+    ]
+  }
+}

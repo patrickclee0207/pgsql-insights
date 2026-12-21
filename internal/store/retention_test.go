@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/metrics"
-	"github.com/frankellis/pgsql-insights/internal/query"
+	"github.com/syst-m/pgsql-insights/internal/metrics"
+	"github.com/syst-m/pgsql-insights/internal/query"
 )
 
 // fpOfSQL is the fingerprint the store registers for a statement's text: the same
@@ -118,6 +118,7 @@ func TestPurgeEmptyStore(t *testing.T) {
 		{"PlansDeleted", report.PlansDeleted},
 		{"ChangesDeleted", report.ChangesDeleted},
 		{"SinkDeleted", report.SinkDeleted},
+		{"EventsDeleted", report.EventsDeleted},
 		{"QueriesDeleted", report.QueriesDeleted},
 	} {
 		if f.got != 0 {
@@ -495,7 +496,7 @@ func TestEvictKeepsTheNewestDay(t *testing.T) {
 // suite. Two rows one day apart separate the two uses: with a 86400 s step the
 // threshold does not break and the delete removes exactly the older row; with
 // 86401 s the threshold breaks on the first pass and nothing is evicted. The value
-// is the day granularity R3.14's own question is asked at, which retention.go:79's
+// is the day granularity R3.14's own question is asked at, which retention.go:86's
 // docblock cites.
 func TestEvictDayStepIsOneDay(t *testing.T) {
 	ctx := context.Background()

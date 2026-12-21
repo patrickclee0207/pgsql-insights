@@ -2,7 +2,7 @@
 
 **Alerts:** `PGSIAPILatencyHigh` (`warning`, `for: 15m`, p95 > 0.4 s) and
 `PGSIAPILatencyCritical` (`critical`, `for: 15m`, p95 > 1.5 s)
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-api-latency.md`
 
 ```promql
 histogram_quantile(0.95, sum by (le) (

@@ -1,7 +1,7 @@
 # Collectors failing on a cluster
 
 **Alert:** `PGSICollectorErrors` · **severity:** `warning` · **for:** `15m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-collector-errors.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-collector-errors.md`
 
 ```promql
 sum by (namespace, cluster) (rate(pgsi_collector_errors_total[15m])) > 0

@@ -203,7 +203,7 @@ func TestOptionsDefaultLength(t *testing.T) {
 
 // TestFingerprintIsStableAndURLSafe pins the two properties R8.2 and R9.5b
 // depend on: the value is 64 lowercase hex characters (the shape
-// api/openapi.yaml:537 already publishes) and it is a pure function of the
+// api/openapi.yaml:664 already publishes) and it is a pure function of the
 // template.
 func TestFingerprintIsStableAndURLSafe(t *testing.T) {
 	const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -316,6 +316,38 @@ func TestJoinCollapsesWhitespace(t *testing.T) {
 		t.Run(tc.in, func(t *testing.T) {
 			if got := Normalize(tc.in, Options{}).Template; got != tc.want {
 				t.Errorf("template:\n got %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestEStringLiterals pins S191 directly, beside the fixture cases that carry the
+// same rows: `E'…'` is one literal token in PG's lexer, so the prefix is consumed
+// with it (`E'abc'` → `$1`, not the `E$1` the scanner used to produce), `\'` is an
+// escape inside an E-string (`E'it\'s'` → `$1`, not `E$1s$2`), and a plain literal
+// still ends at its second quote (`'it\'s'` → `$1s$2`, the extent PG takes with
+// standard_conforming_strings=on). The case-sensitive pair matters most: `E'x'` and
+// `e'x'` were two fingerprints for one query, which is the failure mode R3.4 exists
+// to avoid, and here they are one.
+func TestEStringLiterals(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"SELECT E'abc'", "SELECT $1"},
+		{"SELECT e'abc'", "SELECT $1"},
+		{"SELECT E'it''s'", "SELECT $1"},
+		{"SELECT E'it\\'s'", "SELECT $1"},
+		{"SELECT E'a\\nb'", "SELECT $1"},
+		{"SELECT E'a', E'b'", "SELECT $1, $2"},
+		{"SELECT 'it\\'s'", "SELECT $1s$2"},
+		{"SELECT XE'x'", "SELECT XE$1"},
+		{"SELECT 'a' AS b", "SELECT $1 AS b"},
+	} {
+		t.Run(tc.in, func(t *testing.T) {
+			got := Normalize(tc.in, Options{})
+			if got.Template != tc.want {
+				t.Errorf("template:\n got %q\nwant %q", got.Template, tc.want)
+			}
+			if again := Normalize(got.Template, Options{}); again.Template != got.Template {
+				t.Errorf("not idempotent: re-normalizing %q gives %q", got.Template, again.Template)
 			}
 		})
 	}

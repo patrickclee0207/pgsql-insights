@@ -1,7 +1,7 @@
 # The primary of a cluster is not collectable
 
 **Alert:** `PGSIPrimaryUnreachable` · **severity:** `critical` · **for:** `5m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-primary-unreachable.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-primary-unreachable.md`
 
 ```promql
 pgsi_up{instance_role="primary"} == 0

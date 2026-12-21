@@ -157,15 +157,24 @@ func TestRouteTable(t *testing.T) {
 		"GET /api/v1/clusters",
 		"GET /api/v1/clusters/{namespace}/{name}",
 		"GET /api/v1/insights/findings",
+		"GET /api/v1/events",
+		"GET /api/v1/explain",
+		"GET /api/v1/insights/client-addresses",
+		"GET /api/v1/insights/databases",
 		"GET /api/v1/insights/queries",
 		"GET /api/v1/insights/queries/series",
 		"GET /api/v1/insights/queries/{fingerprint}",
 		"GET /api/v1/insights/queries/{fingerprint}/plans",
+		"GET /api/v1/insights/system/{metric}",
+		"GET /api/v1/insights/system",
 		"GET /api/v1/insights/tags",
+		"GET /api/v1/insights/users",
+		"GET /api/v1/insights/wait-events",
 		"GET /api/v1/metrics/query",
 		"GET /api/v1/metrics/system",
 		"GET /api/v1/poolers",
 		"GET /api/v1/poolers/{namespace}/{name}",
+		"GET /api/v1/search",
 		"GET /api/v1/version",
 		"GET /debug/pprof/",
 		"GET /debug/pprof/cmdline",
@@ -186,16 +195,19 @@ func TestRouteTable(t *testing.T) {
 	}
 
 	// The constant-resolution case, called out separately because it is the one
-	// a grep-based generator gets wrong. Twelve of the twenty-three distinct paths
-	// in `want` are registered as a method concatenated onto a path constant
-	// — ten in server.go (ActiveQueriesPath, SessionsTerminatePath,
-	// ClusterDetailPath, QueriesPath,
-	// QuerySeriesPath, QueryDetailPath, QueryPlansPath, TagsPath, PoolersPath and
-	// PoolerDetailPath) and two in promql.go (QueryMetricsPath and
-	// SystemMetricsPath, each registered twice, GET and POST) — and this loop names
-	// all twelve. The other eleven are plain strings, which the `want` comparison
-	// above already pins; this loop exists for the twelve a text-only generator would
-	// read as `"GET "`.
+	// a grep-based generator gets wrong. Twenty-three of the thirty-four distinct
+	// paths in `want` are registered as a method concatenated onto a path constant
+	// — twenty-one in server.go (ActiveQueriesPath, SessionsTerminatePath,
+	// ClusterDetailPath, QueriesPath, QuerySeriesPath, QueryDetailPath,
+	// QueryPlansPath, ExplainPath, SystemPath, SystemMetricPath, TagsPath,
+	// PoolersPath, PoolerDetailPath, DatabasesPath, UsersPath, ClientAddressPath,
+	// EventsPath, WaitEventsPath, SearchPath, ClustersPath and VersionPath)
+	// and two in promql.go (QueryMetricsPath and SystemMetricsPath, each registered
+	// twice, GET and POST) — and this loop names all twenty-three. The other eleven
+	// are plain strings, which the `want` comparison above already pins; this loop
+	// exists for the twenty-two a text-only generator would read as `"GET "` —
+	// twenty of them in server.go, two in promql.go, counted with the grep below
+	// rather than remembered (A3's S405, the row that counted this block).
 	//
 	// The comment here used to say "five of these paths", and name
 	// GET /api/v1/metrics/query as "the control — it is a literal in promql.go".
@@ -206,23 +218,38 @@ func TestRouteTable(t *testing.T) {
 	// — which is the project's own R16.8 argument, turned on the test suite. The
 	// "all nine" that sentence carried was stale in the same way: the loop below it
 	// had ten entries, and the poolers commit's two server.go registrations
-	// (PoolersPath, PoolerDetailPath) make it twelve. Counted with
-	// `grep -o 'mux.HandleFunc("[A-Z]* "+[A-Za-z]*' internal/api/server.go | sort`
-	// rather than carried forward.
+	// (PoolersPath, PoolerDetailPath) make it twelve; R3.7's three (DatabasesPath,
+	// UsersPath, ClientAddressPath) make it fifteen, R5.3's SystemPath makes it
+	// sixteen, R8.2's SystemMetricPath makes it seventeen, R5.9's EventsPath makes
+	// it eighteen, R4.3's WaitEventsPath makes it nineteen, R8.2's SearchPath makes
+	// it twenty, R3.10's ExplainPath twenty-one and A3's S399's two (ClustersPath,
+	// VersionPath) make it twenty-three. Counted with the grep the comment names:
+	// `grep -o 'mux.HandleFunc("[A-Z]* "+[A-Za-z]*' internal/api/server.go | sort`.
 	for _, s := range []string{
 		"GET /api/v1/active-queries",
 		"POST /api/v1/sessions/{pid}/terminate",
+		"GET /api/v1/clusters",
 		"GET /api/v1/clusters/{namespace}/{name}",
 		"GET /api/v1/insights/findings",
+		"GET /api/v1/events",
+		"GET /api/v1/explain",
+		"GET /api/v1/insights/client-addresses",
+		"GET /api/v1/insights/databases",
 		"GET /api/v1/insights/queries",
 		"GET /api/v1/insights/queries/series",
 		"GET /api/v1/insights/queries/{fingerprint}",
 		"GET /api/v1/insights/queries/{fingerprint}/plans",
+		"GET /api/v1/insights/system/{metric}",
+		"GET /api/v1/insights/system",
 		"GET /api/v1/insights/tags",
+		"GET /api/v1/insights/users",
+		"GET /api/v1/insights/wait-events",
 		"GET /api/v1/metrics/query",
 		"GET /api/v1/metrics/system",
 		"GET /api/v1/poolers",
 		"GET /api/v1/poolers/{namespace}/{name}",
+		"GET /api/v1/search",
+		"GET /api/v1/version",
 	} {
 		found := false
 		for _, r := range routes {

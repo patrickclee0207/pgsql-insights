@@ -12,15 +12,15 @@
 //
 // # Why this route exists before its store does
 //
-// R3.2's rows come from the Phase 3 query store, which is not built yet. The
-// answer is the one series.go set for the identical problem: an interface
-// (QueryListSource), an empty default (emptyQuerySource), and a Config field
-// that falls back to it (server.go's `Queries`). That shape is what keeps R14.7
-// honest — "every documented route works" cannot be satisfied by a handler that
-// waits for data, because the document already lists the path and a path in
-// `paths` that 404s is a defect. The route is servable now and A5's store
-// replaces the default by assigning one field; nothing in the handler, the
-// path, the DTO or the document changes when it does.
+// R3.2's rows come from the Phase 3 query store, and `cmd/pgsi/main.go:889`
+// assigns it. The answer to the ordering problem was the one series.go set for
+// the identical problem: an interface (QueryListSource), an empty default
+// (emptyQuerySource), and a Config field that falls back to it (server.go's
+// `Queries`). That shape is what keeps R14.7 honest — "every documented route
+// works" cannot be satisfied by a handler that waits for data, because the
+// document already lists the path and a path in `paths` that 404s is a defect.
+// The store landed by assigning that one field, exactly as written: the handler,
+// the path, the DTO and the document did not change when it did.
 //
 // The alternative this file does not take is returning an empty page from a
 // handler with no source at all and no way to install one: that ships a route
@@ -47,7 +47,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
 )
 
 // QueriesPath is R8.2's query-list route, named once so server.go's
@@ -286,7 +286,7 @@ func (s *Server) querySource() QueryListSource {
 // R3.1's rows come from the collector's `pg_extension` probe, which is a
 // metric-plane producer (internal/collector/settings.go's extensionSamples, whose
 // S119 fan-out is what finally supplies the `database` half that
-// openapi_annotations.go:3887's `required: [namespace, cluster, database]` asked
+// openapi_annotations.go:4154's `required: [namespace, cluster, database]` asked
 // for) with no store behind it. One field per interface is what lets a build serve
 // the rows without the presence report or the report without the rows — the way
 // QueryDetail and QueryPlans are split from Queries for the same reason, and for

@@ -47,7 +47,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/metrics"
+	"github.com/syst-m/pgsql-insights/internal/metrics"
 )
 
 // instrumentRequests wraps mux and returns the handler that serves through it,

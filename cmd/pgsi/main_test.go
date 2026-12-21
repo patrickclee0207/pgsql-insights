@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/frankellis/pgsql-insights/internal/collector"
-	"github.com/frankellis/pgsql-insights/internal/kube"
-	"github.com/frankellis/pgsql-insights/internal/store"
+	"github.com/syst-m/pgsql-insights/internal/collector"
+	"github.com/syst-m/pgsql-insights/internal/kube"
+	"github.com/syst-m/pgsql-insights/internal/store"
 )
 
 // fakeSQLOpener is a collector.SQLOpener that exists. It never gets called by
@@ -45,21 +45,28 @@ func (e errString) Error() string { return string(e) }
 // The assertion is a sorted name list rather than a count, because a count is the
 // weaker instrument: `len == 10` passes if a collector is registered twice and
 // one is missing, and NewRegistry itself rejects duplicates, so the only failure
-// the count can hide is a wrong name. Naming all ten means a constructor that
-// changes its Descriptor.Name, or a collector added without this test being
-// updated, fails here.
+// the count can hide is a wrong name. Naming every name in both shapes — three in
+// the first, thirteen in the second — means a constructor that changes its
+// Descriptor.Name, or a collector added without this test being updated, fails.
 //
 // It is one test with two sub-shapes rather than two tests because the pair is the
 // contract: the interesting property is the delta between them, and putting them
 // in one function makes the delta the thing a reader compares.
 func TestNewRegistryShapes(t *testing.T) {
-	const wantPoolerOnly = "pooler"
+	// Shape 1's set: the three collectors that need no opener. k8s-events and
+	// inventory join pooler here because NewEventsCollector and
+	// NewInventoryCollector take a fetch func, not an SQLOpener
+	// (internal/collector/events.go:154, inventory.go's ClusterStatusFetch), and
+	// kc.GetDirect is the production implementation for all three, exactly as
+	// main.go:1292-1294 promises for the S5 one; the delta is still "what needs an opener".
+	wantNoOpener := []string{collector.CollectorInventory, collector.CollectorK8sEvents, collector.CollectorPooler}
 
 	wantSQL := []string{
 		collector.CollectorActivity,
 		collector.CollectorBloat,
 		collector.CollectorDatabase,
-		collector.CollectorIO,
+		collector.CollectorIO, collector.CollectorInventory,
+		collector.CollectorK8sEvents,
 		collector.CollectorLocks,
 		collector.CollectorPooler,
 		collector.CollectorPoolerClients,
@@ -72,38 +79,63 @@ func TestNewRegistryShapes(t *testing.T) {
 	}
 	sort.Strings(wantSQL)
 
-	// Shape 1: no opener. The pooler alone — which is the registry the binary had
-	// before the driver existed, kept reachable so a process with no clientset
-	// (D9's `api` role, or --discover=false) still has the same set it had then.
+	// Shape 1: no opener. The two non-opener collectors — pooler plus the S11 one
+	// that shares its fetch — which is the registry the binary had before the
+	// driver existed, plus k8s-events, kept reachable so a process with no
+	// clientset (D9's `api` role, or --discover=false) still has what it had then.
 	t.Run("nil opener", func(t *testing.T) {
-		reg, err := newRegistry((*kube.Client)(nil), nil, collector.Overrides{})
+		reg, err := newRegistry((*kube.Client)(nil), nil, collector.Overrides{}, collector.SQLConfig{}, collector.LogSourceOff)
 		if err != nil {
 			t.Fatalf("newRegistry(nil opener): %v", err)
 		}
 		entries := reg.Enabled()
-		if len(entries) != 1 {
-			t.Fatalf("len(Enabled()) = %d, want 1:\n %+v", len(entries), entries)
+		got := make([]string, 0, len(entries))
+		for _, e := range entries {
+			got = append(got, e.Desc.Name)
 		}
-		if entries[0].Desc.Name != wantPoolerOnly {
-			t.Errorf("Enabled()[0].Desc.Name = %q, want %q", entries[0].Desc.Name, wantPoolerOnly)
+		sort.Strings(got)
+		if len(got) != len(wantNoOpener) {
+			t.Fatalf("len(Enabled()) = %d, want %d\ngot  %v\nwant %v", len(got), len(wantNoOpener), got, wantNoOpener)
 		}
-		if entries[0].Desc.Source != collector.SourcePoolerMetrics {
-			t.Errorf("Enabled()[0].Desc.Source = %q, want %q (S5)", entries[0].Desc.Source, collector.SourcePoolerMetrics)
+		for i := range got {
+			if got[i] != wantNoOpener[i] {
+				t.Errorf("registered names differ at %d: got %v, want %v", i, got, wantNoOpener)
+				break
+			}
+		}
+		// The sources too, not just the names. An entry registered under
+		// CollectorPooler with SourceK8sEvents passes the name list and hands the
+		// scheduler the wrong source filter (scheduler.go:858), which a
+		// names-only comparison cannot see.
+		wantSources := map[string]collector.SourceID{
+			collector.CollectorPooler:    collector.SourcePoolerMetrics,
+			collector.CollectorK8sEvents: collector.SourceK8sEvents,
+			collector.CollectorInventory: collector.SourceClusterStatus,
+		}
+		for _, e := range entries {
+			w, ok := wantSources[e.Desc.Name]
+			if !ok {
+				t.Errorf("Enabled() returned an entry named %q, which this shape does not expect", e.Desc.Name)
+				continue
+			}
+			if e.Desc.Source != w {
+				t.Errorf("%s Desc.Source = %q, want %q", e.Desc.Name, e.Desc.Source, w)
+			}
 		}
 	})
 
-	// Shape 2: an opener. All eleven — the nine §3.3 SQL collectors plus the two
-	// pooler names, because pooler-clients needs an opener (SHOW CLIENTS is a
-	// psql round-trip) and so belongs to this shape rather than to shape 1.
+	// Shape 2: an opener. All thirteen — shape 1's three plus the nine §3.3 SQL
+	// collectors, because pooler-clients needs an opener (SHOW CLIENTS is a psql
+	// round-trip) and so belongs to this shape rather than to shape 1.
 	t.Run("with opener", func(t *testing.T) {
-		reg, err := newRegistry((*kube.Client)(nil), fakeSQLOpener{}, collector.Overrides{})
+		reg, err := newRegistry((*kube.Client)(nil), fakeSQLOpener{}, collector.Overrides{}, collector.SQLConfig{}, collector.LogSourceOff)
 		if err != nil {
 			t.Fatalf("newRegistry(fake opener): %v", err)
 		}
 		entries := reg.Enabled()
 		got := make([]string, 0, len(entries))
 		for _, e := range entries {
-			got = append(got, string(e.Desc.Name))
+			got = append(got, e.Desc.Name)
 		}
 		sort.Strings(got)
 		if len(got) != len(wantSQL) {
@@ -124,31 +156,51 @@ func TestNewRegistryShapes(t *testing.T) {
 //
 // Both cases run against the opener-less registry on purpose. An interval
 // override for "pooler" is the one override that is valid in both shapes, so
-// testing it on the one-collector registry isolates the override plumbing from the
+// testing it on the smallest registry isolates the override plumbing from the
 // registration set that TestNewRegistryShapes covers.
+//
+// The disable case names all three of that registry's collectors. Disabling
+// "pooler" alone leaves k8s-events and inventory registered, so an empty-Enabled
+// assertion needs every name in the same flag value — and that is the R2.3
+// flag's own shape anyway ("--disable-collector=a,b" is a list): the test
+// exercises the three-entry list, not a single-entry one.
 func TestNewRegistryAppliesOverrides(t *testing.T) {
-	disabled := collector.Overrides{Disabled: []string{collector.CollectorPooler}}
-	reg, err := newRegistry((*kube.Client)(nil), nil, disabled)
+	disabled := collector.Overrides{Disabled: []string{collector.CollectorPooler, collector.CollectorK8sEvents, collector.CollectorInventory}}
+	reg, err := newRegistry((*kube.Client)(nil), nil, disabled, collector.SQLConfig{}, collector.LogSourceOff)
 	if err != nil {
 		t.Fatalf("newRegistry(disabled): %v", err)
 	}
 	if got := reg.Enabled(); len(got) != 0 {
-		t.Errorf("Enabled() with pooler disabled = %+v, want empty", got)
+		t.Errorf("Enabled() with pooler, k8s-events and inventory disabled = %+v, want empty", got)
 	}
 
 	interval := collector.Overrides{Intervals: map[string]time.Duration{
 		collector.CollectorPooler: 90 * time.Second,
 	}}
-	reg, err = newRegistry((*kube.Client)(nil), nil, interval)
+	reg, err = newRegistry((*kube.Client)(nil), nil, interval, collector.SQLConfig{}, collector.LogSourceOff)
 	if err != nil {
 		t.Fatalf("newRegistry(interval override): %v", err)
 	}
 	entries := reg.Enabled()
-	if len(entries) != 1 {
-		t.Fatalf("len(Enabled()) = %d, want 1", len(entries))
+	if len(entries) != 3 {
+		t.Fatalf("len(Enabled()) = %d, want 3 (pooler, k8s-events and inventory; the override disables none)", len(entries))
 	}
-	if entries[0].Interval != 90*time.Second {
-		t.Errorf("Entry.Interval = %v, want 90s (R2.3's --interval.pooler override)", entries[0].Interval)
+	// All three entries are checked, not the first: the override names one
+	// collector, and the other two keeping their declared defaults is the half of
+	// R2.3 that an entries[0] assertion cannot see (Enabled()'s order is
+	// registry.go's, not a contract this test can rely on).
+	for _, e := range entries {
+		want := collector.K8sEventsInterval
+		switch e.Desc.Name {
+		case collector.CollectorPooler:
+			want = 90 * time.Second
+		case collector.CollectorInventory:
+			want = collector.InventoryInterval
+		}
+		if e.Interval != want {
+			t.Errorf("%s Entry.Interval = %v, want %v (R2.3's --interval.pooler override, and no override for the other)",
+				e.Desc.Name, e.Interval, want)
+		}
 	}
 }
 
@@ -161,30 +213,32 @@ func TestNewRegistryOverrideNamesAnUnregisteredCollector(t *testing.T) {
 	ov := collector.Overrides{Intervals: map[string]time.Duration{
 		collector.CollectorWAL: 30 * time.Second,
 	}}
-	if _, err := newRegistry((*kube.Client)(nil), nil, ov); err == nil {
+	if _, err := newRegistry((*kube.Client)(nil), nil, ov, collector.SQLConfig{}, collector.LogSourceOff); err == nil {
 		t.Error("newRegistry with a wal interval and no opener: err = nil, want an error (wal is not registered without an opener)")
 	}
-	if _, err := newRegistry((*kube.Client)(nil), fakeSQLOpener{}, ov); err != nil {
+	if _, err := newRegistry((*kube.Client)(nil), fakeSQLOpener{}, ov, collector.SQLConfig{}, collector.LogSourceOff); err != nil {
 		t.Errorf("newRegistry with a wal interval and an opener: err = %v, want nil (wal is registered with an opener)", err)
 	}
 }
 
 // TestOpenSinkProfiles pins the two shapes --store resolves to, which is the
 // half of R11.6's profile pair that cmd/pgsi owns: the memory profile fills two
-// of the seven api.Config fields and leaves R9.5's family and the four read
-// routes nil, and a file store fills all seven from one handle. The "sqlite"
+// of the eleven api.Config fields and leaves R9.5's family and the seven read
+// routes nil, and a file store fills all eleven from one handle. The "sqlite"
 // profile word itself is not exercised here because it resolves to
 // defaultStoreFile, a path that exists only where the chart's PVC is mounted;
 // the arm's body is openStoreFile, which the explicit-path subtest covers
 // directly.
 //
-// The four read-side assertions are the point of the file-store subtest rather
+// The seven read-side assertions are the point of the file-store subtest rather
 // than a rounding of it: the store has implemented QueryList, QuerySeries,
-// QueryDetail and Tags since Phase 3, cmd/pgsi has had seven fields to assign
-// them to since then, and nothing assigned them, so the routes were documented,
-// mounted, tested against a stub, and empty in the binary. Assigning a field
-// whose type the compiler checks is the fix; asserting it here is what stops the
-// next field added to api.Config from being the next one nobody notices.
+// QueryDetail and Tags since Phase 3, and Databases, Users and ClientAddresses
+// since the rollups landed (`internal/store/rollups.go:572-574` asserts all three
+// on *Store), cmd/pgsi has had ten fields to assign them to, and nothing assigned
+// them, so the routes were documented, mounted, tested against a stub, and empty
+// in the binary. Assigning a field whose type the compiler checks is the fix;
+// asserting it here is what stops the next field added to api.Config from being
+// the next one nobody notices.
 func TestOpenSinkProfiles(t *testing.T) {
 	t.Run("memory", func(t *testing.T) {
 		b, err := openSink(defaultStoreProfile, store.Config{})
@@ -200,10 +254,10 @@ func TestOpenSinkProfiles(t *testing.T) {
 		if b.perQuery != nil {
 			t.Errorf("perQuery = %v, want nil (MemSink has no RenderPerQuery, so R9.5's family is absent)", b.perQuery)
 		}
-		// All four read views are nil here for the same reason perQuery is: a
+		// All seven read views are nil here for the same reason perQuery is: a
 		// MemSink holds samples, not the normalised rows the routes serve. The
 		// assertion is that they are the *plain* nil, not a typed nil — a typed
-		// nil in an interface field is not == nil (2b63f1e's caveat), and the four
+		// nil in an interface field is not == nil (2b63f1e's caveat), and the seven
 		// api accessors would then hand a nil *store.Store to a route instead of
 		// their documented empty source.
 		for _, f := range []struct {
@@ -214,6 +268,9 @@ func TestOpenSinkProfiles(t *testing.T) {
 			{"series", b.series},
 			{"detail", b.detail},
 			{"tags", b.tags},
+			{"databases", b.databases},
+			{"users", b.users},
+			{"clientAddresses", b.clientAddresses},
 		} {
 			if f.got != nil {
 				t.Errorf("%s = %v, want nil (MemSink implements no read route)", f.name, f.got)
@@ -238,7 +295,7 @@ func TestOpenSinkProfiles(t *testing.T) {
 			t.Errorf("file profile filled sink=%v storeSize=%v perQuery=%v, want all three non-nil",
 				b.sink != nil, b.storeSize != nil, b.perQuery != nil)
 		}
-		// The four read routes. Each field's type is the api interface, so the
+		// The seven read routes. Each field's type is the api interface, so the
 		// compiler already proved *store.Store satisfies it; what this loop pins is
 		// that openStoreFile *assigns* it, which is the half that was missing.
 		for _, f := range []struct {
@@ -249,6 +306,9 @@ func TestOpenSinkProfiles(t *testing.T) {
 			{"series", b.series},
 			{"detail", b.detail},
 			{"tags", b.tags},
+			{"databases", b.databases},
+			{"users", b.users},
+			{"clientAddresses", b.clientAddresses},
 		} {
 			if f.got == nil {
 				t.Errorf("%s = nil, want the same *store.Store the sink fields use", f.name)
@@ -330,6 +390,36 @@ func TestStoreRecordingFlags(t *testing.T) {
 	if *sf2.applicationTagSource != store.ApplicationTagFromQueryComment {
 		t.Errorf("--application-tag-source = %q, want %q",
 			*sf2.applicationTagSource, store.ApplicationTagFromQueryComment)
+	}
+}
+
+// TestAllowAnalyzeWriteFlag pins R3.10's gate flag
+// (`requirements.md:101`'s "only for `SELECT`s unless --allow-analyze-write=true").
+//
+// The default is the requirement's own: the quoted `=true` is the value that
+// lifts the SELECT-only restriction, so a flag defaulting to true would ship the
+// lifted state as the default and leave nothing for the flag to turn on. The
+// second case is the spelling the spec uses — `--allow-analyze-write=true` —
+// parsed through the flag package rather than read out of the string, which is
+// the same route R11.8's precedence chain takes every other bool here.
+func TestAllowAnalyzeWriteFlag(t *testing.T) {
+	sf := newServeFlags(prescan{})
+	if err := sf.Parse(nil); err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if sf.allowAnalyzeWrite == nil {
+		t.Fatal("allowAnalyzeWrite = nil, want a *bool set by newServeFlags")
+	}
+	if *sf.allowAnalyzeWrite {
+		t.Error("--allow-analyze-write defaults to true, want false (R3.10 restricts ANALYZE to SELECTs unless the flag is true)")
+	}
+
+	sf2 := newServeFlags(prescan{})
+	if err := sf2.Parse([]string{"--allow-analyze-write=true"}); err != nil {
+		t.Fatalf("Parse(--allow-analyze-write=true): %v", err)
+	}
+	if !*sf2.allowAnalyzeWrite {
+		t.Error("--allow-analyze-write=true did not parse to true")
 	}
 }
 

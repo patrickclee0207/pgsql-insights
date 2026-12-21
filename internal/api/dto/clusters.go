@@ -205,10 +205,10 @@ type ClusterView struct {
 
 // The R10.4 metric columns (TPS, p95 latency, connections %, disk %) and the
 // "top finding" column are deliberately absent from ClusterView: they are
-// Phase 5's R9 contract and Phase 6's insight engine, and the UI derives both
-// the metric values and the healthy/degraded/down rollup from the counts above
-// rather than reading a server-side judgement. Adding them here later is
-// additive; guessing their shape now would commit Phase 1a to a contract Phase
+// Phase 5's R9 contract and R7.2–R7.6's finding surface (R7.1, post-0.1), and
+// the UI derives both the metric values and the healthy/degraded/down rollup
+// from the counts above rather than reading a server-side judgement. Adding
+// them here later is additive; guessing their shape now would commit Phase 1a
 // 5 owns.
 
 // CredentialSource values (R1.8's precedence chain, most to least specific).

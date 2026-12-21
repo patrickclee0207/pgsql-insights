@@ -17,15 +17,24 @@ name: release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (vX.Y.Z); checked out and published as-is'
+        required: true
+        type: string
 
-# No workflow_dispatch, unlike ci.yml:13. This file derives the published tag from
-# GITHUB_REF_NAME, and a dispatched run's ref is whatever branch you pick —
-# dispatching against main would try to publish `:main`. ci.yml can afford the
-# input because its published version is a constant (:246 hardcodes 0.1.0-dev).
+# workflow_dispatch with a required `tag` input — A3's R15.2 trigger ruling of
+# 2026-12-10. Before it this file had no dispatch trigger at all: it derived the
+# published tag from GITHUB_REF_NAME alone, and a dispatched run's ref is whatever
+# branch you pick, so dispatching against main would have published `:main`. The
+# input fixes that — the checkout ref below is set to it, so a dispatch checks out
+# the tag rather than the branch tip, and the derive step reads the same value.
 permissions:
   # ci.yml:15-16 sets `contents: read`, and that block is per-workflow, not
   # repo-wide — it is not inherited here, and creating a Release needs write.
   contents: write
+  packages: write
 
 env:
   # Duplicated from ci.yml:28 because GitHub's `env:` is per-workflow. The assert
@@ -33,14 +42,14 @@ env:
   # version against chart/Chart.yaml, and chart/values.yaml's registry default
   # against this repo string, so a drift between ci.yml's and this file's copy
   # fails the release instead of publishing an image the chart cannot pull.
-  IMAGE_REPO: ghcr.io/frankellis/pgsql-insights
+  IMAGE_REPO: ghcr.io/syst-m/pgsql-insights
   HELM_VERSION: "v4.3.1"
-  # Pinned for the reason ci.yml:22-24 gives for GO_LICENSES_VERSION — "an
-  # unpinned resolver changes the license strings it reports, and the report is a
-  # committed file". A release artifact is more so: the SBOM attached to v0.1.0 has
-  # to be reproducible after the fact, and syft's output is not stable across
-  # versions (the file inventory of a distroless base changes with its parser).
-  SYFT_VERSION: "v1.57.2"
+  # No SYFT_VERSION here. The pin this block carried ("v1.57.2") went away with the
+  # syft step when `§4-D23` made the release SBOM the committed `docs/licenses/`
+  # audit; the reason for pinning it was the one ci.yml:22-24 gives for
+  # GO_LICENSES_VERSION — "an unpinned resolver changes the license strings it
+  # reports, and the report is a committed file" — and that reason now applies to
+  # `scripts/gen-licenses.py`, which R15.3 pins in ci.yml rather than here.
 
 jobs:
   release:
@@ -56,6 +65,16 @@ jobs:
     # green, not a setting in this file.
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Same value the derive step below reads: the input on a dispatch, the
+          # tag ref name on a push. Pinning it here is what makes the Chart.yaml
+          # assert read the tagged commit rather than the branch tip.
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
+          # fetch-depth: 0 so the version step's `git tag` lists every tag, not just
+          # the one being released. Default depth 1 fetches one ref → one tag, so
+          # `git tag --sort=-v:refname | head -1` would return the tag being released
+          # and the is_latest guard below would be true on every run, fixing nothing.
+          fetch-depth: 0
 
       # ---- the version string: written once, on the tag; derived or asserted
       # everywhere else ----------------------------------------------------
@@ -69,7 +88,11 @@ jobs:
       - name: derive the version from the tag
         id: version
         run: |
-          ref="${GITHUB_REF_NAME}"
+          # Dispatched runs carry the tag in github.event.inputs.tag; a tag push
+          # has no input, so it falls back to GITHUB_REF_NAME (the ref the push
+          # triggered on). One source line, one shape gate below, both paths.
+          ref="${{ github.event.inputs.tag }}"
+          if [ -z "$ref" ]; then ref="${GITHUB_REF_NAME}"; fi
           # The trigger's `v*` glob admits `vabc`, `v1.2` and `v0.1.0-dev`; this
           # admits exactly vX.Y.Z and stops the job before it tags an image `:vabc`.
           # The shape is R15.2's, not a style choice — requirements.md:513 names the
@@ -84,6 +107,20 @@ jobs:
           fi
           echo "tag=$ref" >> "$GITHUB_OUTPUT"
           echo "version=${ref#v}" >> "$GITHUB_OUTPUT"
+          # requirements.md:513 pairs `:vX.Y.Z` with `:latest`, but `:latest` is now
+          # conditional on the released tag being the newest one. The tag is the only
+          # place the release version is authored (the line above this block), so the
+          # newest-tag check reads the same git tags the tag itself came from. Without
+          # this, dispatching v0.1.0 today — after v0.1.1 shipped — would repoint
+          # `:latest` from the v0.1.1 image back to the v0.1.0 one, a regression of
+          # `:latest`. `:latest` is the newest, not the most-recently-published, so a
+          # back-release must publish its `:vX.Y.Z` tag and leave `:latest` alone.
+          # The grep narrows `git tag --list 'v*'` to exactly the vX.Y.Z shape the gate
+          # above admits, so a `v0.1.0-dev` tag can't sort ahead of a real release.
+          newest="$(git tag --list 'v*' --sort=-v:refname \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)"
+          [ "$ref" = "$newest" ] && is_latest=true || is_latest=false
+          echo "is_latest=$is_latest" >> "$GITHUB_OUTPUT"
 
       # ---- the chart half of R15.2's sentence -----------------------------
       # chart/Chart.yaml:10 says "Chart version — bumped by the release pipeline,
@@ -146,47 +183,54 @@ jobs:
         run: >-
           echo "${{ secrets.GITHUB_TOKEN }}"
           | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: build and push :vX.Y.Z and :latest
+      - name: build and push :${{ steps.version.outputs.tag }}${{ steps.version.outputs.is_latest == 'true' && ' and :latest' || '' }}
         # R11.2's two platforms and D6's full-SHA COMMIT, both copied from
         # ci.yml:245-246 so the release image is built the same way the :dev image
         # is; only VERSION differs, and it comes from the tag rather than from the
         # 0.1.0-dev constant ci.yml uses.
+        #
+        # The tag list is built in shell so :latest is only added when the version
+        # step's is_latest output is true (see that step for why). The step name
+        # mirrors it, so a back-release run reads "build and push :v0.1.0" and not
+        # "...and :latest" it didn't push. The buildx invocation is otherwise
+        # unchanged; "${tags[@]}" replaces the two hardcoded -t lines.
         run: |
+          tags=(-t "${{ env.IMAGE_REPO }}:${{ steps.version.outputs.tag }}")
+          [ "${{ steps.version.outputs.is_latest }}" = "true" ] && tags+=(-t "${{ env.IMAGE_REPO }}:latest")
           docker buildx build --platform linux/amd64,linux/arm64 \
             --build-arg VERSION="${{ steps.version.outputs.version }}" \
-            --build-arg COMMIT="${GITHUB_SHA}" \
-            -t "${{ env.IMAGE_REPO }}:${{ steps.version.outputs.tag }}" \
-            -t "${{ env.IMAGE_REPO }}:latest" \
+            --build-arg COMMIT="$(git rev-parse HEAD)" \
+            "${tags[@]}" \
             --push .
           docker buildx imagetools inspect \
             "${{ env.IMAGE_REPO }}:${{ steps.version.outputs.tag }}"
 
       # ---- the SBOM (R15.2: "a GitHub Release per tag with the SBOM attached")
-      # A3 owns which artifact satisfies this clause — their ruling is pending on
-      # the choice between this (syft on the built image, SPDX JSON) and attaching
-      # R15.3's committed `docs/licenses/` audit. This is the step that changes if
-      # they rule the latter; nothing else in the file does.
-      - name: SBOM the published image (syft, pinned)
-        uses: anchore/sbom-action@v0.24.4
-        with:
-          image: ${{ env.IMAGE_REPO }}:${{ steps.version.outputs.tag }}
-          registry-login: true
-          registry: ghcr.io
-          registry-username: ${{ github.actor }}
-          registry-password: ${{ secrets.GITHUB_TOKEN }}
-          syft-version: ${{ env.SYFT_VERSION }}
-          format: spdx-json
-          output-file: dist/pgsi-${{ steps.version.outputs.version }}.spdx.json
-          upload-artifact: false
+      # The SBOM this release attaches is the committed `docs/licenses/` audit that
+      # R15.3 maintains and `ci.yml:124` already gates — `go-dependencies.txt`,
+      # `go-licenses-report.csv` and `web-dependencies.txt`, generated by
+      # `scripts/gen-licenses.py` from `go.mod` and `web/package-lock.json`. The
+      # release asset and the CI-gated manifest are one artifact here, not two:
+      # this job attaches the committed files, so it needs no build step of its own.
+      #
+      # This replaces the `anchore/sbom-action@v0.24.4` step that stood at :169-180
+      # until `§4-D23` (2026-12-01). A3 had ruled it on 2026-11-25
+      # (`19eb117:requirements.md:514`): the release SBOM is image-scoped and is NOT
+      # R15.3's committed audit, because `Dockerfile:49`'s `distroless/static:nonroot`
+      # base layer carries packages no go-licenses run can name, so attaching the
+      # module manifest "would be a false SBOM for the shipped artefact". The user's
+      # directive — "you should use what we already ship. Don't overcomplicate
+      # things." — accepts that tradeoff. The residual is recorded on the R15.2 row
+      # rather than argued away.
 
       # ---- the chart package ----------------------------------------------
       # R15.2 names the chart as a distribution artifact; `helm package` derives
       # its filename from Chart.yaml's version, which the assert step just tied to
       # the tag, so the asset name cannot drift from the release it is attached to.
       - name: package the chart
-        run: |
-          mkdir -p dist
-          helm package ./chart --destination dist
+        # R11.9: the command lives in Makefile's helm-package: (Makefile:377-379),
+        # which is what ci.yml's image job calls too (ci.yml:275-276).
+        run: make helm-package
 
       # ---- the GitHub Release ---------------------------------------------
       - name: create the GitHub Release
@@ -196,4 +240,41 @@ jobs:
           gh release create "${{ steps.version.outputs.tag }}" \
             --title "pgsi ${{ steps.version.outputs.tag }}" \
             --generate-notes \
-            dist/pgsi-*.spdx.json dist/pgsi-*.tgz
+            docs/licenses/* dist/pgsi-*.tgz
+
+      # ---- the Helm repository index (R11.9's `helm repo add` half) ----------
+      # requirements.md:239 specifies the quickstart as two commands, `helm repo add`
+      # + `helm install`. The tarball above satisfies that row's provisional clause
+      # ("until the OCI registry exists, the verifiable form is `helm install` from a
+      # packaged chart tarball"), but `helm repo add` itself needs an index.yaml
+      # served over HTTP, and until this step existed there was none: `git ls-tree -r`
+      # on main found no index.yaml and `gh api repos/.../pages` returned 404.
+      #
+      # Pages is now enabled from the repo root, so the index committed here is served
+      # at https://syst-m.github.io/pgsql-insights/index.yaml and the first of the two
+      # commands becomes literal. `.nojekyll` sits beside it so GitHub serves the tree
+      # verbatim instead of running Jekyll over the docs/ markdown.
+      #
+      # `--merge` is why the index is committed rather than only deployed: helm
+      # rewrites the whole file per invocation, and a merge preserves every earlier
+      # entry's url (each pointing at its own release download dir) while the new
+      # entry takes the --url base this step passes. The commit goes back to main with
+      # `[ci skip]` — the convention requirements.md:298 rules on, which suppresses
+      # every workflow for the pushed ref, so a generated index costs no ci.yml run.
+      - name: publish the helm repo index
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git clone --quiet --depth 1 --branch main \
+            "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" \
+            /tmp/pgsi-main
+          cp dist/pgsi-*.tgz /tmp/pgsi-main/
+          cd /tmp/pgsi-main
+          helm repo index . \
+            --url "https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.tag }}" \
+            --merge index.yaml
+          git add index.yaml
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "chore(release): index ${{ steps.version.outputs.tag }} in the helm repo index [ci skip]"
+          git push origin "HEAD:refs/heads/main"

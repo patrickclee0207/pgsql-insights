@@ -1,7 +1,7 @@
 # Lock wait is over 25 % of execution time
 
 **Alert:** `PGSILockWaitDominant` · **severity:** `warning` · **for:** `30m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-lock-wait.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-lock-wait.md`
 
 > **Provisional metric name.** `pgsi_query_lock_time_seconds_total` is not a name the
 > spec fixes. `lock_time` itself is now a named member of R9.4's aggregate family —

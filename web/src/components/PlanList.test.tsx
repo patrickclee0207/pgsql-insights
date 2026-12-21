@@ -73,7 +73,7 @@ describe("PlanList", () => {
   });
 
   it("makes each row's action a button, not a row-wide click", () => {
-    // R10.19's hit target, and the house table pattern from `QueryTable`: a
+    // R10.7's hit target, and the house table pattern from `QueryTable`: a
     // `<tr onClick>` looks like a hit target and is not a keyboard one.
     const { container } = render(<PlanList plans={PLANS} planChanges={CHANGES} />);
     const buttons = container.querySelectorAll(".plan-table tbody .query-cell button.query-link");
@@ -120,7 +120,7 @@ describe("PlanList", () => {
 
   it("selecting a change's current hash selects that sample", () => {
     // The change log is navigable, not just a notification: clicking the hash
-    // moves the viewer, which is R10.19's click-through for this surface.
+    // moves the viewer, which is R10.7's click-through for this surface.
     const { container } = render(<PlanList plans={PLANS} planChanges={CHANGES} />);
     const second = container.querySelectorAll(".plan-table tbody .query-cell button")[1] as HTMLElement;
     fireEvent.click(second);

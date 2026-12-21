@@ -19,8 +19,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/frankellis/pgsql-insights/internal/api/dto"
-	"github.com/frankellis/pgsql-insights/internal/kube"
+	"github.com/syst-m/pgsql-insights/internal/api/dto"
+	"github.com/syst-m/pgsql-insights/internal/kube"
 )
 
 // CNPG's label keys (R1.2). The names are the contract CNPG documents; the
@@ -565,7 +565,22 @@ func buildPVCs(cr *unstructured.Unstructured, pvcs []corev1.PersistentVolumeClai
 	out := make([]dto.PVCView, 0, len(pvcs))
 	for i := range pvcs {
 		p := &pvcs[i]
-		if p.Labels[labelCluster] != "" && p.Labels[labelCluster] != cluster {
+		// The label is the authority, and the name is the fallback — but the
+		// fallback has to be tested, not assumed. The original guard skipped a
+		// PVC only when the label named a *different* cluster, so every PVC
+		// with no `cnpg.io/cluster` label joined every cluster's list: with
+		// --namespaces empty (one cluster-scoped informer) the live k3s run
+		// answered `cookbook/cookbook-pg` with nine PVCs where
+		// `kubectl get pvc -n cookbook` lists one, the other eight being
+		// registry, prometheus, cmux-workspace and another namespace's
+		// database volume. An unlabelled PVC now joins only when CNPG's naming
+		// rule names it, which is the same test the Instance fallback below
+		// already applies.
+		if lbl := p.Labels[labelCluster]; lbl != "" {
+			if lbl != cluster {
+				continue
+			}
+		} else if !strings.HasPrefix(p.Name, cluster+"-") {
 			continue
 		}
 		v := dto.PVCView{

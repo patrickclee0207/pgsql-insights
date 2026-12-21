@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/query"
+	"github.com/syst-m/pgsql-insights/internal/query"
 )
 
 // The fixtures for the four shapes queries.go declares.
@@ -203,12 +203,9 @@ func TestR32ColumnSetIsComplete(t *testing.T) {
 	}
 }
 
-// TestLoadColumnsAreSharedByEveryRollup checks the claim R3.7 makes in one clause
-// — "Each rollup answers 'which X accounts for the most load' with the same load
-// columns as R3.2" — by checking the types rather than the prose. LoadColumns is
-// embedded in both QueryView (R3.2's table) and TagView (R3.7's rollup shape), so
-// "the same" is enforced by the compiler; this test is the assertion that neither
-// side later swaps in a near-copy.
+// TestLoadColumnsAreSharedByEveryRollup checks R3.7's clause — "the same load
+// columns as R3.2" — against the types: the list below is the repo's definition of
+// "every rollup", and "the same" is enforced by the compiler, not by this prose.
 func TestLoadColumnsAreSharedByEveryRollup(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -217,6 +214,9 @@ func TestLoadColumnsAreSharedByEveryRollup(t *testing.T) {
 		{"QueryView", reflect.TypeOf(QueryView{})},
 		{"TagView", reflect.TypeOf(TagView{})},
 		{"QueryDetailView", reflect.TypeOf(QueryDetailView{})},
+		{"DatabaseView", reflect.TypeOf(DatabaseView{})},
+		{"UserView", reflect.TypeOf(UserView{})},
+		{"ClientAddressView", reflect.TypeOf(ClientAddressView{})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, ok := tc.typ.FieldByName("LoadColumns")
@@ -564,6 +564,11 @@ func TestTagViewCarriesR312sDimensions(t *testing.T) {
 		// controller, db_driver, framework, route, tag_hash`" — plus R3.12's (a)
 		// additions (usename) and R3.7's load columns.
 		"tagHash",
+		// The (namespace, cluster) pair A3's S398's sibling ruling in
+		// requirements.md requires of every row whose route can return rows from
+		// more than one cluster — which R8.2's /insights/tags can, because
+		// ListQuery's filters are optional. See TagView's docblock.
+		"namespace", "cluster",
 		"action", "application", "controller", "dbDriver", "framework", "route",
 		"database", "user", // R3.12's (a): datname, usename
 		// R3.7's load columns (embedded LoadColumns) plus the one column R3.7

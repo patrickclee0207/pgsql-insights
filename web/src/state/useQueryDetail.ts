@@ -1,4 +1,4 @@
-/* The Query Detail hook — `fetchQueryDetail` (client.ts:323) behind R10.22's
+/* The Query Detail hook — `fetchQueryDetail` (`client.ts:408`) behind R10.22's
  * refetch envelope.
  *
  * Copied from `useFleet.ts` (read 2026-11-23, the 76-line file as of `dd0b1ed`):
@@ -65,7 +65,7 @@ export function detailKey(params: QueryDetailParams): string {
 
 /** URL state → the params `fetchQueryDetail` takes.
  *
- *  `QueryDetailParams` (client.ts:317) requires all three of fingerprint,
+ *  `QueryDetailParams` (`client.ts:402-406`) requires all three of fingerprint,
  *  namespace and cluster — the route is scoped by the cluster pair and keyed by
  *  the fingerprint, and there is no "the" query to default to. Both halves come
  *  from the URL: the pair from `state.cluster` ("namespace/name",

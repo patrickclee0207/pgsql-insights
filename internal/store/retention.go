@@ -11,15 +11,26 @@
 //
 // # What expires, and the one table that never does
 //
-//	query_rollup        expires at RetentionWindow() — this is the history R3.14
-//	                  names, and it is the only table that is history in the
-//	                  week-over-week sense
+//	query_rollup        expires at RetentionWindow() — this is the history R3.14 names,
+//	                  and it is the only table that is history in the week-over-week sense
 //	plan_sample         expires at Config.PlanRetention (retention.plans, 7 d)
-//	plan_change         same, because a change older than its plan's retention
-//	                  describes a plan the store no longer has
+//	plan_change         same, because a change older than its plan's retention describes a plan it lacks
 //	sink_current        expires at RetentionWindow() — the collector.Sink rows
 //	                  age with the store's own window, the way MemSink's buckets
 //	                  age with its ring
+//	event_current       expires at RetentionWindow() — the collector.EventPublisher rows
+//	system_sample       expires at SystemRetentionWindow() — R5.8's 30 d of system
+//	                  minutes, at the *system* window and not the statement one:
+//	                  requirements.md:348 gives R3.14 and R5.8 two defaults in one
+//	                  config row (7 d / 30 d), so purging these at 7 d would delete
+//	                  23 days of the history R5.8:132 promises to serve
+//	system_series       expires at SystemRetentionWindow() via last_seen — the
+//	                  inventory rows whose newest minute has aged out (see step 6)
+//	latency_sample      expires at RetentionWindow() — R3.9's sampled durations
+//	                  age with the statement window: §3.4 names two knobs
+//	                  (statementSnapshots, plans) and R3.9's histogram has no
+//	                  third one, so it takes the knob its own requirement is
+//	                  rowed under
 //	query               expires only when orphaned (see below)
 //	query_source        never expires — no DELETE of its own, and the orphan pass
 //	                  reads it as a reference (windowed, A3's S46), not a candidate
@@ -39,7 +50,8 @@
 // template and display text R3.6 caps). A fingerprint whose rollups aged out keeps
 // its row — the registry is not time-partitioned and R3.4's fingerprint is not
 // "this week's fingerprint". A row is deleted only when nothing references it
-// any more: no query_source, no query_rollup, no plan_sample, no plan_change.
+// any more: no query_source, no query_rollup, no plan_sample, no plan_change,
+// no latency_sample.
 // That is the case the plan tables' ON DELETE CASCADE cannot reach (a cascade
 // deletes children when the parent goes, never the reverse), and it is real: a
 // statement that stops running leaves its rollups to age out and its source row
@@ -75,13 +87,13 @@ import (
 // holding one minute per fingerprint per pod is hundreds of thousands of rows, and
 // deleting them one at a time to shave a byte cap down would be hundreds of
 // thousands of statements for a number the report shows once. A day is also the
-// granularity R3.14's own question is asked at.
+// granularity R3.14's own question is asked at (A3's S61).
 const daySeconds = 86400
 
 // PurgeReport is what one Purge call measured.
 //
 // It is a struct rather than an error-and-count because the caller is a maintenance
-// loop (and R16.3's `pgsi` subcommand surface, which renders it): the counts are
+// loop (and R11.1's `pgsi` binary, which renders it): the counts are
 // the answer to "did retention run", and a report with zeros is a different answer
 // from a failed call. Every count is a RowsAffected, not an estimate.
 type PurgeReport struct {
@@ -93,6 +105,21 @@ type PurgeReport struct {
 	PlansDeleted   int
 	ChangesDeleted int
 	SinkDeleted    int
+	EventsDeleted  int
+
+	// LatencySamplesDeleted is R3.9's sampled durations past the window — the
+	// histogram's rows, not the histogram itself, which is derived at read time
+	// (latency.go explains why the table stores durations and not bucket counts).
+	LatencySamplesDeleted int
+
+	// SystemSamplesDeleted and SystemSeriesDeleted are R5.8's two system tables,
+	// counted apart for the same reason RollupsDeleted and EvictedRollups are:
+	// they answer two different questions. The first is "how many minutes fell out
+	// of the 30 d window"; the second is "how many series stopped having any",
+	// which is a count of instances that disappeared, not of data that aged.
+	SystemSamplesDeleted int
+	SystemSeriesDeleted  int
+
 	QueriesDeleted int
 
 	// BytesBefore and BytesAfter are the SQLite file's size (os.Stat) around the
@@ -111,6 +138,13 @@ type PurgeReport struct {
 	// Window is the retention window the expire pass used, so a report from a
 	// week ago can be read without knowing what the store was configured with.
 	Window time.Duration
+
+	// SystemWindow is R5.8's window, reported beside Window because the expire
+	// pass now runs two of them (see step 6) and a report that names only the
+	// statement window would misdescribe the system-series counts above it — the
+	// two numbers come from two cutoffs, and after this commit the report has to
+	// say which is which.
+	SystemWindow time.Duration
 }
 
 // Purge deletes what R3.4's retention set says has expired, and enforces
@@ -123,6 +157,7 @@ type PurgeReport struct {
 func (s *Store) Purge(ctx context.Context) (PurgeReport, error) {
 	var report PurgeReport
 	report.Window = s.RetentionWindow()
+	report.SystemWindow = s.SystemRetentionWindow()
 
 	// The window's start, in the same integer the bucket columns store. Every
 	// expiry predicate below compares a stored timestamp to this one, so the
@@ -181,7 +216,62 @@ func (s *Store) Purge(ctx context.Context) (PurgeReport, error) {
 	}
 	report.SinkDeleted = rowsAffected(n)
 
-	// 4. Orphaned fingerprints. See the file doc for why this is the reverse of
+	// 4. R5.9's events, at the store's window. The same rule as the sink rows above and
+	//    for the same reason: the table holds one replaced blob per bucket, so a delete
+	//    here ages the last-good window rather than appending to it. events.go's header
+	//    gives why the table cannot be append-only yet (the id and the retention window
+	//    an append needs are collector/sink.go:245-252's Phase 8 decision).
+	n, err = s.db.ExecContext(ctx,
+		`DELETE FROM event_current WHERE ingested_at < ?`, cutoff)
+	if err != nil {
+		return report, fmt.Errorf("store: purge event rows: %w", err)
+	}
+	report.EventsDeleted = rowsAffected(n)
+
+	// 5. R3.9's sampled durations, at the statement window. The table has its own
+	//    DELETE (unlike query_source, whose rows leave only by cascade) because it
+	//    is a sample log: every round appends rows and nothing replaces them, so
+	//    without a delete here the histogram's window would be "everything ever
+	//    sampled" while every other statement table's window is the configured one.
+	n, err = s.db.ExecContext(ctx,
+		`DELETE FROM latency_sample WHERE sampled_at < ?`, cutoff)
+	if err != nil {
+		return report, fmt.Errorf("store: purge latency samples: %w", err)
+	}
+	report.LatencySamplesDeleted = rowsAffected(n)
+
+	// 6. R5.8's system series, at the *system* window.
+	//
+	// Two deletes and two cutoffs, and the second cutoff is the point. Everything
+	// above this line expires at `cutoff`, derived from RetentionWindow() — the
+	// 7 d statement window. These two expire at systemCutoff, from
+	// SystemRetentionWindow(): requirements.md:348 rows R3.14 and R5.8 against one
+	// config row with two defaults (7 d and 30 d), so a single cutoff cannot serve
+	// both and using the statement one here would delete 23 days of the history
+	// R5.8:132 promises to serve.
+	//
+	// Samples first, then the series. The order is what keeps the FK-less pair
+	// honest (schema.go's systemSampleTable documents why there is no FK): a
+	// sample at bucket >= systemCutoff belongs to a series with last_seen >=
+	// bucket >= systemCutoff, so deleting the aged samples cannot orphan a
+	// surviving one, and the series pass then removes exactly the rows whose newest
+	// minute fell out of the window — the instances that stopped being reported.
+	systemCutoff := unix(s.now().Add(-s.SystemRetentionWindow()))
+	n, err = s.db.ExecContext(ctx,
+		`DELETE FROM system_sample WHERE bucket < ?`, systemCutoff)
+	if err != nil {
+		return report, fmt.Errorf("store: purge system samples: %w", err)
+	}
+	report.SystemSamplesDeleted = rowsAffected(n)
+
+	n, err = s.db.ExecContext(ctx,
+		`DELETE FROM system_series WHERE last_seen < ?`, systemCutoff)
+	if err != nil {
+		return report, fmt.Errorf("store: purge system series: %w", err)
+	}
+	report.SystemSeriesDeleted = rowsAffected(n)
+
+	// 7. Orphaned fingerprints. See the file doc for why this is the reverse of
 	//    what ON DELETE CASCADE does, and why query_source is not purged.
 	//
 	// The query_source reference is windowed (A3's S46). Unwindowed it was a
@@ -195,7 +285,7 @@ func (s *Store) Purge(ctx context.Context) (PurgeReport, error) {
 	// and asks the question worth asking: not "does this fingerprint have a
 	// baseline" but "does it have one the store still considers current".
 	//
-	// The last_seen guard is not redundant with the four NOT EXISTS clauses: a
+	// The last_seen guard is not redundant with the five NOT IN clauses: a
 	// fingerprint inserted this round has a query_source row in the same
 	// transaction, so it is already excluded, but a store whose write path changes
 	// (a fingerprint registered before its first snapshot lands) would otherwise
@@ -210,13 +300,14 @@ func (s *Store) Purge(ctx context.Context) (PurgeReport, error) {
 		  )
 		  AND fingerprint NOT IN (SELECT fingerprint FROM query_rollup)
 		  AND fingerprint NOT IN (SELECT fingerprint FROM plan_sample)
-		  AND fingerprint NOT IN (SELECT fingerprint FROM plan_change)`, cutoff, cutoff)
+		  AND fingerprint NOT IN (SELECT fingerprint FROM plan_change)
+		  AND fingerprint NOT IN (SELECT fingerprint FROM latency_sample)`, cutoff, cutoff)
 	if err != nil {
 		return report, fmt.Errorf("store: purge orphan queries: %w", err)
 	}
 	report.QueriesDeleted = rowsAffected(n)
 
-	// 5. The byte cap. Only a file store has one to enforce (the memory profile's
+	// 8. The byte cap. Only a file store has one to enforce (the memory profile's
 	//    ceiling is A1's, in collector.MemSink), and only an over-capacity store
 	//    pays for the VACUUM that makes the cap enforceable at all.
 	if !s.IsMemory() && before > s.cfg.MaxBytes {

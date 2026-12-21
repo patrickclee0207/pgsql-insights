@@ -2,7 +2,7 @@
 
 **Alerts:** `PGSIStoreNearCapacity` (`warning`, `for: 30m`, above 90 %) and
 `PGSIStoreAtCapacity` (`critical`, `for: 10m`, above 99 %)
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-store-capacity.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-store-capacity.md`
 
 ```promql
 (pgsi_store_size_bytes / 536870912) > 0.9    # warning,  90 %

@@ -15,6 +15,13 @@
  * half that stays true; `docs/agents.md` §5 rule 10 is the rule that says a
  * count written in two files needs a third thing asserting they agree.
  *
+ * The table also carries one page R10.3's list does not name: R10.26's Alerts
+ * (requirements.md:223, Phase 6a, A1's). R10.3 enumerates fourteen pages and
+ * alerts is not among them, but this file is the single registration point for
+ * every page, so a page another requirement requires still needs a row here to
+ * be marked planned and mounted — `routes.test.tsx` keeps the two sources apart
+ * rather than folding `alerts` into the verbatim R10.3 list.
+ *
  * Putting the table in one file is what makes it testable as a single artifact.
  * `routes.test.ts` asserts the properties that were previously spread across
  * urlState.ts's regex, App.tsx's JSX and the spec: fourteen entries, unique
@@ -52,14 +59,26 @@ import type { ComponentType } from "react";
 import type { ClientConfig } from "./api/client";
 import type { FleetResponse } from "./api/types";
 import { ActiveQueriesPage } from "./pages/ActiveQueries";
+import { AlertsPage } from "./pages/Alerts";
+import { ClientAddressesPage } from "./pages/ClientAddresses";
 import { ClusterDetailPage } from "./pages/ClusterDetail";
+import { DatabasesPage } from "./pages/Databases";
+import { EventsTimelinePage } from "./pages/EventsTimeline";
+import { UsersPage } from "./pages/Users";
 import { FleetPage } from "./pages/Fleet";
 import { QueryDetailPage } from "./pages/QueryDetail";
 import { QueriesPage } from "./pages/Queries";
+import { PoolersPage } from "./pages/Poolers";
+import { SystemInsightsPage } from "./pages/SystemInsights";
 import { TagsPage } from "./pages/Tags";
+import { WaitEventsPage } from "./pages/WaitEvents";
 import type { UrlState } from "./state/urlState";
 
-/** The 14 pages R10.3 names. This is the canonical declaration; `state/urlState.ts`
+/** The pages the app routes to. R10.3's list (requirements.md:200) names fourteen;
+ *  R10.26's Alerts page (requirements.md:223) is the fifteenth — it is not in
+ *  R10.3's list, but `routes.ts` is the single registration point for every page,
+ *  so a page another requirement requires still needs a row here to be marked
+ *  planned and mounted later. This is the canonical declaration; `state/urlState.ts`
  *  re-exports it so existing imports keep working. */
 export type Page =
   | "fleet"
@@ -75,7 +94,8 @@ export type Page =
   | "system"
   | "poolers"
   | "recommendations"
-  | "events";
+  | "events"
+  | "alerts";
 
 /** `implemented` — a component exists and renders real data.
  *  `planned` — the route resolves and renders `NotImplemented`, naming the
@@ -227,7 +247,7 @@ export const ROUTES: readonly Route[] = [
     requirement: "R10.9",
     endpoint: "GET /api/v1/insights/wait-events",
     phase: "6a",
-    component: null,
+    component: WaitEventsPage,
     scope: "cluster",
     path: "/c/:ns/:name/wait-events",
     inNav: true,
@@ -238,7 +258,7 @@ export const ROUTES: readonly Route[] = [
     requirement: "R10.3 · R3.7 · R8.2",
     endpoint: "GET /api/v1/insights/databases",
     phase: "5",
-    component: null,
+    component: DatabasesPage,
     scope: "cluster",
     path: "/c/:ns/:name/databases",
     inNav: true,
@@ -249,7 +269,7 @@ export const ROUTES: readonly Route[] = [
     requirement: "R10.3 · R3.7 · R8.2",
     endpoint: "GET /api/v1/insights/users",
     phase: "5",
-    component: null,
+    component: UsersPage,
     scope: "cluster",
     path: "/c/:ns/:name/users",
     inNav: true,
@@ -271,7 +291,7 @@ export const ROUTES: readonly Route[] = [
     requirement: "R10.3 · R3.7 · R6.4",
     endpoint: "GET /api/v1/insights/client-addresses",
     phase: "5",
-    component: null,
+    component: ClientAddressesPage,
     scope: "cluster",
     path: "/c/:ns/:name/client-addresses",
     inNav: true,
@@ -282,7 +302,7 @@ export const ROUTES: readonly Route[] = [
     requirement: "R10.10",
     endpoint: "GET /api/v1/insights/system",
     phase: "7",
-    component: null,
+    component: SystemInsightsPage,
     scope: "cluster",
     path: "/c/:ns/:name/system",
     inNav: true,
@@ -293,7 +313,7 @@ export const ROUTES: readonly Route[] = [
     requirement: "R10.11",
     endpoint: "GET /api/v1/poolers/{ns}/{name}",
     phase: "8",
-    component: null,
+    component: PoolersPage,
     scope: "cluster",
     path: "/c/:ns/:name/poolers",
     inNav: true,
@@ -315,9 +335,26 @@ export const ROUTES: readonly Route[] = [
     requirement: "R5.9",
     endpoint: "GET /api/v1/events",
     phase: "8",
-    component: null,
+    component: EventsTimelinePage,
     scope: "cluster",
     path: "/c/:ns/:name/events",
+    inNav: true,
+  },
+  // R10.26's alerts are "fetched from the Prometheus API using R9.11's rules"
+  // (requirements.md:223), so the endpoint is R8.3's PromQL pair rather than an
+  // R8.2 catalogue route — R8.2's list (requirements.md:164) has no alerts route.
+  // `/metrics/query` is the general leg that runs an alert rule's PromQL; the
+  // `endpoint` field's docstring says "The R8.2 endpoint", and this is the one
+  // route whose source is R8.3, because R10.26 itself names the Prometheus API.
+  {
+    page: "alerts",
+    title: "Alerts",
+    requirement: "R10.26",
+    endpoint: "GET /api/v1/metrics/query",
+    phase: "6a",
+    component: AlertsPage,
+    scope: "cluster",
+    path: "/c/:ns/:name/alerts",
     inNav: true,
   },
 ];

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frankellis/pgsql-insights/internal/collector/pgversion"
+	"github.com/syst-m/pgsql-insights/internal/collector/pgversion"
 )
 
 // familyNameRE is Prometheus's family-name grammar: [a-zA-Z_:][a-zA-Z0-9_:]*.
@@ -90,7 +90,7 @@ func TestMetricNameTable(t *testing.T) {
 		{pgversion.ViewStatSLRU, "flushes", "slru_flushes_total"},
 		{pgversion.ViewFileSettings, "count", "file_settings_count"},
 		// R7.2's and R7.4's bloat families. The two views' 45 rows are ruled names
-		// (`requirements.md:367` for R7.2's pair of families, `requirements.md:369`
+		// (`19eb117:requirements.md:367` for R7.2's pair of families, `19eb117:requirements.md:369`
 		// for the three R7.4 names); these eight are the two size names bloat.go's
 		// Extras mint (total_bytes, size), the ratio, the counter R7.2's
 		// unused-index detection reads, the ratio's numerator, and the three R7.4
@@ -176,15 +176,15 @@ func TestExportedMetricNamesAreWellFormed(t *testing.T) {
 // docblock does not name, which is the shape of every past count bug here.
 func TestExportNameViewKeyCount(t *testing.T) {
 	const (
-		// The 16 dotted view keys, the 216 rows under them, and the 51 dotless
-		// cnpg/pgbouncer keys the R9.4 amendment let in. The bgwriter →
-		// checkpointer pair is two of the 16 keys for one source (R2.4's fourth
-		// enumerated case), which is why 16 keys is 15 sources; the pair's own
-		// section header carries that argument.
+		// The 16 dotted view keys, the 216 rows under them, and the 52 dotless
+		// keys: the 51 cnpg/pgbouncer ones the R9.4 amendment let in, plus
+		// R5.10's log_errors. The bgwriter → checkpointer pair is two of the 16
+		// keys for one source (R2.4's fourth enumerated case), which is why 16
+		// keys is 15 sources; the pair's own section header carries that argument.
 		wantViewKeys = 16
 		wantDotted   = 216
-		// 51 cnpg/pgbouncer keys plus R5.11 (4), R5.12 (2) and R3.16 (1).
-		wantDotless = 58
+		// 51 cnpg/pgbouncer keys plus R5.10's log_errors, R5.11 (4), R5.12 (2) and R3.16 (1).
+		wantDotless = 59
 	)
 	wantViews := []string{
 		"pg_database", "pg_file_settings", "pg_replication_slots",

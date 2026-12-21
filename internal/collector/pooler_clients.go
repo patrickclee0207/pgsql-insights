@@ -22,7 +22,7 @@ import (
 // The second ruling is the one that fixes the spelling: pooler.go keeps `pooler`
 // and this file takes `pooler-clients` — "hyphenated, matching instance-metrics and
 // k8s-events in the same enumeration, not pooler_clients, which no multi-word name
-// in the set uses". registry.go:95 is what forces two names (two collectors cannot
+// in the set uses". registry.go:97 is what forces two names (two collectors cannot
 // register one, because one pgsi_collector_duration_seconds{collector=...} series
 // cannot be fed by two transports), and the cost A3 accepted for the split is that
 // §3.3's table keeps 13 rows while the name set goes to 14.
@@ -242,7 +242,7 @@ func (c *PoolerClientsCollector) Descriptor() Descriptor { return c.desc }
 // Collect is the Collector interface method, and it returns no samples.
 //
 // That is not a gap in this file; it is the absence of a family. R9.5's metric list
-// has no entry for client attribution: `requirements.md:551`'s cardinality row is
+// has no entry for client attribution: `19eb117:requirements.md:551`'s cardinality row is
 // scoped to "Pooler (R6.1)" — the S5 series — and naming.go:262 marks
 // pg_stat_activity.client_addr as TypeNotExported ("R9.1 text half (inet)"), the
 // framework's standing refusal to export an address as a number. R14.7 forbids a

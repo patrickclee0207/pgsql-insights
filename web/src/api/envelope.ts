@@ -22,22 +22,27 @@ import {
   clusterId,
   type ActiveQueriesResponse,
   type BlockingChainView,
+  type ClientAddressView,
   type ClusterView,
+  type DatabaseView,
   type Envelope,
   type ErrorDetail,
   type ErrorCode,
+  type EventView,
   type ExtensionPresenceView,
   type FleetRow,
   type FleetResponse,
   type Meta,
-  type QueryDetailView,
-  type QueryResponse,
-  type QuerySeries,
-  type QueryView,
-  type ScorecardView,
+  type PlanSampleView, type PoolerView,
+  type PromQLQueryResponse, type PromQLResult,
+  type PromQLSeries, type QueryDetailView,
+  type QueryResponse, type QuerySeries,
+  type QueryView, type SamplePair,
+  type ScorecardView, type SearchResponse,
   type SessionView,
   type TagView,
   type TerminateResponse,
+  type UserView,
 } from "./types";
 
 /** Thrown when a payload is not shaped like the contract. Distinct from
@@ -193,6 +198,99 @@ export function parseClusterView(raw: unknown): ClusterView {
   return raw as unknown as ClusterView;
 }
 
+/** Check one pooler row and name it in the error.
+ *
+ *  The row type of `GET /api/v1/poolers` (R8.2, `0147824:api/openapi.yaml:969`
+ *  `listPoolers`, `da2d4dc`). `parseClusterView:146` requires `poolers` as an
+ *  array and never opens it — the rule `parseQuerySeries:574` states and
+ *  `parseClusterView`'s own `instanceList` follows — so this is the first place
+ *  a `dto.PoolerView` (clusters.go:363) gets its fields checked at all, and it
+ *  checks them for the flat route only: the nested copy on a cluster row still
+ *  stops at the array, because giving the nested rows a parser would change what
+ *  `/clusters` accepts without this commit being the one R8.2 asked for.
+ *
+ *  Four fields are non-`omitempty` and so are checks; the seven omitempty
+ *  strings are type-checked when present, the `requireIfPresent` form
+ *  `parseTagView:500` uses for its dimensions. `pods` is omitempty too, so a
+ *  pooler with no pods yet omits the key rather than sending `[]`, and its
+ *  entries are not validated: `parseQuerySeries`'s one-level-deep rule is for
+ *  the array that *is* the row's payload (`points`), and a pooler's pod list is
+ *  a sub-table the way `instanceList` is one, not the row's whole answer. */
+export function parsePoolerView(raw: unknown): PoolerView {
+  if (!isRecord(raw)) {
+    throw new ContractError(`pooler row is ${typeName(raw)}, expected object`);
+  }
+  // Name the row the way every other parser does: the identity pair first, so a
+  // bad row in a two-pooler payload says which one. `namespace` is required, so
+  // the `??` is for the row that is missing both.
+  const where = typeof raw.name === "string" ? `${raw.namespace ?? "?"}/${raw.name}` : typeName(raw);
+  const require = (field: string, type: "string" | "number") => {
+    const v = raw[field];
+    if (v === undefined) throw new ContractError(`pooler ${where}: missing required field "${field}"`);
+    if (typeof v !== type) {
+      throw new ContractError(`pooler ${where}: field "${field}" is ${typeName(v)}, expected ${type}`);
+    }
+  };
+  const requireIfPresent = (field: string) => {
+    const v = raw[field];
+    if (v !== undefined && typeof v !== "string") {
+      throw new ContractError(`pooler ${where}: field "${field}" is ${typeName(v)}, expected string`);
+    }
+  };
+
+  require("name", "string");
+  require("namespace", "string");
+  require("instances", "number");
+  require("readyInstances", "number");
+
+  // The seven omitempty strings (clusters.go:367-393). Absence is legal on each
+  // — a pooler mid-rollout has a name, zero ready instances and no `phase` yet —
+  // so only the type is policed, exactly as the tags parser does its eight
+  // dimension strings. `metricsURL` is spelled with a capital URL here and on the
+  // wire (clusters.go:393), which is why it is in this list and not a `metricsUrl`
+  // a TS-side convention would have produced.
+  for (const field of [
+    "cluster",
+    "type",
+    "poolMode",
+    "phase",
+    "image",
+    "service",
+    "metricsURL",
+  ] as const) {
+    requireIfPresent(field);
+  }
+
+  // `parameters` is `map[string]string` with omitempty (clusters.go:388), and
+  // R6.2's pool sizing reads three of its keys. The values are strings in the
+  // contract because pgbouncer's own config is a map of strings, so a
+  // `"default_pool_size": 20` — the number, not the string — is a server-side
+  // bug this catches and a page would render as `20` anyway.
+  if (raw.parameters !== undefined) {
+    if (!isRecord(raw.parameters)) {
+      throw new ContractError(
+        `pooler ${where}: field "parameters" is ${typeName(raw.parameters)}, expected object`,
+      );
+    }
+    for (const [key, value] of Object.entries(raw.parameters)) {
+      if (typeof value !== "string") {
+        throw new ContractError(
+          `pooler ${where}: parameters["${key}"] is ${typeName(value)}, expected string`,
+        );
+      }
+    }
+  }
+
+  // `pods` is omitempty (clusters.go:390), so the check is the array's type when
+  // present, not its presence; its entries are not validated, for the reason the
+  // header gives.
+  if (raw.pods !== undefined && !Array.isArray(raw.pods)) {
+    throw new ContractError(`pooler ${where}: field "pods" is ${typeName(raw.pods)}, expected array`);
+  }
+
+  return raw as unknown as PoolerView;
+}
+
 /** Check one query row's required fields and name it in the error.
  *
  *  Same rule as `parseClusterView`: check the fields the Go declares
@@ -257,7 +355,7 @@ export function parseQueryView(raw: unknown): QueryView {
  *
  *  The inherited half is checked by `parseQueryView`, not restated. The dto
  *  embeds `QueryView` in `QueryDetailView` (queries.go:241) and the TS mirror
- *  extends it (types.ts:582), so the six identity fields and the eight
+ *  extends it (web/src/api/types.ts:591), so the six identity fields and the eight
  *  `LoadColumns` get exactly the checks the list route applies to them — one
  *  copy of the field list, which is R16.8's whole point.
  *
@@ -265,9 +363,9 @@ export function parseQueryView(raw: unknown): QueryView {
  *  `parseClusterView` stops at `instanceList` and `parseQueryView` stops at
  *  `recommendations`: a malformed entry costs one sub-table on a page, not the
  *  page. `parseQuerySeries` is the exception because there `points` *is* the
- *  payload. The plans route's own row parser is what will validate these when
- *  `fetchQueryPlans` lands; writing a `PlanSampleView` check here would be a
- *  second copy of a list that file is about to own. */
+ *  payload. `parsePlanSampleView` (declared below, and the parser
+ *  `fetchQueryPlans` uses) is now the copy that validates them; this parser still
+ *  does not call it, for the reason this paragraph has always given. */
 export function parseQueryDetailView(raw: unknown): QueryDetailView {
   if (!isRecord(raw)) {
     throw new ContractError(`query-detail payload is ${typeName(raw)}, expected object`);
@@ -311,10 +409,10 @@ export function parseQueryDetailView(raw: unknown): QueryDetailView {
  *
  *  Required and nullable are two questions, and this note used to answer the
  *  first with the second. `dto/series.go:69-76` declares seven fields, every one
- *  with a plain json tag and no `omitempty`, and `api/openapi.yaml:2930-2937`
+ *  with a plain json tag and no `omitempty`, and `ae05c96:api/openapi.yaml:2930-2937`
  *  lists all seven under `required` — so an absent key is a contract break for
  *  every field. Two of the seven are separately marked `nullable: true`
- *  (`api/openapi.yaml:2958` and `:2968`), because R8.3's ruling at `7cecc49` —
+ *  (`ae05c96:api/openapi.yaml:2958` and `:2968`), because R8.3's ruling at `7cecc49` —
  *  shipped in Go by A1's `d0ea2c4` — made `lockTimeSeconds` and `ioTimeSeconds`
  *  `*float64` (`dto/series.go:75-76`): the wire says "no value" with `null`, not
  *  with a sentinel number. So a null is a contract break for five fields and the
@@ -372,15 +470,16 @@ function checkQuerySeriesPoint(raw: unknown, where: string, index: number): void
 /** Check one `/insights/tags` row and name it in the error.
  *
  *  The mirror of `dto.TagView` (queries.go:540), and the parser `fetchTags`'s
- *  http arm needs so that arm stops casting: `fixtures.ts:115` has typed the
+ *  http arm needs so that arm stops casting: `web/src/api/fixtures.ts:121` has typed the
  *  tags fixture `Envelope<TagView>` since the fixture landed, and
  *  `parseEnvelope(json, parseTagView)` is what makes the live arm return the type
  *  the fixture arm already returns. That is R16.8's point applied to the client:
  *  one field list, and the fixture import is where it comes from.
  *
  *  The required/optional split is the Go struct's `omitempty` set read off
- *  queries.go:544-570, not a judgement made here. `tagHash` and `lockWaitMs`
- *  have no omitempty, so both are required; all eight dimension strings do — the
+ *  queries.go:544-570, not a judgement made here. `tagHash`, `lockWaitMs` and
+ *  the `namespace`/`cluster` pair R8.4's third amendment makes mandatory have no
+ *  omitempty, so all are required; all eight dimension strings do — the
  *  (a) trio (`application`/`database`/`user`, from `application_name`,
  *  `datname`, `usename`) because a collector that has not resolved one sends
  *  nothing, and the comment-grammar five (`action`, `route`, `controller`,
@@ -443,6 +542,16 @@ export function parseTagView(raw: unknown): TagView {
   }
   require("lockWaitMs", "number");
 
+  // The pair R8.4's third amendment makes mandatory: `/insights/tags` takes only
+  // ListQuery, so an unfiltered call spans the fleet and every row must name its
+  // own cluster. Required, like `tagHash`, and the cast below is why it must be
+  // checked here rather than trusted to the TS type. Checked after the columns
+  // this route has always required, so the error a rejection test sees is the
+  // load column it was written about — the amendment does not reorder the
+  // message precedence.
+  require("namespace", "string");
+  require("cluster", "string");
+
   // The (a) trio and the (b) five, all omitempty.
   for (const dim of [
     "application",
@@ -458,6 +567,197 @@ export function parseTagView(raw: unknown): TagView {
   }
 
   return raw as unknown as TagView;
+}
+
+/** Check one `/insights/databases` row and name it in the error.
+ *
+ *  The first of the three `dto/dimensions.go` parsers, and the last published row
+ *  type to get one. `web/src/api/types.ts:946` has had the type and `web/src/api/fixtures.ts:154` the
+ *  fixture since the fixture set landed, and `5f660ba:api/openapi.yaml:2142` has carried
+ *  `x-status: implemented` since the Go handler did — but `parseEnvelope` had no
+ *  parser for the payload, so the route's only client-side type check was the
+ *  cast this module exists to remove.
+ *
+ *  The three dimensions.go structs are the same three things — the dimension key,
+ *  the embedded `LoadColumns`, and `LockWaitMs` — because R3.7 gives the four
+ *  per-dimension rollups one rule instead of four: each answers "which X accounts
+ *  for the most load" with R3.2's load columns, plus the lock column R3.2 denies
+ *  a per-query row and grants at this level from `pg_locks` +
+ *  `pg_stat_activity`. So is the check: the key as a string, the eight load
+ *  columns as numbers, `lockWaitMs` as a number, nothing else.
+ *
+ *  No `requireIfPresent` block, unlike `parseTagView:500`. Not one of the twelve
+ *  json tags on `dto.DatabaseView` (`internal/api/dto/dimensions.go:69-87`)
+ *  carries `omitempty` — every field is required, so an absent one is a contract
+ *  break and not a blank cell. That is the one structural difference from the tags
+ *  parser, and the reason the two cannot share a body despite embedding the same
+ *  `LoadColumns`: tags' eight dimension fields are omitempty because a statement
+ *  with no `pgsi:` SQL comment has five of them absent, per the comment above it.
+ *
+ *  `where` is the whole value, not a 12-char slice: the truncation at
+ *  `parseTagView:512` exists because a tagHash is 64 hex chars, and a datname is
+ *  not. */
+export function parseDatabaseView(raw: unknown): DatabaseView {
+  if (!isRecord(raw)) {
+    throw new ContractError(`database row is ${typeName(raw)}, expected object`);
+  }
+  // The identity field before the require helper — the rule `parseClusterView:146`
+  // applies to name/namespace, `parseQueryView:305` to fingerprint and
+  // `parseTagView:500` to tagHash. Here it is also R3.7's group-by key and
+  // R10.3's first column, so it is the field whose absence most changes what the
+  // row means.
+  if (typeof raw.database !== "string") {
+    throw new ContractError(
+      `database row: field "database" is ${typeName(raw.database)}, expected string`,
+    );
+  }
+  const where = raw.database;
+  const require = (field: string, type: "string" | "number") => {
+    const v = raw[field];
+    if (v === undefined) {
+      throw new ContractError(`database ${where}: missing required field "${field}"`);
+    }
+    if (typeof v !== type) {
+      throw new ContractError(
+        `database ${where}: field "${field}" is ${typeName(v)}, expected ${type}`,
+      );
+    }
+  };
+
+  // LoadColumns, embedded in Go (dimensions.go:80) and flat on the wire.
+  for (const col of [
+    "loadByTotalTime",
+    "pctLoadByQueries",
+    "avgExecTimeMs",
+    "totalExecTimeMs",
+    "avgRowsReturned",
+    "timesCalled",
+    "loadByCPUMs",
+    "loadByIOWaitMs",
+  ] as const) {
+    require(col, "number");
+  }
+  // The column R3.2 withholds per query and grants here (dimensions.go:85).
+  require("lockWaitMs", "number");
+
+  // The pair R8.4's third amendment makes mandatory: the route takes only
+  // ListQuery, so an unfiltered call spans the fleet and every row names its own
+  // cluster. Required like `database`, and the cast below is why the TS type
+  // cannot be the only check.
+  require("namespace", "string");
+  require("cluster", "string");
+
+  return raw as unknown as DatabaseView;
+}
+
+/** Check one `/insights/users` row.
+ *
+ *  Same rule as `parseDatabaseView:588`, which carries the reasoning for all
+ *  three dimensions.go parsers: the fields Go declares non-`omitempty` and stop
+ *  (dimensions.go:117-134 — `userName` :95, the embedded `LoadColumns` :98,
+ *  `lockWaitMs` :102). `dto.UserView.UserName` is `usename`, and the header at
+ *  dimensions.go:105-106 keeps the two spellings apart on purpose — web/src/api/types.ts:970
+ *  mirrors the Go, not the page's word for it, so a parser that checked `user`
+ *  here would be a second contract and the first rename would break it. */
+export function parseUserView(raw: unknown): UserView {
+  if (!isRecord(raw)) {
+    throw new ContractError(`user row is ${typeName(raw)}, expected object`);
+  }
+  if (typeof raw.userName !== "string") {
+    throw new ContractError(
+      `user row: field "userName" is ${typeName(raw.userName)}, expected string`,
+    );
+  }
+  const where = raw.userName;
+  const require = (field: string, type: "string" | "number") => {
+    const v = raw[field];
+    if (v === undefined) {
+      throw new ContractError(`user ${where}: missing required field "${field}"`);
+    }
+    if (typeof v !== type) {
+      throw new ContractError(
+        `user ${where}: field "${field}" is ${typeName(v)}, expected ${type}`,
+      );
+    }
+  };
+
+  for (const col of [
+    "loadByTotalTime",
+    "pctLoadByQueries",
+    "avgExecTimeMs",
+    "totalExecTimeMs",
+    "avgRowsReturned",
+    "timesCalled",
+    "loadByCPUMs",
+    "loadByIOWaitMs",
+  ] as const) {
+    require(col, "number");
+  }
+  require("lockWaitMs", "number");
+  // The pair R8.4's third amendment makes mandatory (see `parseDatabaseView`
+  // for the reasoning it carries in full).
+  require("namespace", "string");
+  require("cluster", "string");
+
+  return raw as unknown as UserView;
+}
+
+/** Check one `/insights/client-addresses` row.
+ *
+ *  The third dimensions.go parser, same rule as `parseDatabaseView:588`
+ *  (dimensions.go:168-185 — `clientAddress` :171, `LoadColumns` :180,
+ *  `lockWaitMs` :184).
+ *
+ *  The one field here with a documented empty case is the key itself, and it is
+ *  not omitempty: dimensions.go:158-159 explains that under R3.13's
+ *  `--record-client-address=false` there are no rows to carry it, so the route
+ *  returns an empty list rather than rows with a blank address. That is why
+ *  `""` is a legal value to accept here and why the check is a type check, not a
+ *  non-empty one — a row whose address is `""` under the `pg_stat_activity`
+ *  background-worker case renders as an empty cell, and a parser that rejected it
+ *  would fail the payload the same way the tags parser's `requireIfPresent`
+ *  exists not to. */
+export function parseClientAddressView(raw: unknown): ClientAddressView {
+  if (!isRecord(raw)) {
+    throw new ContractError(`client-address row is ${typeName(raw)}, expected object`);
+  }
+  if (typeof raw.clientAddress !== "string") {
+    throw new ContractError(
+      `client-address row: field "clientAddress" is ${typeName(raw.clientAddress)}, expected string`,
+    );
+  }
+  const where = raw.clientAddress;
+  const require = (field: string, type: "string" | "number") => {
+    const v = raw[field];
+    if (v === undefined) {
+      throw new ContractError(`client-address ${where}: missing required field "${field}"`);
+    }
+    if (typeof v !== type) {
+      throw new ContractError(
+        `client-address ${where}: field "${field}" is ${typeName(v)}, expected ${type}`,
+      );
+    }
+  };
+
+  for (const col of [
+    "loadByTotalTime",
+    "pctLoadByQueries",
+    "avgExecTimeMs",
+    "totalExecTimeMs",
+    "avgRowsReturned",
+    "timesCalled",
+    "loadByCPUMs",
+    "loadByIOWaitMs",
+  ] as const) {
+    require(col, "number");
+  }
+  require("lockWaitMs", "number");
+  // The pair R8.4's third amendment makes mandatory (see `parseDatabaseView`
+  // for the reasoning it carries in full).
+  require("namespace", "string");
+  require("cluster", "string");
+
+  return raw as unknown as ClientAddressView;
 }
 
 /** Check one `/insights/queries/series` row and name it in the error.
@@ -533,13 +833,14 @@ export function parseQuerySeries(raw: unknown): QuerySeries {
  *
  *  The house rule the other row parsers follow, applied to
  *  `dto.SessionView` (sessions.go:43): every field without `omitempty` is
- *  required and type-checked, the one `omitempty` field (`queryid`) is
- *  type-checked only when present, and `blockingPids` must be an array of
- *  numbers — a Go nil slice marshals `null` without omitempty, and
- *  `"blockingPids": null` is rejected here for the same reason `parseEnvelope`
- *  rejects `"data": null`. `clientPort` is checked as a string because that is
- *  what the collector sends; a future editor who "corrects" the type to number
- *  gets a red test on the contract fixture, which is the point of checking it.
+ *  required and type-checked, the two `omitempty` fields (`queryid`,
+ *  `fingerprint`) are type-checked only when present, and `blockingPids`
+ *  must be an array of numbers — a Go nil slice marshals `null` without
+ *  omitempty, and `"blockingPids": null` is rejected here for the same reason
+ *  `parseEnvelope` rejects `"data": null`. `clientPort` is checked as a string
+ *  because that is what the collector sends; a future editor who "corrects" the
+ *  type to number gets a red test on the contract fixture, which is the point
+ *  of checking it.
  */
 export function parseSessionView(raw: unknown): SessionView {
   if (!isRecord(raw)) {
@@ -583,11 +884,20 @@ export function parseSessionView(raw: unknown): SessionView {
   require("clientAddress", "string");
   require("clientPort", "string");
   require("backendType", "string");
-  // The struct's only omitempty field: present when the collector resolved a
-  // fingerprint for the session, absent otherwise (the fixture's third row is
-  // that absent case), so presence is not required and only the type is checked.
+  // The struct's first omitempty field: PG's own query id, and an empty string
+  // is correct on PG13 (no query_id column), so presence is not required and
+  // only the type is checked.
   if (raw.queryid !== undefined && typeof raw.queryid !== "string") {
     throw new ContractError(`session ${where}: field "queryid" is ${typeName(raw.queryid)}, expected string`);
+  }
+  // The second omitempty field, and not a second spelling of the first: R4.7's
+  // link target, resolved by the store and absent whenever the store has no row
+  // for this session (all three fixture rows omit it), which is what makes the
+  // page render the id as text rather than a link.
+  if (raw.fingerprint !== undefined && typeof raw.fingerprint !== "string") {
+    throw new ContractError(
+      `session ${where}: field "fingerprint" is ${typeName(raw.fingerprint)}, expected string`,
+    );
   }
   require("blockingPids", "array");
   (raw.blockingPids as unknown[]).forEach((pid, i) => {
@@ -699,8 +1009,8 @@ export function parseActiveQueriesResponse(json: unknown): ActiveQueriesResponse
   };
 }
 
-/** Check R4.5's terminate answer: the second of the three named, non-envelope
- *  bodies (types.ts names all three and the reason each one is not an
+/** Check R4.5's terminate answer: the second of the four named, non-envelope
+ *  bodies (types.ts names all four and the reason each one is not an
  *  `Envelope<T>`; `parseActiveQueriesResponse` above is the first one this file
  *  validates).
  *
@@ -739,7 +1049,7 @@ export function parseTerminateResponse(raw: unknown): TerminateResponse {
 }
 
 /** Check one row of R3.1's presence report — `ExtensionPresenceView` at
- *  types.ts:537, `dto/queries.go:270` as of `e4ea88c`.
+ *  web/src/api/types.ts:546, `dto/queries.go:270` as of `e4ea88c`.
  *
  *  `installed` is the only place the third state lives, and the reason `null` is a
  *  contract error here rather than the not-known encoding: the Go field is `*bool`
@@ -782,9 +1092,9 @@ export function parseExtensionPresenceView(raw: unknown): ExtensionPresenceView 
 }
 
 /** Check the body of `GET /api/v1/insights/queries` — the third named, non-envelope
- *  body this file validates, after `web/src/api/envelope.ts:672` (`parseActiveQueriesResponse`) and
- *  `web/src/api/envelope.ts:719` (`parseTerminateResponse`). The route's body is `dto.QueriesResponse`
- *  (`api/openapi.yaml:3596`), which replaced the `QueriesEnvelope` alias over
+ *  body this file validates, after `web/src/api/envelope.ts:982` (`parseActiveQueriesResponse`) and
+ *  `web/src/api/envelope.ts:1029` (`parseTerminateResponse`). The route's body is `dto.QueriesResponse`
+ *  (`17abc98:api/openapi.yaml:4613`), which replaced the `QueriesEnvelope` alias over
  *  `dto.Envelope[dto.QueryView]` because "a route with a named struct has a name
  *  already, so keeping both would be two names for one body".
  *
@@ -842,6 +1152,307 @@ export function parseErrorBody(json: unknown): ErrorDetail | null {
   };
 }
 
+/* ── the PromQL pair (R8.3) ───────────────────────────────────────────────── */
+
+/** Parse the body of `GET /api/v1/metrics/query` or `GET /api/v1/metrics/system`.
+ *
+ *  One parser for both routes because the Go side publishes one type for both
+ *  (`internal/api/promql.go:98`, whose docblock at `internal/api/promql.go:94-97`
+ *  gives the reason: "a second type with the same fields would be a second name
+ *  for one shape"); `client.ts`'s two fetchers differ only in the path they
+ *  request. This is the runtime half of the R16.8 pin the way `parseQuerySeries`
+ *  is for `series.go` — `types.ts` declares the shape, this function is what
+ *  makes a payload that does not match it a thrown `ContractError` rather than
+ *  `undefined` on a page.
+ *
+ *  `null` is a legal body and is returned, not defaulted: the Go field is
+ *  `*PromQLResult` (`internal/api/promql.go:103`) and its own docblock says an
+ *  error answer carries no result at all. A *missing* key is not legal — the
+ *  field has no `omitempty` — so that is the throw. */
+export function parsePromQLQueryResponse(raw: unknown): PromQLQueryResponse {
+  if (!isRecord(raw)) {
+    throw new ContractError(
+      `expected a PromQLQueryResponse object from the API, got ${typeName(raw)}`,
+    );
+  }
+  // Field order is the Go struct's (`internal/api/promql.go:98-104`), so a
+  // failure names the first field the server would have written wrong.
+  const { promqlResult } = raw;
+  if (promqlResult === null) return { promqlResult: null };
+  if (promqlResult === undefined) {
+    throw new ContractError(
+      "PromQLQueryResponse.promqlResult is missing, expected an object or null",
+    );
+  }
+  return { promqlResult: parsePromQLResult(promqlResult) };
+}
+
+/** The `promqlResult` object: a `resultType` plus the polymorphic `result`.
+ *
+ *  Go holds the body as `json.RawMessage` (`internal/api/promql.go:120`) and the
+ *  schema narrows it to `oneOf: [array of PromQLSeries, number, string]`
+ *  (`d72e464:api/openapi.yaml:4081-4086`); `types.ts` mirrors that union, and this is the
+ *  check that the mirror is honest — anything else is a contract break, not a
+ *  shape to be forgiving about. */
+function parsePromQLResult(raw: unknown): PromQLResult {
+  if (!isRecord(raw)) {
+    throw new ContractError(`expected a PromQLResult object, got ${typeName(raw)}`);
+  }
+  const { resultType, result } = raw;
+  if (typeof resultType !== "string") {
+    throw new ContractError(
+      `PromQLResult.resultType is ${typeName(resultType)}, expected string`,
+    );
+  }
+  if (Array.isArray(result)) {
+    return { resultType, result: result.map((s, i) => parsePromQLSeries(s, i)) };
+  }
+  if (typeof result === "number" || typeof result === "string") {
+    return { resultType, result };
+  }
+  throw new ContractError(
+    `PromQLResult.result is ${typeName(result)}, expected an array of series, a number or a string`,
+  );
+}
+
+/** One series: a label set plus whichever sample field its result type uses.
+ *  `metric` is required (`internal/api/promql.go:129`); `value` and `values` are
+ *  both `omitempty` (`internal/api/promql.go:134`, `internal/api/promql.go:136`)
+ *  so each is checked only when present, which is the pair
+ *  `TestPromQLSeriesMarshalsPerResultType` pins from the Go side. */
+function parsePromQLSeries(raw: unknown, index: number): PromQLSeries {
+  if (!isRecord(raw)) {
+    throw new ContractError(`PromQL result[${index}] is ${typeName(raw)}, expected an object`);
+  }
+  const { metric, value, values } = raw;
+  if (!isRecord(metric)) {
+    throw new ContractError(
+      `PromQL result[${index}].metric is ${typeName(metric)}, expected an object of string labels`,
+    );
+  }
+  // Every label value is a string in Go (`map[string]string`,
+  // `internal/api/promql.go:129`), so the copy is per-key checked rather than
+  // cast: a number in the JSON means the server stopped quoting label values,
+  // which is the same class of break as a renamed tag.
+  const labels: Record<string, string> = {};
+  for (const [key, v] of Object.entries(metric)) {
+    if (typeof v !== "string") {
+      throw new ContractError(
+        `PromQL result[${index}].metric.${key} is ${typeName(v)}, expected string`,
+      );
+    }
+    labels[key] = v;
+  }
+  const series: PromQLSeries = { metric: labels };
+  if (value !== undefined) {
+    series.value = parseSamplePair(value, `result[${index}].value`);
+  }
+  if (values !== undefined) {
+    if (!Array.isArray(values)) {
+      throw new ContractError(
+        `PromQL result[${index}].values is ${typeName(values)}, expected an array of sample pairs`,
+      );
+    }
+    series.values = values.map((p, i) => parseSamplePair(p, `result[${index}].values[${i}]`));
+  }
+  return series;
+}
+
+/** The `[unix_seconds, "value"]` tuple (`internal/api/promql.go:146`,
+ *  `d72e464:api/openapi.yaml:4120`). Go marshals a struct into this array; here the array
+ *  *is* the type, so the check is length and element types. The value stays a
+ *  `string`, not a `number` — see the note on `SamplePair` in `types.ts`. */
+function parseSamplePair(raw: unknown, where: string): SamplePair {
+  if (!Array.isArray(raw) || raw.length !== 2) {
+    throw new ContractError(`PromQL ${where} is ${typeName(raw)}, expected a [timestamp, value] pair`);
+  }
+  const [timestamp, value] = raw;
+  if (typeof timestamp !== "number") {
+    throw new ContractError(`PromQL ${where}[0] is ${typeName(timestamp)}, expected number`);
+  }
+  if (typeof value !== "string") {
+    throw new ContractError(`PromQL ${where}[1] is ${typeName(value)}, expected string`);
+  }
+  return [timestamp, value];
+}
+
+/** Check one `/api/v1/events` row and name it in the error.
+ *
+ *  The row type of R5.9's timeline (`33c8834:api/openapi.yaml:6962`'s `EventView`,
+ *  served by `17abc98`). All seven of `dto.EventView`'s json tags are
+ *  non-`omitempty` — `internal/api/dto/events.go:48-57` says so in as many
+ *  words, and the reason is the `subject: ""` case: an omitted subject means
+ *  "no subject" and an empty one means "the cluster itself", so the empty string
+ *  has to be a check and not an omission. Two of the seven are the
+ *  `namespace`/`cluster` pair R8.4's third amendment makes mandatory —
+ *  `/events` takes only `ListQuery`, so an unfiltered call spans the fleet and
+ *  every row names its own cluster. That makes this the shortest parser
+ *  shape in the file — two identity checks and five `require`s, with no
+ *  `requireIfPresent` anywhere — and the reason `parseDatabaseView:588`'s
+ *  structure copies over exactly while `parseTagView:500`'s cannot: tags' eight
+ *  dimension fields are omitempty because a statement with no `pgsi:` comment has
+ *  five of them absent, and an event row has no field that can be.
+ *
+ *  `where` is `class` plus `at` rather than one field. `dto.EventView` has no id
+ *  — `internal/api/dto/events.go:78`'s struct is seven fields and its header's
+ *  paging section explains that the whole row is therefore the identity — so the
+ *  pair that separates two rows of a page is the class and the instant, which is
+ *  what `internal/api/events.go:152`'s `eventIdentity` concatenates.
+ *
+ *  That pair is *validated* before `require` runs, which is `parseDatabaseView:598-601`'s
+ *  shape and not `parsePoolerView:225`'s ternary, and the difference is the one
+ *  case the ternary cannot name. `parsePoolerView` builds its `where` behind
+ *  `typeof raw.name === "string"`, so a row whose identity field is the mistyped
+ *  one answers `pooler object: …` — the row loses its name exactly when the field
+ *  that names it is the one under suspicion. `EventView` has that collision twice
+ *  over, because `class` and `at` are both its identity and two of its seven
+ *  fields: a guard-based `where` would degrade the message for a mistyped
+ *  `at` *and* for a mistyped `class` — two of the seven, and the only two the
+ *  message is built from. Checking the pair first means every later message
+ *  carries the real pair, and the two
+ *  checks carry `parseDatabaseView:598-601`'s `database row: field "database" is …`
+ *  message shape for the same reason.
+ *
+ *  `at` is type-checked as a string and never parsed as a date. Every time field
+ *  in this module is a string (`parseClusterView:146`'s `createdAt`,
+ *  `parsePoolerView:218`'s `creationTime`), and `internal/api/dto/events.go:97-105`
+ *  states the rule that makes a malformed one a contract break rather than a
+ *  value to normalise: a collector that cannot read a real time omits the row
+ *  instead of stamping a guess, so a row whose `at` is not an RFC3339 string did
+ *  not come from the collector. `new Date(v).getTime()` here would turn that into
+ *  `NaN` and render an empty cell; the check makes it a `ContractError`. */
+export function parseEventView(raw: unknown): EventView {
+  if (!isRecord(raw)) {
+    throw new ContractError(`event row is ${typeName(raw)}, expected object`);
+  }
+  // The identity pair, validated before the require helper — the shape the
+  // docblock above gives the reason for. Both messages are the
+  // `parseDatabaseView:598-601` form (`<noun> row: field "x" is …`), because a row
+  // whose `class` or `at` is not a string has no pair to be named by yet.
+  if (typeof raw.class !== "string") {
+    throw new ContractError(`event row: field "class" is ${typeName(raw.class)}, expected string`);
+  }
+  if (typeof raw.at !== "string") {
+    throw new ContractError(`event row: field "at" is ${typeName(raw.at)}, expected string`);
+  }
+  const where = `${raw.class}@${raw.at}`;
+  const require = (field: string, type: "string" | "number") => {
+    const v = raw[field];
+    if (v === undefined) throw new ContractError(`event ${where}: missing required field "${field}"`);
+    if (typeof v !== type) {
+      throw new ContractError(`event ${where}: field "${field}" is ${typeName(v)}, expected ${type}`);
+    }
+  };
+
+  // The remaining three, in the Go struct's order
+  // (`internal/api/dto/events.go:107-130`). `class` and `at` are checked above as
+  // the identity pair, so all seven of the non-`omitempty` tags are still checked —
+  // the case the docblock is about — and `subject` is in the list even when it is
+  // `""`, which is the whole point of that paragraph.
+  require("reason", "string");
+  require("subject", "string");
+  require("detail", "string");
+
+  // The pair R8.4's third amendment makes mandatory: `/events` takes only
+  // ListQuery, so an unfiltered call spans the fleet and every row names its own
+  // cluster (see `parseDatabaseView` for the reasoning in full). Last in the
+  // check order so the message precedence the rejection tests pin does not move:
+  // a row missing `detail` still answers `"detail"`, not the amendment.
+  require("namespace", "string");
+  require("cluster", "string");
+
+  return raw as unknown as EventView;
+}
+
+/** `PlanSampleView` — R3.10's captured plan, the row of the fourth envelope.
+ *
+ *  The field list is `internal/api/dto/queries.go:465-533`'s struct and not a
+ *  list written here, and the required/type-checked split comes straight off its
+ *  `omitempty` tags: `capturedAt`, `method` and `availability` have none and are
+ *  required, `sql`, `plan`, `planHash` and `message` all have one and are
+ *  type-checked only when present — the `require`/`requireIfPresent` split
+ *  `parsePoolerView:219` documents. The document agrees in its own vocabulary:
+ *  `1c78f88:api/openapi.yaml:5202` is `required: [capturedAt, method, availability]`.
+ *
+ *  `method` and `availability` are checked as strings and not against the
+ *  published enums (`1c78f88:api/openapi.yaml:5211-5218` and `1c78f88:api/openapi.yaml:5219-5226`),
+ *  following `parseClusterView:188`'s treatment of `credentialSource` rather than
+ *  `parseQuerySeries:791-795`'s of `instanceRole`. The reason is in the mirrored
+ *  type: `web/src/api/types.ts:600-601` documents the field as `string` with the
+ *  union one line above it — "Documented as a union, used as a `string` on the
+ *  field" — so an enum check here would enforce a constraint the TS type refuses
+ *  to carry, and a fourth capture method on the Go side would break this parser
+ *  before it broke the contract. `parseQuerySeries` checks its enum because there
+ *  the union *is* the field's type, which its own comment gives as the condition.
+ *
+ *  One cross-field rule is enforced, because it is the one the contract states in
+ *  words: `planHash` must exist whenever `plan` does
+ *  (`1c78f88:api/openapi.yaml:5244-5247`, "Present whenever there is a plan; its absence
+ *  on an available plan is a bug, not a state"). The plan↔availability pairing is
+ *  *not* checked — the schema states no such rule, and
+ *  `testdata/api/query-plans.json`'s second row is an
+ *  `unavailable (insufficient table privileges)` sample with no plan, which
+ *  R3.10's (c) makes a supported state rather than a shape to forbid.
+ *
+ *  `plan` is checked as an object, matching `web/src/api/types.ts:609`'s
+ *  `Record<string, unknown>`. That rejects the bare array Postgres's own
+ *  `EXPLAIN (FORMAT JSON)` returns (`[{ "Plan": { … } }]`): `json.RawMessage`
+ *  passes the bytes through and the fixture writes an object, so the array form
+ *  is a contract break here rather than a second accepted shape. */
+export function parsePlanSampleView(raw: unknown): PlanSampleView {
+  if (!isRecord(raw)) {
+    throw new ContractError(`plan sample is ${typeName(raw)}, expected object`);
+  }
+  // `capturedAt` is validated first and its value becomes the address every
+  // later message names, the way `parseEventView:1285` builds `where` out of
+  // `class`@`at` (`:1299`): a sample with no timestamp has nothing else to be
+  // named by, and the alternative is a parser whose errors cannot say which row
+  // of a five-row `data` broke.
+  if (typeof raw.capturedAt !== "string") {
+    throw new ContractError(
+      `plan sample: field "capturedAt" is ${typeName(raw.capturedAt)}, expected string`,
+    );
+  }
+  const where = raw.capturedAt;
+  const require = (field: string, type: "string") => {
+    const v = raw[field];
+    if (v === undefined) {
+      throw new ContractError(`plan sample ${where}: missing required field "${field}"`);
+    }
+    if (typeof v !== type) {
+      throw new ContractError(`plan sample ${where}: field "${field}" is ${typeName(v)}, expected ${type}`);
+    }
+  };
+
+  // The two remaining non-`omitempty` fields, in the Go struct's order.
+  require("method", "string");
+  require("availability", "string");
+
+  // The three `omitempty` string fields, in the same order. `plan` is the one
+  // field whose type is not a string, so it gets its own check below rather than
+  // a call to this helper.
+  const requireIfPresent = (field: string) => {
+    const v = raw[field];
+    if (v !== undefined && typeof v !== "string") {
+      throw new ContractError(`plan sample ${where}: field "${field}" is ${typeName(v)}, expected string`);
+    }
+  };
+  requireIfPresent("sql");
+
+  if (raw.plan !== undefined && !isRecord(raw.plan)) {
+    throw new ContractError(`plan sample ${where}: field "plan" is ${typeName(raw.plan)}, expected object`);
+  }
+  requireIfPresent("planHash");
+  // The documented coupling, enforced here rather than in a type: a sample with a
+  // plan and no hash is the bug `1c78f88:api/openapi.yaml:5244-5247` names.
+  if (raw.plan !== undefined && raw.planHash === undefined) {
+    throw new ContractError(`plan sample ${where}: has a "plan" but no "planHash"`);
+  }
+  requireIfPresent("message");
+
+  return raw as unknown as PlanSampleView;
+}
+
 /** The presentation extras a row can carry that the wire does not send yet.
  *
  * `metrics` and `topFinding` are Phase 5's R9 contract and Phase 6's insight
@@ -878,7 +1489,7 @@ export function toFleetResponse(env: Envelope<ClusterView>, extras: Record<strin
  *  endpoint costs a row parser and a builder, not a new shape family.
  *
  *  `pgStatStatements` is the second parameter for the same reason `toFleetResponse`
- *  takes `extras`: `Envelope<T>` is `data` + `meta` and "nothing else" (types.ts:156),
+ *  takes `extras`: `Envelope<T>` is `data` + `meta` and "nothing else" (web/src/api/types.ts:165),
  *  and a per-route key beside `data` belongs to the route, not to the shared shell.
  *  The default of `[]` keeps the envelope-only call sites — `emptyEnvelope`, the
  *  fixture before its `-update`, every test that builds a page from an envelope
@@ -927,7 +1538,10 @@ function rowsServed<T>(source: BannerSource<T>): number {
  *  "3 clusters served" above a table of sessions (A6's finding on `99f37f0`) and
  *  above a table of queries. That count is dated to the fix rather than kept
  *  current: the list below is the half that grows as pages land, and `TAG_NOUN`
- *  is its fourth entry.
+ *  is its fourth entry while the three `dimensions.go` nouns below it are its
+ *  fifth, sixth and seventh, and `POOLER_NOUN` and `ALERT_NOUN` are its eighth
+ *  and ninth, and `EVENT_NOUN` its tenth — each added with the page that consumes
+ *  it, which is what "grows as pages land" means in practice.
  *
  *  `CLUSTER_NOUN` is the parameter's default so every pre-existing call site —
  *  `Fleet.tsx`, `StatePanel.test.tsx`, and the whole `partialBanner` suite in
@@ -938,6 +1552,32 @@ export const CLUSTER_NOUN: BannerNoun = { one: "cluster", many: "clusters" };
 export const QUERY_NOUN: BannerNoun = { one: "query", many: "queries" };
 export const SESSION_NOUN: BannerNoun = { one: "session", many: "sessions" };
 export const TAG_NOUN: BannerNoun = { one: "tag", many: "tags" };
+// The three R3.7 rollup pages' nouns. `USER_NOUN` is "user"/"users" rather than
+// "role"/"roles" because the page's title is `routes.ts:253`'s "Users" and the
+// row field is `UserView.userName` (`web/src/api/types.ts:989`); R3.2's `rolname` is the
+// Postgres spelling and `web/src/api/client.ts:772-774` is the record of which one the
+// product uses where.
+export const DATABASE_NOUN: BannerNoun = { one: "database", many: "databases" };
+export const USER_NOUN: BannerNoun = { one: "user", many: "users" };
+export const CLIENT_ADDRESS_NOUN: BannerNoun = {
+  one: "client address",
+  many: "client addresses",
+};
+
+// R10.11's and R10.26's nouns, added with the pages that consume them.
+// `ALERT_NOUN` counts *alerts*, not rules: the Alerts surface's subject is the
+// firing/pending set (R10.26), and the rule count is a different number — the
+// 16 in `chart/templates/prometheusrule.yaml` — so the noun that counts the
+// rows has to be the one the rows are.
+export const POOLER_NOUN: BannerNoun = { one: "pooler", many: "poolers" };
+export const ALERT_NOUN: BannerNoun = { one: "alert", many: "alerts" };
+
+// R5.9's noun, added with the page that consumes it (`pages/EventsTimeline.tsx`).
+// `c1acd9e` mirrored the payload — `client.ts:1004`'s `fetchEvents` — without
+// adding the noun its banner counts, so the page that consumes it had to either
+// import nothing or invent one locally; the docblock above is explicit that
+// adding it here, with the page, is the pattern.
+export const EVENT_NOUN: BannerNoun = { one: "event", many: "events" };
 
 /** R10.22's banner sentence, composed from the response rather than read from a
  *  `partial` key the API does not emit.
@@ -984,4 +1624,60 @@ export function partialBanner<T>(source: BannerSource<T>, noun: BannerNoun = CLU
 function joinNames(names: readonly string[]): string {
   if (names.length <= 3) return names.join(", ");
   return `${names.slice(0, 3).join(", ")} +${names.length - 3} more`;
+}
+
+/* ── the search payload (R10.17) ──────────────────────────────────────────── */
+
+/** Check `GET /api/v1/search` — R10.17's palette payload.
+ *
+ *  The fourth named, non-envelope body this file validates, after
+ *  `web/src/api/envelope.ts:982` (`parseActiveQueriesResponse`),
+ *  `web/src/api/envelope.ts:1029` (`parseTerminateResponse`) and
+ *  `web/src/api/envelope.ts:1112` (`parseQueriesResponse`) — and the only one of
+ *  the four composed of other answers rather than of rows. The body is the four
+ *  routes' payloads beside one another (`internal/api/search.go:125-131`), so
+ *  each section is checked by the parser that already serves that route and the
+ *  whole is built from the results. `clusters` comes back presentation-shaped
+ *  through `toFleetResponse`, `queries` through `parseQueriesResponse` rather
+ *  than through `toQueriesResponse` — whose second parameter would have defaulted
+ *  to `[]` and dropped the presence report the section carries — and
+ *  `databases`/`users` stay envelopes, the asymmetry `types.ts` documents where
+ *  it declares `FleetResponse` and `QueryResponse`.
+ *
+ *  `query` is the one key the top level owns, and it is the reason this parser
+ *  exists at all. The Go side echoes the term back trimmed and case-folded
+ *  (`internal/api/search.go:179`), which is what lets the palette tell an answer
+ *  to its own keystroke from an answer to the one before it. It is also this
+ *  file's `?? []` argument at full strength: an empty term is a real answer — the
+ *  browse-all list (`dfd1d3a:api/openapi.yaml:7121-7122`) — so an *absent* one
+ *  has to throw rather than default, or the value that means "no term yet" would
+ *  be indistinguishable from a body that never carried one.
+ *
+ *  Field order is the Go struct's, so a failure names the first key the server
+ *  would have written wrong. The four sections are named rather than left to
+ *  `parseEnvelope`, whose message for a missing key is true — "expected an
+ *  Envelope object from the API, got undefined" — and silent about which of the
+ *  four it was. */
+export function parseSearchResponse(json: unknown): SearchResponse {
+  if (!isRecord(json)) {
+    throw new ContractError(`expected a SearchResponse object from the API, got ${typeName(json)}`);
+  }
+  const { query, clusters, databases, users, queries } = json;
+  if (typeof query !== "string") {
+    throw new ContractError(`SearchResponse.query is ${typeName(query)}, expected string`);
+  }
+  for (const key of ["clusters", "databases", "users", "queries"] as const) {
+    if (json[key] === undefined) {
+      throw new ContractError(
+        `SearchResponse.${key} is absent (keys present: ${Object.keys(json).join(", ") || "none"})`,
+      );
+    }
+  }
+  return {
+    query,
+    clusters: toFleetResponse(parseEnvelope(clusters, parseClusterView)),
+    databases: parseEnvelope(databases, parseDatabaseView),
+    users: parseEnvelope(users, parseUserView),
+    queries: parseQueriesResponse(queries),
+  };
 }

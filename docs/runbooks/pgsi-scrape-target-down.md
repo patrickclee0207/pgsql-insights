@@ -1,7 +1,7 @@
 # An exporter scrape is failing
 
 **Alert:** `PGSIScrapeTargetUp` → `PGSIScrapeTargetDown` · **severity:** `warning` · **for:** `15m`
-**URL:** `https://github.com/frankellis/pgsql-insights/blob/main/docs/runbooks/pgsi-scrape-target-down.md`
+**URL:** `https://github.com/syst-m/pgsql-insights/blob/main/docs/runbooks/pgsi-scrape-target-down.md`
 
 ```promql
 pgsi_scrape_target_up == 0

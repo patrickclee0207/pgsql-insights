@@ -1,7 +1,7 @@
 /* R10.8's page shell — the four clauses it has to render, and the one piece of
  * local state that ties them together.
  *
- * The suite is organised by R10.8's own sentence (`requirements.md:421`),
+ * The suite is organised by R10.8's own sentence (`19eb117:requirements.md:421`),
  * because that is the contract a later reader checks the file against:
  *
  * 1. **the live table (R4.1)** — the shell, the row set, and the column set the
@@ -18,10 +18,10 @@
  *    the two cases the payload distinguishes: a row with a chain, and a row
  *    naming blockers with no chain entry.
  * 4. **the Terminate action behind the R4.5 gate** — the two Go action values
- *    (`active_queries.go:89`/`:97`) rendered as an enabled and a disabled
+ *    (`actions.go:47`/`:54`) rendered as an enabled and a disabled
  *    control, and R4.5's *confirmed* step. The gate is R4.5, not R4.6; see the
  *    page's header for why. This clause has two halves now: the arm (fixture
- *    arm, no network) and the POST it fires (`client.ts:602`, A4's `efdabb3`),
+ *    arm, no network) and the POST it fires (`client.ts:667`, A4's `efdabb3`),
  *    and only the second one needs a `fetch` stub.
  *
  * A sixth block covers R10.18's two halves on this page — the density toggle and
@@ -29,13 +29,17 @@
  * that keep a 500-row payload's scrollbar the length of the payload rather than
  * of the 39 rows the window mounts.
  *
+ * A seventh block covers R4.7's second half: the `queryid` cell rendered as a link
+ * when the store resolved a fingerprint, as plain text when it did not, and the
+ * `Enter` that reaches the same destination by row id.
+ *
  * The URL half (`activeParamsFrom`) is A4's function with its own suite in
  * `state/useActiveQueries.test.ts`; what this file owns is its render half — the
  * no-cluster frame — because a page that renders the fixture for an
  * address-less URL passes every other test here.
  *
  * Rendered directly, not through `<App>` even though the shell mounts this page
- * now (`routes.ts:219`'s `component: ActiveQueriesPage`, A4's `a5e5be0`): the
+ * now (`routes.ts:221`'s `component: ActiveQueriesPage`, A4's `a5e5be0`): the
  * mount is `routes.test.tsx`'s to assert, and `PageProps<T>` exists precisely so
  * a page test can pass the props the shell will — `fixtureOverride` among them,
  * which is how most of the cases here pin a payload instead of racing a fetch.
@@ -44,7 +48,7 @@
  */
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ClientConfig } from "../api/client";
 import { FIXTURE_ACTIVE_QUERIES, FIXTURE_TERMINATE_SESSION } from "../api/fixtures";
@@ -62,7 +66,7 @@ import {
 const CFG: ClientConfig = { source: "fixture", apiBase: "", fixture: "fleet", delayMs: 0 };
 const CLUSTER_ID = "open-webui/open-webui-pg";
 
-/** The URL this page is mounted from: `routes.ts:211-220`'s
+/** The URL this page is mounted from: `routes.ts:215-225`'s
  *  `/c/:ns/:name/active`, which is `scope: "cluster"` with no other params. */
 const URL_STATE: UrlState = {
   ...DEFAULT_STATE,
@@ -77,6 +81,30 @@ const URL_STATE: UrlState = {
  *  way to silence a real `undefined`. */
 const ROW_41288 = FIXTURE_ACTIVE_QUERIES.data[0]!;
 const ROW_41102 = FIXTURE_ACTIVE_QUERIES.data[1]!;
+
+/** Every render starts from the documented default column set.
+ *
+ *  `useColumnVisibility` (`web/src/components/ColumnMenu.tsx:248`) reads a persisted
+ *  selection from `browserStorage()` (`web/src/components/ThemeToggle.tsx:61`) before
+ *  it falls back to `DEFAULTS["active-queries"]` (`ColumnMenu.tsx:95`, the nine
+ *  this file's header names), and any test that drives the ColumnMenu writes one.
+ *  Without this clear, a test renders whatever the previous test left in storage —
+ *  which is why the R10.18 windowing case below saw eleven visible columns, a
+ *  colspan of twelve with the expander column, while the documented default is
+ *  nine and ten. Storage is only live where `globalThis.localStorage` resolves to
+ *  a working store, so the suite's result was a property of the runner's node:
+ *  `.github/workflows/ci.yml:164`'s node 22 has jsdom's per-file storage and
+ *  fails, a node whose global throws (the state `ThemeToggle.tsx:61` documents)
+ *  has none and passes.
+ */
+beforeEach(() => {
+  try {
+    globalThis.localStorage?.clear();
+  } catch {
+    // Accessing the property itself threw: storage is absent, so there is no
+    // persisted selection to leak. Same fallback as `browserStorage()` (:61).
+  }
+});
 
 function renderPage(overrides: Partial<ActiveQueriesPageProps> = {}) {
   const onPatch = vi.fn();
@@ -205,7 +233,7 @@ describe("ActiveQueriesPage — the refresh indicator (R10.8's second clause)", 
   });
 
   it("offers no range control", () => {
-    // `client.ts:549-552`'s params are namespace+cluster only: pg_stat_activity
+    // `client.ts:631`'s params are namespace+cluster only: pg_stat_activity
     // answers "now", so a time window would be R10.15's question about the query
     // store rendered on a page that cannot ask it.
     const { container } = renderPage();
@@ -352,7 +380,7 @@ describe("ActiveQueriesPage — the Action cell (R10.8's fourth clause, R4.5's g
   });
 });
 
-/* ── 2b. the terminate POST (R4.5's mutation half, `client.ts:602`) ───────── */
+/* ── 2b. the terminate POST (R4.5's mutation half, `client.ts:667`) ───────── */
 
 describe("ActiveQueriesPage — the terminate POST (R4.5's mutation half)", () => {
   // The http arm, because a mutation has no `fixtureOverride` equivalent: the
@@ -413,13 +441,13 @@ describe("ActiveQueriesPage — the terminate POST (R4.5's mutation half)", () =
     // and not the query, the pair the route needs for scoping, and `confirm=true`
     // present at all — the literal that is R4.5's confirmed action spelled in a
     // type, so a page that fired without arming the dialog cannot produce it. The
-    // order is `search()`'s (`client.ts:193` preserves the object's own key order
+    // order is `search()`'s (`client.ts:197` preserves the object's own key order
     // rather than sorting), so it is part of the claim. The `/terminate` suffix is
-    // `client.ts:620`'s and the contract's (`requirements.md:332`,
-    // `internal/api/server.go:230` (`Terminate`)): this assertion was first written against the
+    // `client.ts:667`'s and the contract's (`requirements.md:332`,
+    // `internal/api/server.go:300` (`Terminate`)): this assertion was first written against the
     // suffix-less URL the fetcher had and tightened to the exact string when A4's
     // `9790fda` added it, which is the pair the api suite asserts too at
-    // `client.test.ts:1287-1290` (the URL string at :1288, the method at :1290).
+    // `client.test.ts:1582-1585` (the URL string at :1568, the method at :1570).
     await waitFor(() =>
       expect(stub.calls).toContain(
         `POST /api/v1/sessions/${ROW_41288.pid}/terminate?namespace=open-webui&cluster=open-webui-pg&confirm=true`,
@@ -460,7 +488,7 @@ describe("ActiveQueriesPage — the terminate POST (R4.5's mutation half)", () =
 
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     // `describeFailure`'s line, so the verb is the POST's and not the list GET's
-    // — the reason `client.ts:646` takes a method instead of hardcoding "GET",
+    // — the reason `client.ts:1100` takes a method instead of hardcoding "GET",
     // and the reason the mutation gets its own `role="alert"` rather than
     // borrowing the read's `role="status"` banner.
     expect(screen.getByRole("alert").textContent).toContain("POST → 403 Forbidden");
@@ -547,7 +575,7 @@ describe("ActiveQueriesPage — the row expansion (R10.8's third clause)", () =>
 
 describe("ActiveQueriesPage — a URL that names no cluster", () => {
   it("renders the no-cluster frame instead of the page", () => {
-    // `routes.ts:211-220` is `scope: "cluster"`; `pg_stat_activity` is
+    // `routes.ts:215-225` is `scope: "cluster"`; `pg_stat_activity` is
     // per-instance, so there is no fleet-wide form of this page to fall back to.
     const { container, onPatch } = renderPage({
       state: { ...DEFAULT_STATE, page: "active" },
@@ -607,7 +635,7 @@ describe("ActiveQueriesPage — R10.12's named states", () => {
     // the response rather than using ACTIVE_COPY's fixed body, so the served
     // count in the banner is `data.length` (R8.4's rule, enforced by
     // `partialBanner` reading the source, not `meta.total`). The noun is
-    // `SESSION_NOUN`, passed at `web/src/pages/ActiveQueries.tsx:216`, so the sentence counts
+    // `SESSION_NOUN`, passed at `web/src/pages/ActiveQueries.tsx:244`, so the sentence counts
     // sessions — the page's own subject — not the clusters the fleet counts.
     const resp: ActiveQueriesResponse = {
       ...FIXTURE_ACTIVE_QUERIES,
@@ -715,5 +743,98 @@ describe("ActiveQueriesPage — R10.18's windowing and density", () => {
     expect(container.querySelector("tbody tr.virtual-spacer td")?.getAttribute("style")).toContain(
       "height: 96px",
     );
+  });
+});
+
+describe("R4.1's Status cell", () => {
+  // R4.1 (`requirements.md:112`) names the hourglass and the block; the page
+  // draws them through `SessionStatusChip` (`../components/StatusGlyph`), so
+  // this block owns the wiring — that the status cell renders a chip and picks
+  // its state from the row's own two fields — and not the geometry, which the
+  // component suite pins by golden.
+  //
+  // The shipped fixture covers all three states on its own: 41288 is `active`
+  // with `blockingPids: [41102]` (blocked), 41102 is `idle in transaction`
+  // (idle), 41304 is `active` with no blockers (active). The expectation is
+  // typed here rather than imported from `sessionStateFor`, so a change to the
+  // mapping fails this test too instead of moving with it.
+  const STATES_BY_PID: Record<string, string> = {
+    "41288": "blocked",
+    "41102": "idle",
+    "41304": "active",
+  };
+
+  it("renders a status chip in every row, with the state that row's fields imply", () => {
+    const { container } = renderPage();
+    const rows = [...container.querySelectorAll("tbody tr[data-pid]")];
+    expect(rows).toHaveLength(FIXTURE_ACTIVE_QUERIES.data.length);
+    for (const tr of rows) {
+      const pid = tr.getAttribute("data-pid") ?? "";
+      const chip = tr.querySelector(".status-chip");
+      expect(chip, `row ${pid}`).not.toBeNull();
+      const row = FIXTURE_ACTIVE_QUERIES.data.find((s) => String(s.pid) === pid);
+      // The cell's text is the API's string, unchanged.
+      expect(chip?.textContent, `row ${pid}`).toBe(row?.status);
+      expect(chip?.getAttribute("data-session-state"), `row ${pid}`).toBe(STATES_BY_PID[pid]);
+      expect(chip?.querySelector("svg.status-glyph path"), `row ${pid}`).not.toBeNull();
+    }
+  });
+});
+
+/* ── 7. the queryid link (R4.7's second half) ──────────────────────────────── */
+
+describe("ActiveQueriesPage — the queryid link (R4.7's second half)", () => {
+  // R4.7 has two halves and the first one — the field on the DTO — landed without
+  // the second. The detail route is addressed by the 64-char fingerprint and not
+  // by PG's bigint `queryid`, so the cell can only link a row whose fingerprint
+  // the store resolved; every other row keeps the id as text. The fixture ships
+  // no fingerprint yet (A1's), so the present-case is built with `rowWith` and
+  // the absent-case is the fixture as shipped.
+  const FP = "9f3c1e77ab45d0c2f618e3b94a7d52c8e0b1f4a6d9c3e2b58f7a1c0d4e6b8a93";
+
+  /** The fixture with one row given a fingerprint, and the column switched on. */
+  function renderWithFingerprint(fingerprint: string | undefined) {
+    const r = renderPage({ fixtureOverride: respWith([rowWith(ROW_41288, { fingerprint })]) });
+    fireEvent.click(screen.getByRole("button", { name: /Columns/ }));
+    fireEvent.click(screen.getByLabelText("queryid"));
+    return r;
+  }
+
+  it("renders the queryid as a link when the row has a fingerprint", () => {
+    const { container } = renderWithFingerprint(FP);
+    const link = screen.getByTestId("queryid-link");
+    expect(link.textContent).toBe(ROW_41288.queryid);
+    // A button, not an anchor: the detail route needs the URL's namespace and
+    // cluster, which `SessionView` does not carry, so there is no href to render.
+    expect(link.tagName).toBe("BUTTON");
+    expect(container.querySelectorAll('[data-testid="queryid-link"]')).toHaveLength(1);
+  });
+
+  it("leaves the queryid as plain text when the row has none", () => {
+    renderWithFingerprint(undefined);
+    expect(screen.queryByTestId("queryid-link")).toBeNull();
+    expect(screen.getByText(ROW_41288.queryid!)).toBeTruthy();
+  });
+
+  it("patches the URL to the query detail page when the link is clicked", () => {
+    const { onPatch } = renderWithFingerprint(FP);
+    fireEvent.click(screen.getByTestId("queryid-link"));
+    // The page's own nav model — `onPatch`, the shape `Queries.tsx:463` uses —
+    // not a URL string built in the cell.
+    expect(onPatch).toHaveBeenCalledWith({ page: "query-detail", row: FP });
+  });
+
+  it("opens the fingerprint on Enter, which hands back a pid and not a fingerprint", () => {
+    const { onPatch } = renderWithFingerprint(FP);
+    fireEvent.keyDown(document.body, { key: "j" });
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(onPatch).toHaveBeenCalledWith({ page: "query-detail", row: FP });
+  });
+
+  it("does nothing on Enter for a row with no fingerprint to open", () => {
+    const { onPatch } = renderWithFingerprint(undefined);
+    fireEvent.keyDown(document.body, { key: "j" });
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(onPatch).not.toHaveBeenCalled();
   });
 });

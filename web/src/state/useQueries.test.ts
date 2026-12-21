@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 /** The fake `client.ts` needs: `getJSON` awaits `res.text()`, so the double has
- *  to carry the bytes, not a pre-parsed object (the shape `client.test.ts:618`
+ *  to carry the bytes, not a pre-parsed object (the shape `client.test.ts:620`
  *  settled on after an earlier stub "parsed" by never running the parse). */
 function responseOf(body: unknown, ok = true, status = 200, statusText = "OK"): Response {
   const text = typeof body === "string" ? body : JSON.stringify(body);
@@ -202,7 +202,7 @@ describe("useQueries refetch behaviour (R10.22)", () => {
   it("surfaces a ContractError's own message rather than an empty list", async () => {
     // 200 OK, parseable JSON, and the payload under `queries` instead of `data`
     // — the exact R16.8 bug class the parser names in its own message
-    // (envelope.ts:809-814, since the http arm moved from `parseEnvelope` to
+    // (envelope.ts:835-840, since the http arm moved from `parseEnvelope` to
     // `parseQueriesResponse`). The hook's `err instanceof Error ? err.message :
     // String(err)` is what turns that string into the error the panel shows
     // rather than a blank table that looks like an empty result set.
@@ -257,7 +257,7 @@ describe("listParamsFrom", () => {
     expect(listParamsFrom({ ...DEFAULT_STATE, ns: ["freeidp"] }, now).namespace).toBe("freeidp");
     // Two namespaces have no encoding in a single-string param, and sending the
     // first would silently narrow the set to a namespace the user did not pick
-    // alone — the no-clamp argument client.ts:359-373 makes for the batch.
+    // alone — the no-clamp argument `client.ts:425-430` makes for the batch.
     expect(listParamsFrom({ ...DEFAULT_STATE, ns: ["a", "b"] }, now).namespace).toBeUndefined();
   });
 

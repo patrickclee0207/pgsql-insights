@@ -1,6 +1,6 @@
 /* The Queries table (R10.6) — and the reason `useVirtualWindow` exists.
  *
- * `requirements.md:419` (R10.6) is one sentence with five features in it: "the
+ * `requirements.md:203` (R10.6) is one sentence with five features in it: "the
  * R3.2 table with sparklines per row (served by R8.11's batched endpoint, not 50
  * requests), inline load bars, filter chips (database, user, tag), search over
  * normalized text, and a saved-view concept". This file is the table; the chips
@@ -141,7 +141,7 @@ export interface QueryColumn {
  *  detail chart: both read R8.11's `/insights/queries/series` (whose batch-of-one
  *  rationale internal/api/dto/queries.go:22-25 spells out), which is why the two shipped in one
  *  change. The data arrives through `QueryTableProps.series`, not the row —
- *  `types.ts:575` documents why `QueryView` cannot inline it.
+ *  `types.ts:636` documents why `QueryView` cannot inline it.
  */
 export const QUERY_COLUMNS: readonly QueryColumn[] = [
   { key: "query", label: "Query", sortable: true, required: true },
@@ -290,7 +290,7 @@ export interface QueryTableProps {
    *  labelled, not positional: `internal/api/dto/series.go:79` documents
    *  `QuerySeries` as "one requested fingerprint's answer" and `:90` says the
    *  secondary id is "never the key — `fingerprint` is", which is what
-   *  `web/src/pages/Queries.tsx:306`'s `seriesByFingerprint` projects. Array
+   *  `web/src/pages/Queries.tsx:308`'s `seriesByFingerprint` projects. Array
    *  order carries no meaning, so index arithmetic would pair row 3 with the
    *  wrong series whatever the counts were. Optional because only one column
    *  needs it: a caller that has not fetched the series still renders thirteen
@@ -302,6 +302,9 @@ export interface QueryTableProps {
   dir: SortDir;
   onSort: (key: QuerySortKey) => void;
   onOpen: (fingerprint: string) => void;
+  /** R10.25's keyboard cursor — the row `j`/`k` is on, marked with the
+   *  `aria-selected` that `web/src/styles/base.css:255` already styles. */
+  cursor?: string | null;
   density: Density;
   /** Height of the scroll viewport in px. A number, not a measurement — the
    *  same reason `VirtualList` gives: the tables live in fixed-height cards, and
@@ -322,6 +325,7 @@ export function QueryTable({
   dir,
   onSort,
   onOpen,
+  cursor = null,
   density,
   viewportHeight = 640,
 }: QueryTableProps) {
@@ -420,6 +424,7 @@ export function QueryTable({
               onOpen={onOpen}
               rowHeight={rowHeight}
               series={series?.[row.fingerprint]}
+              cursor={cursor === row.fingerprint}
             />
           ))}
           {win.padBottom > 0 && (
@@ -452,7 +457,7 @@ export function QueryCell({
    *  column that needs it degrades to `—`. */
   series?: QuerySeries;
 }) {
-  // The row's click-through target (R10.19): the row is the link, and LoadBars
+  // The row's click-through target (R10.6): the row is the link, and LoadBars
   // deliberately renders no inner link so a row has exactly one behaviour.
   if (col.key === "query") {
     return (
@@ -490,7 +495,7 @@ export function QueryCell({
     );
   }
 
-  // R10.6's per-row sparkline. The values are not on the row — `types.ts:575`
+  // R10.6's per-row sparkline. The values are not on the row — `types.ts:636`
   // documents why `QueryView` cannot inline the series — so they arrive through
   // the `series` prop, and a row whose series has not arrived renders `—` (the
   // house's not-available marker) rather than an empty plot: R10.13 forbids a
@@ -535,17 +540,24 @@ function QueryRow({
   onOpen,
   rowHeight,
   series,
+  cursor,
 }: {
   row: QueryView;
   columns: readonly QueryColumn[];
   onOpen: (fingerprint: string) => void;
+  /** R10.25's cursor, resolved to this row by the caller. */
+  cursor?: boolean;
   rowHeight: number;
   /** This row's series, already looked up by fingerprint. The row does the
    *  lookup once so eleven cells don't each index the same record. */
   series?: QuerySeries;
 }) {
   return (
-    <tr style={{ height: rowHeight }}>
+    <tr
+      style={{ height: rowHeight }}
+      data-shortcut-row={row.fingerprint}
+      aria-selected={cursor === true || undefined}
+    >
       {columns.map((col) => (
         <QueryCell key={col.key} row={row} col={col} onOpen={onOpen} series={series} />
       ))}

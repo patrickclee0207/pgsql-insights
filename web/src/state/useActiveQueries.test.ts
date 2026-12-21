@@ -124,7 +124,7 @@ describe("activeParamsFrom", () => {
   });
 
   it("is null for every URL that cannot name a cluster", () => {
-    // `routes.ts:219`'s path is `/c/:ns/:name/active`, so a cluster-less URL is
+    // `routes.ts:223`'s path is `/c/:ns/:name/active`, so a cluster-less URL is
     // the hand-edited case; the route has no fleet-wide form to fall back to
     // because `pg_stat_activity` is per-instance.
     expect(activeParamsFrom({ ...DEFAULT_STATE, cluster: null })).toBeNull();
@@ -283,7 +283,7 @@ describe("useActiveQueries refetch behaviour (R10.22)", () => {
 
   it("is `error` with no payload when the first request fails", async () => {
     // Two details, so the assertion also pins `describeFailure`'s "; " join
-    // (client.ts:484) — the detail test's single-detail body could not.
+    // (`client.ts:659`) — the detail test's single-detail body could not.
     stub(
       { error: { code: "NotFound", message: "no such cluster", details: ["freeidp/freeidp-pg", "pg_stat_activity"] } },
       false,
